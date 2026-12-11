@@ -152,6 +152,28 @@ describe("runOp", () => {
 });
 
 describe("runOps", () => {
+  it("copies each source into the destination directory under its own name", async () => {
+    const promise = runOps("copy", ["C:\\src\\a.txt", "C:\\src\\sub"], "C:\\dst");
+    await flush();
+
+    expect(invokeMock).toHaveBeenCalledTimes(1);
+    expect(invokeMock.mock.calls[0]).toEqual([
+      "fx_copy",
+      { src: "C:\\src\\a.txt", dst: "C:\\dst\\a.txt", opId: opIdOf(0) },
+    ]);
+
+    emit("fx://op-done", { opId: opIdOf(0), status: "done" });
+    await flush();
+    expect(invokeMock).toHaveBeenCalledTimes(2);
+    expect(invokeMock.mock.calls[1]).toEqual([
+      "fx_copy",
+      { src: "C:\\src\\sub", dst: "C:\\dst\\sub", opId: opIdOf(1) },
+    ]);
+
+    emit("fx://op-done", { opId: opIdOf(1), status: "done" });
+    await expect(promise).resolves.toEqual(["done", "done"]);
+  });
+
   it("runs the queue sequentially with its own opId per file", async () => {
     const promise = runOps("copy", ["C:\\a\\1", "C:\\a\\2"], "C:\\b");
     await flush();
@@ -159,7 +181,7 @@ describe("runOps", () => {
     expect(invokeMock).toHaveBeenCalledTimes(1);
     expect(invokeMock).toHaveBeenNthCalledWith(1, "fx_copy", {
       src: "C:\\a\\1",
-      dst: "C:\\b",
+      dst: "C:\\b\\1",
       opId: opIdOf(0),
     });
 
@@ -169,7 +191,7 @@ describe("runOps", () => {
     expect(invokeMock).toHaveBeenCalledTimes(2);
     expect(invokeMock).toHaveBeenNthCalledWith(2, "fx_copy", {
       src: "C:\\a\\2",
-      dst: "C:\\b",
+      dst: "C:\\b\\2",
       opId: opIdOf(1),
     });
 

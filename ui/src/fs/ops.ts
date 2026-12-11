@@ -108,7 +108,11 @@ export async function runOp(
   }
 }
 
-/** Runs the queue one entry at a time; the first failure aborts the rest. */
+/** Runs the queue one entry at a time; the first failure aborts the rest.
+ *
+ * `dst` is the destination DIRECTORY: each source lands in it under its own
+ * name, matching clipboard-paste semantics ("copy into folder").
+ */
 export async function runOps(
   kind: "copy" | "move",
   srcs: string[],
@@ -117,7 +121,9 @@ export async function runOps(
 ): Promise<OpStatus[]> {
   const statuses: OpStatus[] = [];
   for (const src of srcs) {
-    statuses.push(await runOp(kind, src, dst, onProgress));
+    const name = src.replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? src;
+    const target = `${dst.replace(/[\\/]+$/, "")}\\${name}`;
+    statuses.push(await runOp(kind, src, target, onProgress));
   }
   return statuses;
 }
