@@ -15,6 +15,8 @@ pub enum FsError {
     PermissionDenied(String),
     #[error("destination exists: {0}")]
     DestinationExists(String),
+    #[error("invalid name: {0}")]
+    InvalidName(String),
     #[error("cancelled")]
     Cancelled,
     #[error("io error: {0}")]
@@ -29,6 +31,7 @@ impl FsError {
             Self::NotADirectory(_) => "notADirectory",
             Self::PermissionDenied(_) => "permissionDenied",
             Self::DestinationExists(_) => "destinationExists",
+            Self::InvalidName(_) => "invalidName",
             Self::Cancelled => "cancelled",
             Self::Io(_) => "io",
         }
