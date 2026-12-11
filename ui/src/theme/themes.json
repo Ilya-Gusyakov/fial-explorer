@@ -1,0 +1,34 @@
+[
+  {
+    "name": "midnight",
+    "base": "dark",
+    "tokens": {
+      "--fx-bg": "#16181d",
+      "--fx-fg": "#e6e6e6",
+      "--fx-muted": "#8a9099",
+      "--fx-border": "#2a2e36",
+      "--fx-accent": "#7a5cff",
+      "--fx-selection": "#2c3240",
+      "--fx-row-h": "28px",
+      "--fx-radius": "6px",
+      "--fx-font-ui": "\"Segoe UI\", system-ui, sans-serif",
+      "--fx-font-mono": "\"Cascadia Mono\", Consolas, monospace"
+    }
+  },
+  {
+    "name": "paper",
+    "base": "light",
+    "tokens": {
+      "--fx-bg": "#f6f5f1",
+      "--fx-fg": "#22242a",
+      "--fx-muted": "#6b7078",
+      "--fx-border": "#d8d5cd",
+      "--fx-accent": "#5b3df5",
+      "--fx-selection": "#e3e0d8",
+      "--fx-row-h": "28px",
+      "--fx-radius": "6px",
+      "--fx-font-ui": "\"Segoe UI\", system-ui, sans-serif",
+      "--fx-font-mono": "\"Cascadia Mono\", Consolas, monospace"
+    }
+  }
+]

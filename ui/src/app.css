@@ -156,3 +156,50 @@ body,
   text-align: right;
   white-space: nowrap;
 }
+
+.palette {
+  position: fixed;
+  top: 15%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(480px, 80vw);
+  background: var(--fx-bg);
+  border: 1px solid var(--fx-border);
+  border-radius: var(--fx-radius);
+  box-shadow: 0 8px 30px rgb(0 0 0 / 35%);
+  overflow: hidden;
+  z-index: 10;
+}
+
+.palette__input {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-bottom: 1px solid var(--fx-border);
+  background: transparent;
+  color: var(--fx-fg);
+  font: inherit;
+  outline: none;
+}
+
+.palette__list {
+  list-style: none;
+  margin: 0;
+  padding: 4px 0;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.palette__item {
+  padding: 5px 10px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.palette__item.active {
+  background: var(--fx-selection);
+  color: var(--fx-fg);
+}
