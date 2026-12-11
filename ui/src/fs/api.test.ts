@@ -12,6 +12,7 @@ import {
   listDir,
   loadConfig,
   movePath,
+  readPreview,
   renamePath,
   saveConfig,
   searchDir,
@@ -130,6 +131,18 @@ describe("mutating commands", () => {
       opId: 8,
     });
     expect(invokeMock).toHaveBeenNthCalledWith(5, "fx_cancel_op", { opId: 7 });
+  });
+});
+
+describe("readPreview", () => {
+  it("invokes fx_read_preview with the path", async () => {
+    invokeMock.mockResolvedValueOnce("hello");
+
+    await expect(readPreview("C:\\tmp\\a.txt")).resolves.toBe("hello");
+
+    expect(invokeMock).toHaveBeenCalledExactlyOnceWith("fx_read_preview", {
+      path: "C:\\tmp\\a.txt",
+    });
   });
 });
 

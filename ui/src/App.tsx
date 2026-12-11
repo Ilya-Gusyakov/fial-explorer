@@ -5,6 +5,7 @@ import { applyThemeByName, currentThemeName, run } from "./commands/registry";
 import { CommandPalette } from "./commands/CommandPalette";
 import { loadAppConfig, persistConfig, rememberKeymap } from "./config/config";
 import { FileList } from "./components/FileList";
+import { PreviewPane } from "./components/PreviewPane";
 import { Tabs } from "./components/Tabs";
 import { useKeymap } from "./keyboard/useKeymap";
 import { useStore } from "./state/store";
@@ -50,6 +51,7 @@ export default function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
 
   const activeTab = tabs.find((tab) => tab.id === activeId);
+  const selectedEntry = entries.find((entry) => entry.path === selection) ?? null;
 
   useEffect(() => {
     void (async () => {
@@ -168,12 +170,15 @@ export default function App() {
       <Tabs tabs={tabs} activeId={activeId} onActivate={activateTab} onClose={closeTab} />
       {error !== null && <div className="error" role="alert">{error}</div>}
       {loading && <div className="loading">Читаю папку…</div>}
-      <FileList
-        entries={entries}
-        selection={selection}
-        onActivate={(entry) => void activateEntry(entry)}
-        onSelectionChange={select}
-      />
+      <div className="workspace">
+        <FileList
+          entries={entries}
+          selection={selection}
+          onActivate={(entry) => void activateEntry(entry)}
+          onSelectionChange={select}
+        />
+        <PreviewPane entry={selectedEntry} />
+      </div>
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
     </div>
   );

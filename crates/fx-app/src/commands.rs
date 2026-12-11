@@ -147,6 +147,49 @@ pub fn fx_search(
     search_dir(Path::new(&root), &query, &options)
 }
 
+/// Maximum size of a previewed file: 256 KiB.
+pub const PREVIEW_MAX_BYTES: u64 = 262_144;
+
+/// Text of a previewed file, bytes decoded as UTF-8 lossy.
+///
+/// Directories have no preview; regular files above `PREVIEW_MAX_BYTES` are
+/// refused so a huge log cannot stall the webview.
+#[tauri::command]
+pub fn fx_read_preview(path: String) -> Result<String, FsError> {
+    read_preview_bytes(Path::new(&path)).map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+}
+
+fn read_preview_bytes(path: &Path) -> Result<Vec<u8>, FsError> {
+    let metadata = fs::metadata(path).map_err(map_io_error)?;
+    if metadata.is_dir() {
+        return Err(FsError::Io("no preview for directory".to_owned()));
+    }
+    if !metadata.is_file() {
+        // Symlinks and other non-regular entries are not previewed.
+        return Err(FsError::Io(format!(
+            "no preview for non-regular file: {}",
+            path.display()
+        )));
+    }
+    if metadata.len() > PREVIEW_MAX_BYTES {
+        return Err(FsError::Io(format!(
+            "too large for preview: {} ({} bytes, limit {})",
+            path.display(),
+            metadata.len(),
+            PREVIEW_MAX_BYTES
+        )));
+    }
+    fs::read(path).map_err(map_io_error)
+}
+
+fn map_io_error(err: std::io::Error) -> FsError {
+    match err.kind() {
+        std::io::ErrorKind::NotFound => FsError::NotFound(err.to_string()),
+        std::io::ErrorKind::PermissionDenied => FsError::PermissionDenied(err.to_string()),
+        _ => FsError::Io(err.to_string()),
+    }
+}
+
 #[tauri::command]
 pub fn fx_load_config(app: AppHandle) -> String {
     let Ok(dir) = app.path().app_config_dir() else {
@@ -234,4 +277,74 @@ fn start_transfer(
 
 fn path_to_string(path: PathBuf) -> String {
     path.to_string_lossy().into_owned()
+}
+
+#[cfg(test)]
+mod preview_tests {
+    use super::*;
+
+    struct TempDir(PathBuf);
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    /// tempfile is not a dev-dependency here; a unique system-temp folder works
+    /// the same for these tests.
+    fn tempdir() -> TempDir {
+        static NEXT: Mutex<u64> = Mutex::new(0);
+        let n = NEXT
+            .lock()
+            .map(|mut next| {
+                *next += 1;
+                *next
+            })
+            .unwrap_or(0);
+        let dir =
+            std::env::temp_dir().join(format!("fx-app-preview-test-{}-{n}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        TempDir(dir)
+    }
+
+    #[test]
+    fn reads_file_content() {
+        let dir = tempdir();
+        let file = dir.0.join("a.txt");
+        fs::write(&file, b"hello").unwrap();
+
+        assert_eq!(read_preview_bytes(&file).unwrap(), b"hello");
+    }
+
+    #[test]
+    fn directory_has_no_preview() {
+        let dir = tempdir();
+        let err = read_preview_bytes(&dir.0).unwrap_err();
+        assert_eq!(err, FsError::Io("no preview for directory".to_owned()));
+    }
+
+    #[test]
+    fn oversized_file_is_refused() {
+        let dir = tempdir();
+        let file = dir.0.join("big.log");
+        fs::write(&file, vec![b'a'; PREVIEW_MAX_BYTES as usize + 1]).unwrap();
+
+        let err = read_preview_bytes(&file).unwrap_err();
+        assert!(matches!(err, FsError::Io(msg) if msg.starts_with("too large for preview")));
+    }
+
+    #[test]
+    fn file_at_limit_is_allowed() {
+        let dir = tempdir();
+        let file = dir.0.join("exact.bin");
+        fs::write(&file, vec![0xff; PREVIEW_MAX_BYTES as usize]).unwrap();
+
+        assert_eq!(read_preview_bytes(&file).unwrap().len(), 262_144);
+    }
+
+    #[test]
+    fn missing_path_is_not_found() {
+        let err = read_preview_bytes(Path::new("C:/definitely/not/here")).unwrap_err();
+        assert!(matches!(err, FsError::NotFound(_)), "got {err:?}");
+    }
 }

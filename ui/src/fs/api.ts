@@ -105,6 +105,14 @@ export function loadConfig(): Promise<string> {
   return invoke<string>("fx_load_config");
 }
 
+/**
+ * Preview text for a path. The backend only reads regular files up to 256 KiB
+ * and decodes bytes lossy, so binary content never throws on the JS side.
+ */
+export function readPreview(path: string): Promise<string> {
+  return invoke<string>("fx_read_preview", { path });
+}
+
 export function saveConfig(json: string): Promise<void> {
   return invoke<void>("fx_save_config", { json });
 }

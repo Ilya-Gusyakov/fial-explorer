@@ -7,6 +7,7 @@
   --fx-accent: #7a5cff;
   --fx-selection: #2c3240;
   --fx-row-h: 28px;
+  --fx-preview-w: 360px;
   --fx-radius: 6px;
   --fx-font-ui: "Segoe UI", system-ui, sans-serif;
   --fx-font-mono: "Cascadia Mono", Consolas, monospace;
@@ -100,6 +101,65 @@ body,
   flex-direction: column;
   flex: 1;
   min-height: 0;
+}
+
+/* FileList on the left, preview on the right. */
+.workspace {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.preview {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  width: var(--fx-preview-w);
+  min-height: 0;
+  border-left: 1px solid var(--fx-border);
+  overflow: hidden;
+}
+
+.preview__name {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--fx-border);
+  color: var(--fx-muted);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.preview__body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.preview__image {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.preview__text {
+  padding: 8px 10px;
+  font-family: var(--fx-font-mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.preview__empty {
+  color: var(--fx-muted);
+}
+
+.preview__error {
+  padding: 8px 10px;
+  color: #ff8f8f;
 }
 
 .file-list__head,

@@ -17,6 +17,7 @@ fn main() {
             commands::fx_move,
             commands::fx_cancel_op,
             commands::fx_search,
+            commands::fx_read_preview,
             commands::fx_load_config,
             commands::fx_save_config,
         ])
