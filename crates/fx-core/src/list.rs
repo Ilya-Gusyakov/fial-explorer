@@ -147,28 +147,28 @@ fn group_rank(entry: &Entry) -> u8 {
     if entry.kind == FileKind::Dir { 0 } else { 1 }
 }
 
-fn modified_ms(metadata: &fs::Metadata) -> Option<i64> {
+pub(crate) fn modified_ms(metadata: &fs::Metadata) -> Option<i64> {
     let modified = metadata.modified().ok()?;
     let since = modified.duration_since(UNIX_EPOCH).ok()?;
     i64::try_from(since.as_millis()).ok()
 }
 
 #[cfg(windows)]
-fn has_hidden_attribute(metadata: &fs::Metadata) -> bool {
+pub(crate) fn has_hidden_attribute(metadata: &fs::Metadata) -> bool {
     use std::os::windows::fs::MetadataExt;
     metadata.file_attributes() & 0x2 != 0
 }
 
 #[cfg(not(windows))]
-fn has_hidden_attribute(_metadata: &fs::Metadata) -> bool {
+pub(crate) fn has_hidden_attribute(_metadata: &fs::Metadata) -> bool {
     false
 }
 
-fn display_path(path: &Path) -> String {
+pub(crate) fn display_path(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
-fn map_io_error(err: std::io::Error, path: &Path) -> FsError {
+pub(crate) fn map_io_error(err: std::io::Error, path: &Path) -> FsError {
     let path = display_path(path);
     match err.kind() {
         std::io::ErrorKind::NotFound => FsError::NotFound(path),

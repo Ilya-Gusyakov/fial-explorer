@@ -7,8 +7,10 @@ pub mod entry;
 pub mod error;
 pub mod list;
 pub mod ops;
+pub mod search;
 
 pub use entry::{Entry, FileKind, ListOptions, SortKey};
 pub use error::FsError;
 pub use list::{list_dir, natural_cmp};
 pub use ops::{OpProgress, copy_path, create_dir, delete_path, move_path, rename_path};
+pub use search::{SearchOptions, search_dir};
