@@ -1,4 +1,4 @@
-//! File operations: rename, directory creation, streaming copy, and move.
+//! File operations: rename, directory creation, streaming copy, move, delete.
 //!
 //! Names coming from the UI are validated here before touching the OS, so a
 //! stray separator or `..` cannot escape the parent directory.
@@ -116,6 +116,30 @@ pub fn move_path(
     }
 }
 
+/// Deletes `path`, either permanently or through the Windows recycle bin.
+///
+/// A missing path is a [`FsError::NotFound`] instead of a silent success: the UI
+/// must tell the user the item they see no longer exists. Symlinks and
+/// junctions are removed as links (`symlink_metadata` is never followed), so
+/// deleting a link can never take its target tree with it.
+pub fn delete_path(path: &Path, permanent: bool) -> Result<(), FsError> {
+    let metadata = fs::symlink_metadata(path).map_err(|err| map_delete_error(err, path))?;
+
+    if !permanent {
+        // `trash::Error` is not an `io::Error`; its Display already names the
+        // failing path, so wrapping it with the path again would be noise only
+        // for the non-path variants. Keep the path prefix anyway: the UI shows
+        // exactly one string and the path is the part the user recognises.
+        return trash::delete(path).map_err(|err| FsError::Io(format!("{}: {err}", display(path))));
+    }
+
+    if metadata.is_dir() {
+        fs::remove_dir_all(path).map_err(|err| map_delete_error(err, path))
+    } else {
+        fs::remove_file(path).map_err(|err| map_delete_error(err, path))
+    }
+}
+
 /// Rejects names that are not a single path component.
 fn validate_name(name: &str) -> Result<(), FsError> {
     let invalid = name.is_empty()
@@ -141,6 +165,14 @@ fn map_op_error(err: io::Error, src: &Path, dst: &Path) -> FsError {
         io::ErrorKind::NotFound => FsError::NotFound(display(src)),
         io::ErrorKind::PermissionDenied => FsError::PermissionDenied(display(dst)),
         _ => FsError::Io(format!("{}: {err}", display(dst))),
+    }
+}
+
+fn map_delete_error(err: io::Error, path: &Path) -> FsError {
+    match err.kind() {
+        io::ErrorKind::NotFound => FsError::NotFound(display(path)),
+        io::ErrorKind::PermissionDenied => FsError::PermissionDenied(display(path)),
+        _ => FsError::Io(format!("{}: {err}", display(path))),
     }
 }
 
