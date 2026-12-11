@@ -172,12 +172,19 @@ fn error_serializes_with_kind() {
 **Files:** Create `crates/fx-core/src/ops.rs`, Modify `lib.rs`; Test: `crates/fx-core/tests/ops_basic.rs`
 
 **Interfaces:**
-- Produces: `rename_path(src: &Path, new_name: &str) -> Result<PathBuf, FsError>`, `create_dir(parent: &Path, name: &str) -> Result<PathBuf, FsError>`.
+- Produces: `rename_path(src: &Path, new_name: &str) -> Result<PathBuf, FsError>`, `create_dir(parent: &Path, name: &str) -> Result<PathBuf, FsError>`, новый вариант `FsError::InvalidName(String)` с `kind() == "invalidName"` и сообщением `invalid name: {0}`.
 
-- [ ] **Step 1: Тест** — переименование файла внутри той же папки возвращает новый путь и старый исчезает; `new_name` с `/` или `..` → `FsError::Io` с сообщением `invalid name`; create_dir создаёт папку; create_dir на существующую → `DestinationExists`.
+- [ ] **Step 1: Тест** — `crates/fx-core/tests/ops_basic.rs`:
+```rust
+#[test] fn rename_returns_new_path_and_old_disappears()
+#[test] fn rename_rejects_empty_separators_and_dot_dot()  // "", "a/b", "a\\b", "..", "../evil" → Err(InvalidName)
+#[test] fn rename_onto_existing_name_is_refused()        // DestinationExists, цель не тронута
+#[test] fn create_dir_creates_and_returns_path()
+#[test] fn create_dir_existing_is_destination_exists()
+```
 - [ ] **Step 2: FAIL** — `cargo test -p fx-core --test ops_basic`.
-- [ ] **Step 3: Реализация** — валидация имени (запрет `/ \ ..`, пустой строки) до вызова `fs::rename` / `fs::create_dir`; путь результата — `src.parent().join(new_name)`.
-- [ ] **Step 4: PASS**.
+- [ ] **Step 3: Реализация** — `FsError::InvalidName` (вариант, `kind`, Display) в `error.rs`; валидация имени до вызова `fs::rename` / `fs::create_dir` (пустая строка, `..`, `/`, `\`, `\0`); путь результата — `src.parent().join(new_name)`; `AlreadyExists` от ОС маппится в `DestinationExists`, прочие ошибки в `NotFound`/`PermissionDenied`/`Io` по `io::ErrorKind`.
+- [ ] **Step 4: PASS** — `cargo test -p fx-core`, затем clippy `-D warnings` и `fmt --check`.
 - [ ] **Step 5: Коммит** — `feat(core): rename and create_dir with name validation`.
 
 ---
