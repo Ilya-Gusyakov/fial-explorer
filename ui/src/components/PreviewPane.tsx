@@ -1,5 +1,5 @@
 // Right-hand preview panel: images render inline, text/code is read from the
-// backend (256 KiB cap enforced there), anything else gets a stub.
+// backend (256 KiB cap, bigger files are truncated), anything else gets a stub.
 //
 // File operations are out of scope here (Task 11).
 
@@ -8,6 +8,9 @@ import { useEffect, useState } from "react";
 
 import { readPreview, type Entry } from "../fs/api";
 import { previewKind } from "../preview/kind";
+
+/** Must match `PREVIEW_MAX_BYTES` on the Rust side. */
+export const PREVIEW_MAX_BYTES = 262_144;
 
 type TextState =
   | { state: "idle" }
@@ -79,6 +82,9 @@ export function PreviewPane({ entry }: { entry: Entry | null }) {
   return (
     <div className="preview">
       <div className="preview__name">{entry.name}</div>
+      {entry.size > PREVIEW_MAX_BYTES && (
+        <div className="preview__note">Показаны первые 256 КиБ</div>
+      )}
       <div className="preview__body preview__text">
         {text.state === "loading" || text.state === "idle" ? (
           <span className="preview__empty">Читаю…</span>

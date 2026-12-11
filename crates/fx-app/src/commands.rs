@@ -5,6 +5,7 @@
 
 use std::collections::HashMap;
 use std::fs;
+use std::io::Read;
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -152,8 +153,8 @@ pub const PREVIEW_MAX_BYTES: u64 = 262_144;
 
 /// Text of a previewed file, bytes decoded as UTF-8 lossy.
 ///
-/// Directories have no preview; regular files above `PREVIEW_MAX_BYTES` are
-/// refused so a huge log cannot stall the webview.
+/// Directories and non-regular entries have no preview; a regular file bigger
+/// than `PREVIEW_MAX_BYTES` is truncated so a huge log cannot stall the webview.
 #[tauri::command]
 pub fn fx_read_preview(path: String) -> Result<String, FsError> {
     read_preview_bytes(Path::new(&path)).map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
@@ -171,15 +172,15 @@ fn read_preview_bytes(path: &Path) -> Result<Vec<u8>, FsError> {
             path.display()
         )));
     }
-    if metadata.len() > PREVIEW_MAX_BYTES {
-        return Err(FsError::Io(format!(
-            "too large for preview: {} ({} bytes, limit {})",
-            path.display(),
-            metadata.len(),
-            PREVIEW_MAX_BYTES
-        )));
+    if metadata.len() <= PREVIEW_MAX_BYTES {
+        return fs::read(path).map_err(map_io_error);
     }
-    fs::read(path).map_err(map_io_error)
+
+    // Stream only the head of a big file instead of pulling it all into memory.
+    let mut file = fs::File::open(path).map_err(map_io_error)?;
+    let mut head = vec![0u8; PREVIEW_MAX_BYTES as usize];
+    file.read_exact(&mut head).map_err(map_io_error)?;
+    Ok(head)
 }
 
 fn map_io_error(err: std::io::Error) -> FsError {
@@ -324,13 +325,14 @@ mod preview_tests {
     }
 
     #[test]
-    fn oversized_file_is_refused() {
+    fn oversized_file_is_truncated_to_the_limit() {
         let dir = tempdir();
         let file = dir.0.join("big.log");
-        fs::write(&file, vec![b'a'; PREVIEW_MAX_BYTES as usize + 1]).unwrap();
+        fs::write(&file, vec![b'a'; PREVIEW_MAX_BYTES as usize + 7]).unwrap();
 
-        let err = read_preview_bytes(&file).unwrap_err();
-        assert!(matches!(err, FsError::Io(msg) if msg.starts_with("too large for preview")));
+        let bytes = read_preview_bytes(&file).unwrap();
+        assert_eq!(bytes.len(), PREVIEW_MAX_BYTES as usize);
+        assert!(bytes.iter().all(|b| *b == b'a'));
     }
 
     #[test]
