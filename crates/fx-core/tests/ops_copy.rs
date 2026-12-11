@@ -6,6 +6,25 @@ use tempfile::tempdir;
 const MIB: usize = 1_048_576;
 
 #[test]
+fn broken_symlink_inside_tree_fails_copy_instead_of_silently_skipping() {
+    let d = tempdir().unwrap();
+    let src = d.path().join("src");
+    fs::create_dir(&src).unwrap();
+    fs::write(src.join("ok.txt"), b"x").unwrap();
+    let Ok(()) = std::os::windows::fs::symlink_file(src.join("gone.txt"), src.join("broken.lnk"))
+    else {
+        eprintln!("skip: symlink privilege unavailable");
+        return;
+    };
+
+    let err = copy_path(&src, &d.path().join("dst"), &mut |_| {
+        ControlFlow::Continue(())
+    })
+    .expect_err("a child that cannot be copied must surface, not vanish");
+    assert!(matches!(err, FsError::NotFound(_)), "got {err:?}");
+}
+
+#[test]
 fn copy_file_reports_monotonic_progress_and_copies_bytes() {
     let d = tempdir().unwrap();
     let src = d.path().join("src.bin");

@@ -205,10 +205,11 @@ fn error_serializes_with_kind() {
 #[test] fn copy_refuses_case_insensitive_collision()     // File.txt → file.txt в той же папке = DestinationExists
 #[test] fn copy_skips_symlinked_dirs()                  // junction внутри дерева не рекурсируется
 #[test] fn move_moves_file_and_removes_source()
+#[test] fn broken_symlink_inside_tree_fails_copy_instead_of_silently_skipping()
 #[test] fn rename_failure_classification_triggers_fallback() // юнит: is_fallback_error(CrossesDevices|PermissionDenied) == true
 ```
 - [ ] **Step 2: FAIL**.
-- [ ] **Step 3: Реализация** — `dst.exists()`-проверка до начала (иначе Windows `rename`/копирование молча перезапишет); буфер 256 КиБ, `bytes_total` из предварительного обхода дерева (без symlink-директорий), `current` = путь текущего файла, `bytes_done` монотонно растёт на общую длину; `move_path`: сначала `fs::rename`, при `is_fallback_error(&err)` (`CrossesDevices`/`ErrorKind::Other` с raw_os_error 17 или 32) — `copy_path` + `fs::remove_file`/`remove_dir_all`. Отмена — `fs::remove_dir_all` частичной цели не делаем, просто возвращаем `Cancelled`.
+- [ ] **Step 3: Реализация** — `dst.exists()`-проверка до начала (иначе Windows `rename`/копирование молча перезапишет); буфер 256 КиБ, `bytes_total` из предварительного обхода дерева (без symlink-директорий), `current` = путь текущего файла, `bytes_done` монотонно растёт на общую длину; ошибки дочерних записей и поддеревьев **пробрасываются** (тихая потеря данных недопустима), глушится только намеренный скип symlink-директорий; `move_path`: сначала `fs::rename`, при `is_fallback_error(&err)` (`CrossesDevices`/`ErrorKind::Other` с raw_os_error 17 или 32) — `copy_path` + `fs::remove_file`/`remove_dir_all`. Отмена — `fs::remove_dir_all` частичной цели не делаем, просто возвращаем `Cancelled`.
 - [ ] **Step 4: PASS**.
 - [ ] **Step 5: Коммит** — `feat(core): streaming copy/move with progress and cancellation`.
 

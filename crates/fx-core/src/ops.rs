@@ -188,40 +188,21 @@ fn copy_file(src: &Path, dst: &Path, state: &mut CopyState<'_>) -> Result<(), Fs
     writer.flush().map_err(|err| map_op_error(err, src, dst))
 }
 
-/// Recursively copies a directory. The root destination failure is fatal; a
-/// single unreadable child is logged and skipped, matching [`crate::list`].
+/// Recursively copies a directory. Every failure propagates: a copy that could
+/// not take a file must fail loudly instead of reporting success over a half
+/// tree. Directory links are the only intentional skip.
 fn copy_dir(src: &Path, dst: &Path, state: &mut CopyState<'_>) -> Result<(), FsError> {
     fs::create_dir_all(dst).map_err(|err| map_op_error(err, src, dst))?;
     let read = fs::read_dir(src).map_err(|err| map_op_error(err, src, dst))?;
 
     for item in read {
-        let item = match item {
-            Ok(item) => item,
-            Err(err) => {
-                eprintln!(
-                    "fx-core: skipping unreadable entry in {}: {err}",
-                    display(src)
-                );
-                continue;
-            }
-        };
-
+        let item = item.map_err(|err| map_op_error(err, src, dst))?;
         let path = item.path();
         let target = dst.join(item.file_name());
-        let file_type = match item.file_type() {
-            Ok(file_type) => file_type,
-            Err(err) => {
-                eprintln!("fx-core: skipping entry {}: {err}", display(&path));
-                continue;
-            }
-        };
-
-        if let Err(err) = copy_entry(&path, &target, &file_type, state) {
-            if matches!(err, FsError::Cancelled) {
-                return Err(err);
-            }
-            eprintln!("fx-core: skipping {}: {err}", display(&path));
-        }
+        let file_type = item
+            .file_type()
+            .map_err(|err| map_op_error(err, &path, &target))?;
+        copy_entry(&path, &target, &file_type, state)?;
     }
 
     Ok(())
