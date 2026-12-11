@@ -129,3 +129,30 @@ fn results_are_sorted_by_path() {
         .collect();
     assert_eq!(paths, again);
 }
+
+#[test]
+fn hidden_attribute_entries_respect_include_hidden() {
+    let root = tempdir().unwrap();
+    let file = root.path().join("attr-hidden.txt");
+    fs::write(&file, b"x").unwrap();
+    let status = std::process::Command::new("attrib")
+        .args(["+h", file.to_str().unwrap()])
+        .status()
+        .expect("attrib must be on PATH");
+    assert!(status.success(), "cannot set the hidden attribute");
+
+    let mut hidden_off = opts();
+    hidden_off.include_hidden = false;
+    assert!(
+        search_dir(root.path(), "attr-hidden", &hidden_off)
+            .unwrap()
+            .is_empty(),
+        "a hidden-attribute file leaked past include_hidden=false"
+    );
+
+    let mut hidden_on = opts();
+    hidden_on.include_hidden = true;
+    let found = search_dir(root.path(), "attr-hidden", &hidden_on).unwrap();
+    assert_eq!(found.len(), 1, "got {found:?}");
+    assert!(found[0].hidden);
+}
