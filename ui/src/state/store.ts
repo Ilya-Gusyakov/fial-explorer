@@ -6,10 +6,23 @@
 import { create } from "zustand";
 
 import { listDir, type Entry } from "../fs/api";
+import { renameEntry, runOps } from "../fs/ops";
 
 export interface Tab {
   id: string;
   path: string;
+}
+
+export interface Clipboard {
+  mode: "copy" | "cut";
+  paths: string[];
+}
+
+export interface ActiveOp {
+  opId: number;
+  bytesDone: number;
+  bytesTotal: number | null;
+  current: string;
 }
 
 interface ExplorerState {
@@ -19,6 +32,9 @@ interface ExplorerState {
   selection: string | null;
   loading: boolean;
   error: string | null;
+  clipboard: Clipboard | null;
+  /** Progress of the transfer currently reported by the backend events. */
+  activeOp: ActiveOp | null;
 
   /** Opens the path in a tab (reusing one that already shows it) and lists it. */
   openTab(path: string): Promise<void>;
@@ -31,6 +47,11 @@ interface ExplorerState {
   select(path: string): void;
   selectNext(): void;
   selectPrev(): void;
+  copySelection(): void;
+  cutSelection(): void;
+  paste(): Promise<void>;
+  renameSelection(newName: string): Promise<void>;
+  setOpProgress(op: ActiveOp | null): void;
 }
 
 let nextTabId = 0;
@@ -52,6 +73,8 @@ export const useStore = create<ExplorerState>()((set, get) => ({
   selection: null,
   loading: false,
   error: null,
+  clipboard: null,
+  activeOp: null,
 
   openTab: async (path) => {
     const existing = get().tabs.find((tab) => tab.path === path);
@@ -142,6 +165,84 @@ export const useStore = create<ExplorerState>()((set, get) => ({
 
   selectPrev: () => {
     set({ selection: shifted(get().entries, get().selection, -1) });
+  },
+
+  copySelection: () => {
+    const selection = get().selection;
+    if (selection === null) {
+      return;
+    }
+    set({ clipboard: { mode: "copy", paths: [selection] } });
+  },
+
+  cutSelection: () => {
+    const selection = get().selection;
+    if (selection === null) {
+      return;
+    }
+    set({ clipboard: { mode: "cut", paths: [selection] } });
+  },
+
+  paste: async () => {
+    const clipboard = get().clipboard;
+    const active = get().tabs.find((tab) => tab.id === get().activeId);
+    if (clipboard === null || active === undefined) {
+      return;
+    }
+
+    const dst = active.path;
+    // Dropping a folder into itself (or its own subtree) would loop forever;
+    // the core would not catch this, so refuse before any API call.
+    const insideItself = clipboard.paths.some(
+      (path) => dst === path || dst.startsWith(`${path}\\`) || dst.startsWith(`${path}/`),
+    );
+    if (insideItself) {
+      set({ error: "Нельзя вставить папку внутрь самой себя" });
+      return;
+    }
+
+    const kind = clipboard.mode === "copy" ? "copy" : "move";
+    let failure: string | null = null;
+    try {
+      await runOps(kind, clipboard.paths, dst);
+      // A cut-paste consumes the clipboard, a copy-paste keeps it for re-use.
+      if (clipboard.mode === "cut") {
+        set({ clipboard: null });
+      }
+    } catch (error) {
+      failure = String(error);
+    } finally {
+      set({ activeOp: null });
+      await get().loadDir(dst);
+    }
+    // loadDir resets `error`, so the operation failure is applied after it.
+    if (failure !== null) {
+      set({ error: failure });
+    }
+  },
+
+  renameSelection: async (newName) => {
+    const selection = get().selection;
+    const active = get().tabs.find((tab) => tab.id === get().activeId);
+    if (selection === null || active === undefined) {
+      return;
+    }
+
+    let failure: string | null = null;
+    try {
+      await renameEntry(selection, newName);
+    } catch (error) {
+      failure = String(error);
+    } finally {
+      await get().loadDir(active.path);
+    }
+    if (failure !== null) {
+      set({ error: failure });
+    }
+  },
+
+  setOpProgress: (op) => {
+    set({ activeOp: op });
   },
 }));
 

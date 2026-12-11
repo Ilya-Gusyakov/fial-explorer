@@ -23,6 +23,9 @@ pub const OP_PROGRESS_EVENT: &str = "fx://op-progress";
 /// Terminal failure of a running copy/move operation. Progress payloads have no
 /// room for an error and the command itself already returned `Ok` by then.
 pub const OP_ERROR_EVENT: &str = "fx://op-error";
+/// Terminal success (`done`) or user cancellation (`cancelled`) of an operation.
+/// The frontend needs this to settle its per-operation promises.
+pub const OP_DONE_EVENT: &str = "fx://op-done";
 
 const CONFIG_FILE: &str = "config.json";
 const EMPTY_CONFIG: &str = "{}";
@@ -76,6 +79,23 @@ struct ProgressPayload {
 struct OpErrorPayload {
     op_id: u64,
     error: FsError,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct OpDonePayload {
+    op_id: u64,
+    status: &'static str,
+}
+
+/// Terminal status of a finished transfer: `done` on success, `cancelled` when
+/// the user aborted; other errors are reported through `fx://op-error` instead.
+fn done_status(result: &Result<(), FsError>) -> Option<&'static str> {
+    match result {
+        Ok(()) => Some("done"),
+        Err(FsError::Cancelled) => Some("cancelled"),
+        Err(_) => None,
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -261,7 +281,13 @@ fn start_transfer(
         };
 
         match result {
-            Ok(()) | Err(FsError::Cancelled) => {}
+            Ok(()) | Err(FsError::Cancelled) => {
+                let status = done_status(&result).unwrap_or("done");
+                let payload = OpDonePayload { op_id, status };
+                if let Err(err) = app.emit(OP_DONE_EVENT, payload) {
+                    eprintln!("fx-app: cannot report op {op_id} completion: {err}");
+                }
+            }
             Err(error) => {
                 let payload = OpErrorPayload { op_id, error };
                 if app.emit(OP_ERROR_EVENT, payload).is_err() {
@@ -348,5 +374,36 @@ mod preview_tests {
     fn missing_path_is_not_found() {
         let err = read_preview_bytes(Path::new("C:/definitely/not/here")).unwrap_err();
         assert!(matches!(err, FsError::NotFound(_)), "got {err:?}");
+    }
+}
+
+#[cfg(test)]
+mod op_done_tests {
+    use super::*;
+
+    #[test]
+    fn success_reports_done() {
+        assert_eq!(done_status(&Ok(())), Some("done"));
+    }
+
+    #[test]
+    fn cancellation_reports_cancelled() {
+        assert_eq!(done_status(&Err(FsError::Cancelled)), Some("cancelled"));
+    }
+
+    #[test]
+    fn other_errors_are_reported_through_op_error() {
+        assert_eq!(done_status(&Err(FsError::NotFound("x".to_owned()))), None);
+    }
+
+    #[test]
+    fn done_payload_serializes_with_camel_case_and_lower_status() {
+        let value = serde_json::to_value(OpDonePayload {
+            op_id: 7,
+            status: "cancelled",
+        })
+        .unwrap();
+        assert_eq!(value["opId"], 7);
+        assert_eq!(value["status"], "cancelled");
     }
 }

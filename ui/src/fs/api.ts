@@ -43,6 +43,15 @@ export const DEFAULT_SEARCH_OPTIONS: SearchOptions = {
   includeHidden: false,
 };
 
+/** Progress tick of a running copy/move; the payload carries `opId`. */
+export const OP_PROGRESS_EVENT = "fx://op-progress";
+
+/** Terminal failure; the payload carries `opId` and the serialized `FsError`. */
+export const OP_ERROR_EVENT = "fx://op-error";
+
+/** Terminal success or user cancellation: `{ opId, status: "done" | "cancelled" }`. */
+export const OP_DONE_EVENT = "fx://op-done";
+
 export function listDir(
   path: string,
   options: Partial<ListOptions> = {},

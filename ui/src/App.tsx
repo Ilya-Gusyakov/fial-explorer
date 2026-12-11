@@ -1,20 +1,39 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { useEffect, useMemo, useState } from "react";
 
+import { PromptDialog } from "./components/PromptDialog";
 import { applyThemeByName, currentThemeName, run } from "./commands/registry";
 import { CommandPalette } from "./commands/CommandPalette";
 import { loadAppConfig, persistConfig, rememberKeymap } from "./config/config";
 import { FileList } from "./components/FileList";
 import { PreviewPane } from "./components/PreviewPane";
 import { Tabs } from "./components/Tabs";
+import { cancelOp, OP_DONE_EVENT, OP_ERROR_EVENT, OP_PROGRESS_EVENT } from "./fs/api";
+import {
+  deleteEntries,
+  type OpDoneEvent,
+  type OpErrorEvent,
+  type OpProgressInfo,
+} from "./fs/ops";
 import { useKeymap } from "./keyboard/useKeymap";
-import { useStore } from "./state/store";
+import { formatSize } from "./format";
+import { useStore, type ActiveOp } from "./state/store";
 import "./app.css";
 
 /** Chords for registry commands; the config keymap overrides these. */
 const DEFAULT_COMMAND_KEYMAP: Record<string, string> = {
   "theme.toggle": "Ctrl+Shift+T",
 };
+
+type Dialog = { kind: "rename" } | { kind: "delete" } | null;
+
+/** Human-readable line for the status bar during a transfer. */
+function opProgressText(op: ActiveOp): string {
+  const done = formatSize(op.bytesDone, "file");
+  const total = op.bytesTotal === null ? "?" : formatSize(op.bytesTotal, "file");
+  return `${done} из ${total} — ${op.current}`;
+}
 
 const COMMAND_RUNNERS: Record<string, () => void> = {
   "theme.toggle": () => {
@@ -46,9 +65,15 @@ export default function App() {
   const select = useStore((state) => state.select);
   const selectNext = useStore((state) => state.selectNext);
   const selectPrev = useStore((state) => state.selectPrev);
+  const activeOp = useStore((state) => state.activeOp);
+  const copySelection = useStore((state) => state.copySelection);
+  const cutSelection = useStore((state) => state.cutSelection);
+  const paste = useStore((state) => state.paste);
+  const renameSelection = useStore((state) => state.renameSelection);
 
   const [configKeymap, setConfigKeymap] = useState<Record<string, string>>({});
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [dialog, setDialog] = useState<Dialog>(null);
 
   const activeTab = tabs.find((tab) => tab.id === activeId);
   const selectedEntry = entries.find((entry) => entry.path === selection) ?? null;
@@ -112,6 +137,44 @@ export default function App() {
     }
   }, []);
 
+  // Operation events drive the status bar: progress ticks update it, done or
+  // error clears it once the reported operation reaches a terminal state.
+  useEffect(() => {
+    const disposers: Array<() => void> = [];
+
+    function clearOpIfCurrent(opId: number): void {
+      const activeOp = useStore.getState().activeOp;
+      if (activeOp === null || activeOp.opId === opId) {
+        useStore.getState().setOpProgress(null);
+      }
+    }
+
+    void (async () => {
+      disposers.push(
+        await listen<OpProgressInfo>(OP_PROGRESS_EVENT, (event) => {
+          const { opId, bytesDone, bytesTotal, current } = event.payload;
+          useStore.getState().setOpProgress({ opId, bytesDone, bytesTotal, current });
+        }),
+      );
+      disposers.push(
+        await listen<OpDoneEvent>(OP_DONE_EVENT, (event) => {
+          clearOpIfCurrent(event.payload.opId);
+        }),
+      );
+      disposers.push(
+        await listen<OpErrorEvent>(OP_ERROR_EVENT, (event) => {
+          clearOpIfCurrent(event.payload.opId);
+        }),
+      );
+    })();
+
+    return () => {
+      for (const dispose of disposers) {
+        dispose();
+      }
+    };
+  }, []);
+
   const bindings = useMemo(() => {
     const result: Record<string, () => void> = {
       ArrowDown: () => selectNext(),
@@ -131,6 +194,20 @@ export default function App() {
       "Ctrl+Tab": () => cycleTab(+1),
       "Ctrl+Shift+Tab": () => cycleTab(-1),
       "Ctrl+K": () => setPaletteOpen(true),
+      "Ctrl+C": () => copySelection(),
+      "Ctrl+X": () => cutSelection(),
+      "Ctrl+V": () => void paste(),
+      F2: () => {
+        if (selectedEntry !== null) {
+          setDialog({ kind: "rename" });
+        }
+      },
+      Delete: () => void deleteSelection(false),
+      "Shift+Delete": () => {
+        if (selectedEntry !== null) {
+          setDialog({ kind: "delete" });
+        }
+      },
     };
 
     for (const [commandId, chord] of Object.entries({
@@ -143,12 +220,52 @@ export default function App() {
       }
     }
     return result;
-    // cycleTab closes over the same deps.
-  }, [activeId, activateEntry, closeTab, configKeymap, entries, goUp, selectNext, selectPrev, selection, tabs]);
+    // cycleTab and deleteSelection close over the same deps.
+  }, [
+    activeId,
+    activateEntry,
+    closeTab,
+    configKeymap,
+    copySelection,
+    cutSelection,
+    entries,
+    goUp,
+    paste,
+    selectNext,
+    selectPrev,
+    selectedEntry,
+    selection,
+    tabs,
+  ]);
 
-  // While the palette is open, the input owns the keyboard; global chords
-  // (Enter, arrows) must not double-fire behind it.
-  useKeymap(paletteOpen ? { Escape: () => setPaletteOpen(false) } : bindings);
+  // While the palette or a dialog is open, its input owns the keyboard; global
+  // chords (Enter, arrows, Delete) must not double-fire behind it.
+  useKeymap(
+    paletteOpen
+      ? { Escape: () => setPaletteOpen(false) }
+      : dialog !== null
+        ? { Escape: () => setDialog(null) }
+        : bindings,
+  );
+
+  /** Deletes the current selection, then refreshes the listing. */
+  async function deleteSelection(permanent: boolean): Promise<void> {
+    const activeTab = tabs.find((tab) => tab.id === activeId);
+    if (selection === null || activeTab === undefined) {
+      return;
+    }
+    let failure: string | null = null;
+    try {
+      await deleteEntries([selection], permanent);
+    } catch (err) {
+      failure = String(err);
+    }
+    await useStore.getState().loadDir(activeTab.path);
+    // loadDir resets `error`, so the delete failure is applied after it.
+    if (failure !== null) {
+      useStore.setState({ error: failure });
+    }
+  }
 
   function cycleTab(delta: number): void {
     if (tabs.length === 0 || activeId === null) {
@@ -179,7 +296,51 @@ export default function App() {
         />
         <PreviewPane entry={selectedEntry} />
       </div>
+      <div className="statusbar">
+        {activeOp === null ? (
+          <span className="statusbar__count">
+            Записей: {entries.length}
+            {selection !== null ? " · выделено: 1" : ""}
+          </span>
+        ) : (
+          <>
+            <span className="statusbar__op" title={activeOp.current}>
+              {opProgressText(activeOp)}
+            </span>
+            <button
+              type="button"
+              className="statusbar__cancel"
+              onClick={() => void cancelOp(activeOp.opId)}
+            >
+              Отмена
+            </button>
+          </>
+        )}
+      </div>
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+      {dialog?.kind === "rename" && selectedEntry !== null && (
+        <PromptDialog
+          title="Переименовать"
+          value={selectedEntry.name}
+          onConfirm={(newName) => {
+            setDialog(null);
+            void renameSelection(newName);
+          }}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog?.kind === "delete" && selectedEntry !== null && (
+        <PromptDialog
+          title="Удалить навсегда"
+          description={`Не будет отправлено в корзину: ${selectedEntry.name}`}
+          confirmLabel="Удалить"
+          onConfirm={() => {
+            setDialog(null);
+            void deleteSelection(true);
+          }}
+          onClose={() => setDialog(null)}
+        />
+      )}
     </div>
   );
 }

@@ -162,6 +162,122 @@ body,
   color: #ff8f8f;
 }
 
+.statusbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 24px;
+  padding: 3px 10px;
+  border-top: 1px solid var(--fx-border);
+  color: var(--fx-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.statusbar__count {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.statusbar__op {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--fx-fg);
+}
+
+.statusbar__cancel {
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: 2px 8px;
+  border: 1px solid var(--fx-border);
+  border-radius: var(--fx-radius);
+  background: transparent;
+  color: var(--fx-fg);
+  font: inherit;
+  cursor: pointer;
+}
+
+.statusbar__cancel:hover {
+  background: var(--fx-border);
+}
+
+.dialog__overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 15%;
+  background: rgb(0 0 0 / 40%);
+  z-index: 20;
+}
+
+.dialog {
+  width: min(420px, 80vw);
+  background: var(--fx-bg);
+  border: 1px solid var(--fx-border);
+  border-radius: var(--fx-radius);
+  box-shadow: 0 8px 30px rgb(0 0 0 / 35%);
+  overflow: hidden;
+}
+
+.dialog__title {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--fx-border);
+  color: var(--fx-muted);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.dialog__description {
+  padding: 10px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.dialog__input {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-top: 1px solid var(--fx-border);
+  background: transparent;
+  color: var(--fx-fg);
+  font-family: var(--fx-font-mono);
+  font-size: 13px;
+  outline: none;
+}
+
+.dialog__buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--fx-border);
+}
+
+.dialog__button {
+  padding: 4px 10px;
+  border: 1px solid var(--fx-border);
+  border-radius: var(--fx-radius);
+  background: transparent;
+  color: var(--fx-fg);
+  font: inherit;
+  cursor: pointer;
+}
+
+.dialog__button:hover {
+  background: var(--fx-border);
+}
+
+.dialog__button--primary {
+  background: var(--fx-accent);
+  border-color: var(--fx-accent);
+  color: #fff;
+}
+
 .file-list__head,
 .row {
   display: grid;

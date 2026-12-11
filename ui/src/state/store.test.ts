@@ -7,7 +7,14 @@ vi.mock("../fs/api", () => ({
   listDir: vi.fn(),
 }));
 
+vi.mock("../fs/ops", () => ({
+  runOps: vi.fn(),
+  deleteEntries: vi.fn(),
+  renameEntry: vi.fn(),
+}));
+
 const { listDir } = vi.mocked(await import("../fs/api"));
+const { runOps, renameEntry } = vi.mocked(await import("../fs/ops"));
 
 function entry(path: string, kind: Entry["kind"] = "file"): Entry {
   return {
@@ -23,6 +30,10 @@ function entry(path: string, kind: Entry["kind"] = "file"): Entry {
 beforeEach(() => {
   listDir.mockReset();
   listDir.mockResolvedValue([]);
+  runOps.mockReset();
+  runOps.mockResolvedValue([]);
+  renameEntry.mockReset();
+  renameEntry.mockResolvedValue("");
   useStore.setState({
     tabs: [],
     activeId: null,
@@ -30,6 +41,8 @@ beforeEach(() => {
     selection: null,
     loading: false,
     error: null,
+    clipboard: null,
+    activeOp: null,
   });
 });
 
@@ -168,5 +181,161 @@ describe("navigation", () => {
 
     expect(useStore.getState().error).toContain("boom");
     expect(useStore.getState().loading).toBe(false);
+  });
+});
+
+describe("clipboard", () => {
+  it("copySelection remembers the selection as copy", () => {
+    useStore.setState({ selection: "C:\\a\\x.txt" });
+
+    useStore.getState().copySelection();
+
+    expect(useStore.getState().clipboard).toEqual({
+      mode: "copy",
+      paths: ["C:\\a\\x.txt"],
+    });
+  });
+
+  it("cutSelection remembers the selection as cut", () => {
+    useStore.setState({ selection: "C:\\a\\x.txt" });
+
+    useStore.getState().cutSelection();
+
+    expect(useStore.getState().clipboard).toEqual({
+      mode: "cut",
+      paths: ["C:\\a\\x.txt"],
+    });
+  });
+
+  it("paste is a no-op without a clipboard", async () => {
+    await useStore.getState().openTab("C:\\dst");
+    const calls = listDir.mock.calls.length;
+
+    await useStore.getState().paste();
+
+    expect(runOps).not.toHaveBeenCalled();
+    expect(listDir.mock.calls.length).toBe(calls);
+  });
+
+  it("paste is a no-op without an active tab", async () => {
+    useStore.setState({ clipboard: { mode: "copy", paths: ["C:\\a"] } });
+
+    await useStore.getState().paste();
+
+    expect(runOps).not.toHaveBeenCalled();
+  });
+
+  it("paste copies into the active tab, keeps the clipboard and reloads", async () => {
+    await useStore.getState().openTab("C:\\dst");
+    useStore.setState({
+      clipboard: { mode: "copy", paths: ["C:\\src\\a.txt", "C:\\src\\b.txt"] },
+    });
+    runOps.mockResolvedValue(["done", "done"]);
+
+    await useStore.getState().paste();
+
+    expect(runOps).toHaveBeenCalledExactlyOnceWith(
+      "copy",
+      ["C:\\src\\a.txt", "C:\\src\\b.txt"],
+      "C:\\dst",
+    );
+    expect(useStore.getState().clipboard).toEqual({
+      mode: "copy",
+      paths: ["C:\\src\\a.txt", "C:\\src\\b.txt"],
+    });
+    expect(useStore.getState().activeOp).toBeNull();
+    expect(listDir).toHaveBeenLastCalledWith("C:\\dst");
+  });
+
+  it("paste with cut clears the clipboard after success", async () => {
+    await useStore.getState().openTab("C:\\dst");
+    useStore.setState({ clipboard: { mode: "cut", paths: ["C:\\src\\a.txt"] } });
+    runOps.mockResolvedValue(["done"]);
+
+    await useStore.getState().paste();
+
+    expect(runOps).toHaveBeenCalledExactlyOnceWith("move", ["C:\\src\\a.txt"], "C:\\dst");
+    expect(useStore.getState().clipboard).toBeNull();
+  });
+
+  it("paste refuses to drop a folder into itself without touching the API", async () => {
+    await useStore.getState().openTab("C:\\a");
+    useStore.setState({ clipboard: { mode: "copy", paths: ["C:\\a"] } });
+
+    await useStore.getState().paste();
+
+    expect(runOps).not.toHaveBeenCalled();
+    expect(useStore.getState().error).toContain("самой себя");
+  });
+
+  it("paste refuses to drop a folder into its own subtree", async () => {
+    await useStore.getState().openTab("C:\\a\\sub");
+    useStore.setState({ clipboard: { mode: "cut", paths: ["C:\\a"] } });
+
+    await useStore.getState().paste();
+
+    expect(runOps).not.toHaveBeenCalled();
+    expect(useStore.getState().error).toContain("самой себя");
+  });
+
+  it("reports paste failures through error and clears the operation", async () => {
+    await useStore.getState().openTab("C:\\dst");
+    useStore.setState({ clipboard: { mode: "copy", paths: ["C:\\src\\a.txt"] } });
+    runOps.mockRejectedValue(new Error("disk full"));
+
+    await useStore.getState().paste();
+
+    expect(useStore.getState().error).toContain("disk full");
+    expect(useStore.getState().activeOp).toBeNull();
+  });
+});
+
+describe("renameSelection", () => {
+  it("renames the selection and reloads the listing", async () => {
+    await useStore.getState().openTab("C:\\a");
+    useStore.setState({ selection: "C:\\a\\old.txt" });
+    renameEntry.mockResolvedValue("C:\\a\\new.txt");
+
+    await useStore.getState().renameSelection("new.txt");
+
+    expect(renameEntry).toHaveBeenCalledExactlyOnceWith("C:\\a\\old.txt", "new.txt");
+    expect(listDir).toHaveBeenLastCalledWith("C:\\a");
+  });
+
+  it("does nothing without a selection", async () => {
+    await useStore.getState().openTab("C:\\a");
+
+    await useStore.getState().renameSelection("new.txt");
+
+    expect(renameEntry).not.toHaveBeenCalled();
+  });
+
+  it("reports failures through error", async () => {
+    await useStore.getState().openTab("C:\\a");
+    useStore.setState({ selection: "C:\\a\\old.txt" });
+    renameEntry.mockRejectedValue(new Error("invalid name"));
+
+    await useStore.getState().renameSelection("");
+
+    expect(useStore.getState().error).toContain("invalid name");
+  });
+});
+
+describe("activeOp", () => {
+  it("tracks and clears the running operation", () => {
+    useStore
+      .getState()
+      .setOpProgress({ opId: 3, bytesDone: 1, bytesTotal: 2, current: "f1" });
+
+    expect(useStore.getState().activeOp).toEqual({
+      opId: 3,
+      bytesDone: 1,
+      bytesTotal: 2,
+      current: "f1",
+    });
+
+    useStore.getState().setOpProgress(null);
+
+    expect(useStore.getState().activeOp).toBeNull();
   });
 });
