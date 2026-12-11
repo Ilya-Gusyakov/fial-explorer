@@ -47,7 +47,7 @@
 ```toml
 [workspace]
 resolver = "3"
-members = ["crates/fx-core", "crates/fx-app"]
+members = ["crates/fx-core"]
 ```
 `rust-toolchain.toml`: `[toolchain] channel = "stable"`. `.gitignore`: `/target`, `node_modules`, `/ui/dist`, `src-tauri/target`.
 
@@ -241,7 +241,7 @@ fn error_serializes_with_kind() {
 
 - [ ] **Step 1: Тест фронтового клиента** — `listDir` вызывает `invoke("fx_list_dir", { path, options })` с дефолтами `{showHidden:false, dirsFirst:true, sort:"name", descending:false}` (мок `@tauri-apps/api/core`).
 - [ ] **Step 2: FAIL** — `npm test`.
-- [ ] **Step 3: Скаффолд** — `tauri.conf.json` (identifier `com.fial.explorer`, devUrl `http://localhost:1420`, frontendDist `../ui/dist`, окно 1280x800, `withGlobalTauri: false`); `commands.rs` — тонкие обёртки, копирование/перемещение в `std::thread::spawn` с реестром `Mutex<HashMap<u64, Arc<AtomicBool>>>`, прогресс шлёт `app.emit("fx://op-progress", payload)`; `App.tsx` — читает `fx_home_dir`, рисует список имён.
+- [ ] **Step 3: Скаффолд** — добавить `"crates/fx-app"` в `members` корневого `Cargo.toml`; `tauri.conf.json` (identifier `com.fial.explorer`, devUrl `http://localhost:1420`, frontendDist `../ui/dist`, окно 1280x800, `withGlobalTauri: false`); `commands.rs` — тонкие обёртки, копирование/перемещение в `std::thread::spawn` с реестром `Mutex<HashMap<u64, Arc<AtomicBool>>>`, прогресс шлёт `app.emit("fx://op-progress", payload)`; `App.tsx` — читает `fx_home_dir`, рисует список имён.
 - [ ] **Step 4: PASS + сборка** — `npm test` зелёный, `cargo build -p fx-app` успешен, `npm run tauri dev` открывает окно со списком домашней папки (проверяю глазами, скрин не нужен).
 - [ ] **Step 5: Коммит** — `feat(app): tauri shell with core commands end-to-end`.
 
