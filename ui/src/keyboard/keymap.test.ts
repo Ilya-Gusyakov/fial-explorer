@@ -1,0 +1,67 @@
+import { describe, expect, it } from "vitest";
+
+import { matchChord, type ChordEvent } from "./keymap";
+
+type Mods = Partial<Record<"ctrlKey" | "shiftKey" | "altKey" | "metaKey", boolean>>;
+
+function ev(key: string, mods: Mods = {}, code?: string): ChordEvent {
+  return {
+    key,
+    code: code ?? (key.length === 1 ? `Key${key.toUpperCase()}` : key),
+    ctrlKey: mods.ctrlKey === true,
+    shiftKey: mods.shiftKey === true,
+    altKey: mods.altKey === true,
+    metaKey: mods.metaKey === true,
+  };
+}
+
+describe("matchChord", () => {
+  it("matches a full modifier chord", () => {
+    expect(matchChord(ev("P", { ctrlKey: true, shiftKey: true }), "Ctrl+Shift+P")).toBe(true);
+  });
+
+  it("requires every modifier of the chord", () => {
+    expect(matchChord(ev("P", { ctrlKey: true }), "Ctrl+Shift+P")).toBe(false);
+  });
+
+  it("rejects extra modifiers", () => {
+    expect(matchChord(ev("p", { ctrlKey: true, shiftKey: true }), "Ctrl+P")).toBe(false);
+  });
+
+  it("matches plain named keys", () => {
+    expect(matchChord(ev("ArrowUp"), "ArrowUp")).toBe(true);
+  });
+
+  it("rejects a plain key when a modifier chord expects it", () => {
+    expect(matchChord(ev("ArrowUp"), "Alt+ArrowUp")).toBe(false);
+  });
+
+  it("matches letters case-insensitively", () => {
+    expect(matchChord(ev("w", { ctrlKey: true }), "Ctrl+W")).toBe(true);
+  });
+
+  it("matches via e.code for latin letters", () => {
+    expect(matchChord(ev("w", { ctrlKey: true }, "KeyW"), "Ctrl+W")).toBe(true);
+  });
+
+  it("matches through a non-latin layout via e.code", () => {
+    // On a Russian layout Ctrl+W arrives as e.key = "ц".
+    expect(matchChord(ev("ц", { ctrlKey: true }, "KeyW"), "Ctrl+W")).toBe(true);
+  });
+
+  it("matches digits via e.code", () => {
+    expect(matchChord(ev("1", {}, "Digit1"), "1")).toBe(true);
+  });
+
+  it("rejects chords that name only modifiers", () => {
+    expect(matchChord(ev("Escape", { ctrlKey: true }), "Ctrl")).toBe(false);
+  });
+
+  it("rejects duplicate modifiers", () => {
+    expect(matchChord(ev("x", { ctrlKey: true }), "Ctrl+Ctrl+X")).toBe(false);
+  });
+
+  it("rejects an empty chord", () => {
+    expect(matchChord(ev("x"), "  ")).toBe(false);
+  });
+});

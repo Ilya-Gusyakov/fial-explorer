@@ -9,9 +9,11 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@tanstack/react-virtual": "^3.14.34",
     "@tauri-apps/api": "^2.9.0",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0"
+    "react-dom": "^19.2.0",
+    "zustand": "^5.1.0"
   },
   "devDependencies": {
     "@types/react": "^19.2.0",

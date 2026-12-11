@@ -1,0 +1,158 @@
+/* Theme tokens: themes (Task 9) override these variables at runtime. */
+:root {
+  --fx-bg: #16181d;
+  --fx-fg: #e6e6e6;
+  --fx-muted: #8a9099;
+  --fx-border: #2a2e36;
+  --fx-accent: #7a5cff;
+  --fx-selection: #2c3240;
+  --fx-row-h: 28px;
+  --fx-radius: 6px;
+  --fx-font-ui: "Segoe UI", system-ui, sans-serif;
+  --fx-font-mono: "Cascadia Mono", Consolas, monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--fx-bg);
+  color: var(--fx-fg);
+  font-family: var(--fx-font-ui);
+  font-size: 13px;
+  user-select: none;
+}
+
+.pathbar {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--fx-border);
+  font-family: var(--fx-font-mono);
+  font-size: 12px;
+  color: var(--fx-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tabs {
+  display: flex;
+  gap: 2px;
+  padding: 4px 6px 0;
+  border-bottom: 1px solid var(--fx-border);
+  overflow-x: auto;
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 1px solid var(--fx-border);
+  border-bottom: none;
+  border-radius: var(--fx-radius) var(--fx-radius) 0 0;
+  background: transparent;
+  color: var(--fx-muted);
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.tab.active {
+  color: var(--fx-fg);
+  background: var(--fx-selection);
+}
+
+.tab__close {
+  padding: 0 2px;
+  border-radius: 3px;
+  color: var(--fx-muted);
+}
+
+.tab__close:hover {
+  color: var(--fx-fg);
+  background: var(--fx-border);
+}
+
+.error {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--fx-border);
+  color: #ff8f8f;
+}
+
+.loading {
+  padding: 4px 10px;
+  color: var(--fx-muted);
+}
+
+.file-list {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.file-list__head,
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 90px 120px;
+  gap: 12px;
+  align-items: center;
+  padding: 0 10px;
+}
+
+.file-list__head {
+  height: 26px;
+  border-bottom: 1px solid var(--fx-border);
+  color: var(--fx-muted);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.file-list__body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.row {
+  height: var(--fx-row-h);
+  cursor: default;
+}
+
+.row:hover {
+  background: var(--fx-border);
+}
+
+.row.selected {
+  background: var(--fx-selection);
+}
+
+.row .marker {
+  color: var(--fx-accent);
+}
+
+.col-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.col-size,
+.col-date {
+  color: var(--fx-muted);
+  font-size: 12px;
+  text-align: right;
+  white-space: nowrap;
+}
