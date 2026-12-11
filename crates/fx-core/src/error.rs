@@ -1,7 +1,7 @@
 //! Error type for every core operation.
 //!
-//! Task 1 only needs the variants and their `Display` messages; the stable
-//! JSON shape (`{"kind", "message"}`) is added in Task 2.
+//! The JSON shape is part of the public interface: the UI switches on the
+//! stable `kind` tag, so it is hand-written rather than derived.
 
 use thiserror::Error;
 
@@ -19,4 +19,31 @@ pub enum FsError {
     Cancelled,
     #[error("io error: {0}")]
     Io(String),
+}
+
+impl FsError {
+    /// Stable machine-readable tag for the UI. Never rename these strings.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::NotFound(_) => "notFound",
+            Self::NotADirectory(_) => "notADirectory",
+            Self::PermissionDenied(_) => "permissionDenied",
+            Self::DestinationExists(_) => "destinationExists",
+            Self::Cancelled => "cancelled",
+            Self::Io(_) => "io",
+        }
+    }
+}
+
+impl serde::Serialize for FsError {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        use serde::ser::SerializeStruct;
+        let mut state = serializer.serialize_struct("FsError", 2)?;
+        state.serialize_field("kind", self.kind())?;
+        state.serialize_field("message", &self.to_string())?;
+        state.end()
+    }
 }
