@@ -1,0 +1,25 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod commands;
+
+use commands::CancelRegistry;
+
+fn main() {
+    tauri::Builder::default()
+        .manage(CancelRegistry::default())
+        .invoke_handler(tauri::generate_handler![
+            commands::fx_list_dir,
+            commands::fx_home_dir,
+            commands::fx_rename,
+            commands::fx_create_dir,
+            commands::fx_delete,
+            commands::fx_copy,
+            commands::fx_move,
+            commands::fx_cancel_op,
+            commands::fx_search,
+            commands::fx_load_config,
+            commands::fx_save_config,
+        ])
+        .run(tauri::generate_context!())
+        .expect("failed to run fial-explorer");
+}

@@ -1,0 +1,110 @@
+// Thin typed client over the Rust core commands.
+//
+// The shapes mirror `fx-core` exactly: the core serialises camelCase fields and
+// lowercase enum tags, and the Tauri commands take camelCase arguments (see the
+// `rename_all = "camelCase"` attributes on the Rust side).
+import { invoke } from "@tauri-apps/api/core";
+
+export type FileKind = "dir" | "file" | "symlink";
+export type SortKey = "name" | "size" | "modified";
+
+export interface Entry {
+  name: string;
+  path: string;
+  kind: FileKind;
+  size: number;
+  modifiedMs: number | null;
+  hidden: boolean;
+}
+
+export interface ListOptions {
+  showHidden: boolean;
+  dirsFirst: boolean;
+  sort: SortKey;
+  descending: boolean;
+}
+
+export interface SearchOptions {
+  maxResults: number;
+  caseSensitive: boolean;
+  includeHidden: boolean;
+}
+
+export const DEFAULT_LIST_OPTIONS: ListOptions = {
+  showHidden: false,
+  dirsFirst: true,
+  sort: "name",
+  descending: false,
+};
+
+export const DEFAULT_SEARCH_OPTIONS: SearchOptions = {
+  maxResults: 500,
+  caseSensitive: false,
+  includeHidden: false,
+};
+
+export function listDir(
+  path: string,
+  options: Partial<ListOptions> = {},
+): Promise<Entry[]> {
+  return invoke<Entry[]>("fx_list_dir", {
+    path,
+    options: { ...DEFAULT_LIST_OPTIONS, ...options },
+  });
+}
+
+export function searchDir(
+  root: string,
+  query: string,
+  options: Partial<SearchOptions> = {},
+): Promise<Entry[]> {
+  return invoke<Entry[]>("fx_search", {
+    root,
+    query,
+    options: { ...DEFAULT_SEARCH_OPTIONS, ...options },
+  });
+}
+
+/** Returns the full path of the renamed item. */
+export function renamePath(src: string, newName: string): Promise<string> {
+  return invoke<string>("fx_rename", { src, newName });
+}
+
+/** Returns the full path of the created directory. */
+export function createDir(parent: string, name: string): Promise<string> {
+  return invoke<string>("fx_create_dir", { parent, name });
+}
+
+export function deletePath(path: string, permanent: boolean): Promise<void> {
+  return invoke<void>("fx_delete", { path, permanent });
+}
+
+/** Copy/move return as soon as the worker thread starts; progress arrives as events. */
+export function copyPath(
+  src: string,
+  dst: string,
+  opId: number,
+): Promise<void> {
+  return invoke<void>("fx_copy", { src, dst, opId });
+}
+
+export function movePath(
+  src: string,
+  dst: string,
+  opId: number,
+): Promise<void> {
+  return invoke<void>("fx_move", { src, dst, opId });
+}
+
+export function cancelOp(opId: number): Promise<void> {
+  return invoke<void>("fx_cancel_op", { opId });
+}
+
+/** Raw config JSON; `"{}"` when nothing has been saved yet. */
+export function loadConfig(): Promise<string> {
+  return invoke<string>("fx_load_config");
+}
+
+export function saveConfig(json: string): Promise<void> {
+  return invoke<void>("fx_save_config", { json });
+}
