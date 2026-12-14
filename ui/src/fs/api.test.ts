@@ -11,6 +11,7 @@ import {
   deletePath,
   fuzzySearch,
   listDir,
+  listDrives,
   loadConfig,
   movePath,
   readPreview,
@@ -57,6 +58,20 @@ describe("listDir", () => {
         descending: false,
       },
     });
+  });
+});
+
+describe("listDrives", () => {
+  it("invokes fx_list_drives with no arguments", async () => {
+    const drives = [
+      { label: "C:", path: "C:\\", freeBytes: 1, totalBytes: 2 },
+      { label: "D:", path: "D:\\", freeBytes: null, totalBytes: null },
+    ];
+    invokeMock.mockResolvedValueOnce(drives);
+
+    await expect(listDrives()).resolves.toBe(drives);
+
+    expect(invokeMock).toHaveBeenCalledExactlyOnceWith("fx_list_drives", {});
   });
 });
 

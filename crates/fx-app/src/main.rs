@@ -10,6 +10,7 @@ fn main() {
         .manage(commands::FuzzyIndexCache::default())
         .invoke_handler(tauri::generate_handler![
             commands::fx_list_dir,
+            commands::fx_list_drives,
             commands::fx_home_dir,
             commands::fx_rename,
             commands::fx_create_dir,

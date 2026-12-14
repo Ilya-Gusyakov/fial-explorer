@@ -26,7 +26,7 @@ import { FileList } from "./components/FileList";
 import { PreviewPane } from "./components/PreviewPane";
 import { SearchOverlay } from "./components/SearchOverlay";
 import { Tabs } from "./components/Tabs";
-import { cancelOp, OP_DONE_EVENT, OP_ERROR_EVENT, OP_PROGRESS_EVENT } from "./fs/api";
+import { cancelOp, listDrives, OP_DONE_EVENT, OP_ERROR_EVENT, OP_PROGRESS_EVENT, type Drive } from "./fs/api";
 import {
   deleteEntries,
   type OpDoneEvent,
@@ -59,6 +59,24 @@ function opProgressText(op: ActiveOp): string {
   const done = formatSize(op.bytesDone, "file");
   const total = op.bytesTotal === null ? "?" : formatSize(op.bytesTotal, "file");
   return `${done} из ${total} — ${op.current}`;
+}
+
+/** Tooltip for a drive button; `null` sizes mean the volume is not ready. */
+function driveTooltip(drive: Drive): string | null {
+  if (drive.freeBytes === null || drive.totalBytes === null) {
+    return null;
+  }
+  const free = formatSize(drive.freeBytes, "file");
+  const total = formatSize(drive.totalBytes, "file");
+  return `Свободно ${free} из ${total}`;
+}
+
+/** True when `activePath` is the drive root or lies inside it. */
+function isActiveDriveRoot(activePath: string, drive: Drive): boolean {
+  return (
+    activePath.length >= drive.path.length &&
+    activePath.slice(0, drive.path.length).toUpperCase() === drive.path.toUpperCase()
+  );
 }
 
 const COMMAND_RUNNERS: Record<string, () => void> = {
@@ -105,6 +123,7 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [bookmarks, setBookmarks] = useState<string[]>([]);
+  const [drives, setDrives] = useState<Drive[]>([]);
 
   // The path bar and search work on the pane navigation acts on.
   const activePath = activePane?.path ?? "";
@@ -149,6 +168,22 @@ export default function App() {
       }
     })();
   }, [openTab, activateTab]);
+
+  // Drive roots load once per session; a failed listing keeps the row empty
+  // instead of raising an error the user can do nothing about.
+  useEffect(() => {
+    let cancelled = false;
+    listDrives()
+      .then((list) => {
+        if (!cancelled) {
+          setDrives(list);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // The palette command opens the settings dialog; re-registered on remounts.
   useEffect(() => {
@@ -379,8 +414,23 @@ export default function App() {
 
   return (
     <div className="app">
-      <div className="pathbar" title={activePath}>
-        {activePath || "—"}
+      <div className="pathbar">
+        <div className="drives">
+          {drives.map((drive) => (
+            <button
+              key={drive.path}
+              type="button"
+              className={isActiveDriveRoot(activePath, drive) ? "drives__btn active" : "drives__btn"}
+              title={driveTooltip(drive) ?? undefined}
+              onClick={() => void useStore.getState().loadDir(drive.path)}
+            >
+              {drive.label}
+            </button>
+          ))}
+        </div>
+        <span className="pathbar__path" title={activePath}>
+          {activePath || "—"}
+        </span>
       </div>
       <Tabs tabs={tabs} activeId={activeId} onActivate={activateTab} onClose={closeTab} />
       {error !== null && <div className="error" role="alert">{error}</div>}
