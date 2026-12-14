@@ -5,7 +5,7 @@
 // but it travels through every save so a future editor does not silently drop it.
 
 import { loadConfig, saveConfig } from "../fs/api";
-import { useStore } from "../state/store";
+import { tabPath, useStore } from "../state/store";
 
 export interface AppConfig {
   version: 1;
@@ -81,7 +81,7 @@ export function snapshotConfig(theme: string): AppConfig {
     version: 1,
     theme,
     keymap: { ...storedKeymap },
-    tabs: tabs.map((tab) => tab.path),
+    tabs: tabs.map(tabPath),
     activeTabIndex: Math.max(0, index),
   };
 }

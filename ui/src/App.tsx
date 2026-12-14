@@ -19,7 +19,16 @@ import {
 } from "./fs/ops";
 import { useKeymap } from "./keyboard/useKeymap";
 import { formatSize } from "./format";
-import { useStore, type ActiveOp } from "./state/store";
+import {
+  selectActivePane,
+  selectEntries,
+  selectError,
+  selectLoading,
+  selectSelection,
+  tabPath,
+  useStore,
+  type ActiveOp,
+} from "./state/store";
 import "./app.css";
 
 /** Chords for registry commands; the config keymap overrides these. */
@@ -54,10 +63,11 @@ const COMMAND_RUNNERS: Record<string, () => void> = {
 export default function App() {
   const tabs = useStore((state) => state.tabs);
   const activeId = useStore((state) => state.activeId);
-  const entries = useStore((state) => state.entries);
-  const selection = useStore((state) => state.selection);
-  const loading = useStore((state) => state.loading);
-  const error = useStore((state) => state.error);
+  const activePane = useStore(selectActivePane);
+  const entries = useStore(selectEntries);
+  const selection = useStore(selectSelection);
+  const loading = useStore(selectLoading);
+  const error = useStore(selectError);
   const openTab = useStore((state) => state.openTab);
   const closeTab = useStore((state) => state.closeTab);
   const activateTab = useStore((state) => state.activateTab);
@@ -77,7 +87,8 @@ export default function App() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [dialog, setDialog] = useState<Dialog>(null);
 
-  const activeTab = tabs.find((tab) => tab.id === activeId);
+  // The path bar and search work on the pane navigation acts on.
+  const activePath = activePane?.path ?? "";
   const selectedEntry = entries.find((entry) => entry.path === selection) ?? null;
 
   useEffect(() => {
@@ -101,7 +112,7 @@ export default function App() {
           const home = await invoke<string>("fx_home_dir");
           await openTab(home);
         } catch (err) {
-          useStore.setState({ error: String(err) });
+          useStore.getState().setError(String(err));
         }
       } else {
         const index = Math.min(
@@ -128,7 +139,7 @@ export default function App() {
       return {
         version: 1 as const,
         theme: currentThemeName(),
-        tabs: useStore.getState().tabs.map((tab) => tab.path),
+        tabs: useStore.getState().tabs.map(tabPath),
         activeTabIndex: Math.max(
           0,
           useStore
@@ -255,8 +266,7 @@ export default function App() {
 
   /** Deletes the current selection, then refreshes the listing. */
   async function deleteSelection(permanent: boolean): Promise<void> {
-    const activeTab = tabs.find((tab) => tab.id === activeId);
-    if (selection === null || activeTab === undefined) {
+    if (selection === null || activePane === null) {
       return;
     }
     let failure: string | null = null;
@@ -265,10 +275,10 @@ export default function App() {
     } catch (err) {
       failure = String(err);
     }
-    await useStore.getState().loadDir(activeTab.path);
+    await useStore.getState().loadDir(activePane.path);
     // loadDir resets `error`, so the delete failure is applied after it.
     if (failure !== null) {
-      useStore.setState({ error: failure });
+      useStore.getState().setError(failure);
     }
   }
 
@@ -286,8 +296,8 @@ export default function App() {
 
   return (
     <div className="app">
-      <div className="pathbar" title={activeTab?.path}>
-        {activeTab?.path ?? "—"}
+      <div className="pathbar" title={activePath}>
+        {activePath || "—"}
       </div>
       <Tabs tabs={tabs} activeId={activeId} onActivate={activateTab} onClose={closeTab} />
       {error !== null && <div className="error" role="alert">{error}</div>}
@@ -325,7 +335,7 @@ export default function App() {
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
       <SearchOverlay
         open={searchOpen}
-        root={activeTab?.path ?? ""}
+        root={activePath}
         onClose={() => setSearchOpen(false)}
       />
       {dialog?.kind === "rename" && selectedEntry !== null && (
