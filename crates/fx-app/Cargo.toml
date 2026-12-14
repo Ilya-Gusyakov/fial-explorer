@@ -11,3 +11,9 @@ fx-core = { path = "../fx-core" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri = { version = "2", features = ["protocol-asset"] }
+
+# The tauri CLI enables this for `tauri build`; with plain cargo it must be
+# passed explicitly (`cargo build --release --features custom-protocol`),
+# otherwise even a release binary keeps loading the devUrl web server.
+[features]
+custom-protocol = ["tauri/custom-protocol"]
