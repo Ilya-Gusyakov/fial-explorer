@@ -508,6 +508,16 @@ body,
   color: var(--fx-accent);
 }
 
+/* Color dot of an entry with a folder color, before its name. */
+.row-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  border-radius: 50%;
+  vertical-align: middle;
+}
+
 .col-name {
   overflow: hidden;
   text-overflow: ellipsis;

@@ -1,8 +1,9 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { formatDate, formatSize } from "../format";
-import type { Entry } from "../fs/api";
+import { getEntryMetaBulk, type Entry } from "../fs/api";
+import { colorToken, isFolderColor } from "../meta/meta";
 
 interface FileListProps {
   entries: Entry[];
@@ -36,6 +37,49 @@ export function FileList({ entries, selection, onActivate, onSelectionChange }: 
     overscan: 20,
   });
 
+  // Metadata of the visible rows only: the virtualizer already knows which
+  // indices are on screen, so every scroll/listing change re-queries just that
+  // page (no cache on v1, repeated queries are allowed by the plan). Failures
+  // are console-only — the dots are decoration, the list must not break when
+  // the meta backend is absent.
+  const [colors, setColors] = useState<Record<string, string | null>>({});
+
+  const visiblePaths: string[] = [];
+  const seen = new Set<string>();
+  for (const item of virtualizer.getVirtualItems()) {
+    const path = entries[item.index]?.path;
+    if (path !== undefined && !seen.has(path)) {
+      seen.add(path);
+      visiblePaths.push(path);
+    }
+  }
+  // A string key keeps the effect from re-running on every render's new array.
+  const visibleKey = visiblePaths.join("\u0000");
+
+  useEffect(() => {
+    if (visibleKey === "") {
+      return;
+    }
+    const paths = visibleKey.split("\u0000");
+    let cancelled = false;
+    getEntryMetaBulk(paths)
+      .then((bulk) => {
+        if (!cancelled) {
+          const next: Record<string, string | null> = {};
+          for (const [p, meta] of Object.entries(bulk)) {
+            next[p] = meta.color;
+          }
+          setColors(next);
+        }
+      })
+      .catch((err) => {
+        console.error("fx_meta_get_many failed", err);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [visibleKey]);
+
   return (
     <div className="file-list" role="listbox" aria-label="Файлы">
       <div className="file-list__head">
@@ -51,6 +95,7 @@ export function FileList({ entries, selection, onActivate, onSelectionChange }: 
               return null;
             }
             const selected = entry.path === selection;
+            const color = colors[entry.path];
             return (
               <div
                 key={entry.path}
@@ -69,6 +114,13 @@ export function FileList({ entries, selection, onActivate, onSelectionChange }: 
                 onDoubleClick={() => onActivate(entry)}
               >
                 <span className="col-name" title={entry.path}>
+                  {color != null && isFolderColor(color) ? (
+                    <span
+                      className="row-dot"
+                      style={{ background: colorToken(color) }}
+                      aria-hidden="true"
+                    />
+                  ) : null}
                   {entry.kind === "dir" ? <span className="marker">▸ </span> : null}
                   {entry.name}
                 </span>
