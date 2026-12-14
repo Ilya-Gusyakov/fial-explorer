@@ -36,7 +36,15 @@ import {
 import { useKeymap } from "./keyboard/useKeymap";
 import { formatSize } from "./format";
 import { ACTION_DEFAULTS, resolveChords } from "./settings/actions";
-import { useStore, type ActiveOp } from "./state/store";
+import {
+  selectActivePane,
+  selectEntries,
+  selectError,
+  selectLoading,
+  selectSelection,
+  useStore,
+  type ActiveOp,
+} from "./state/store";
 import "./app.css";
 
 /** Chords for registry commands; the config keymap overrides these. */
@@ -71,10 +79,11 @@ const COMMAND_RUNNERS: Record<string, () => void> = {
 export default function App() {
   const tabs = useStore((state) => state.tabs);
   const activeId = useStore((state) => state.activeId);
-  const entries = useStore((state) => state.entries);
-  const selection = useStore((state) => state.selection);
-  const loading = useStore((state) => state.loading);
-  const error = useStore((state) => state.error);
+  const activePane = useStore(selectActivePane);
+  const entries = useStore(selectEntries);
+  const selection = useStore(selectSelection);
+  const loading = useStore(selectLoading);
+  const error = useStore(selectError);
   const openTab = useStore((state) => state.openTab);
   const closeTab = useStore((state) => state.closeTab);
   const activateTab = useStore((state) => state.activateTab);
@@ -88,6 +97,8 @@ export default function App() {
   const cutSelection = useStore((state) => state.cutSelection);
   const paste = useStore((state) => state.paste);
   const renameSelection = useStore((state) => state.renameSelection);
+  const splitToggle = useStore((state) => state.splitToggle);
+  const focusPane = useStore((state) => state.focusPane);
 
   const [configKeymap, setConfigKeymap] = useState<Record<string, string>>({});
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -96,8 +107,11 @@ export default function App() {
   const [dialog, setDialog] = useState<Dialog>(null);
   const [bookmarks, setBookmarks] = useState<string[]>([]);
 
-  const activeTab = tabs.find((tab) => tab.id === activeId);
+  // The path bar and search work on the pane navigation acts on.
+  const activePath = activePane?.path ?? "";
   const selectedEntry = entries.find((entry) => entry.path === selection) ?? null;
+  const activeTab = tabs.find((tab) => tab.id === activeId) ?? null;
+  const panes = activeTab?.panes ?? [];
 
   useEffect(() => {
     void (async () => {
@@ -122,7 +136,7 @@ export default function App() {
           const home = await invoke<string>("fx_home_dir");
           await openTab(home);
         } catch (err) {
-          useStore.setState({ error: String(err) });
+          useStore.getState().setError(String(err));
         }
       } else {
         const index = Math.min(
@@ -253,6 +267,7 @@ export default function App() {
       "palette.open": () => setPaletteOpen(true),
       "search.open": () => setSearchOpen(true),
       "bookmarks.add": () => run("bookmarks.add"),
+      "split.toggle": () => splitToggle(),
       "clip.copy": () => copySelection(),
       "clip.cut": () => cutSelection(),
       "clip.paste": () => void paste(),
@@ -307,6 +322,7 @@ export default function App() {
     selectPrev,
     selectedEntry,
     selection,
+    splitToggle,
     tabs,
   ]);
 
@@ -327,8 +343,7 @@ export default function App() {
 
   /** Deletes the current selection, then refreshes the listing. */
   async function deleteSelection(permanent: boolean): Promise<void> {
-    const activeTab = tabs.find((tab) => tab.id === activeId);
-    if (selection === null || activeTab === undefined) {
+    if (selection === null || activePane === null) {
       return;
     }
     let failure: string | null = null;
@@ -337,10 +352,10 @@ export default function App() {
     } catch (err) {
       failure = String(err);
     }
-    await useStore.getState().loadDir(activeTab.path);
+    await useStore.getState().loadDir(activePane.path);
     // loadDir resets `error`, so the delete failure is applied after it.
     if (failure !== null) {
-      useStore.setState({ error: failure });
+      useStore.getState().setError(failure);
     }
   }
 
@@ -365,25 +380,35 @@ export default function App() {
 
   return (
     <div className="app">
-      <div className="pathbar" title={activeTab?.path}>
-        {activeTab?.path ?? "—"}
+      <div className="pathbar" title={activePath}>
+        {activePath || "—"}
       </div>
       <Tabs tabs={tabs} activeId={activeId} onActivate={activateTab} onClose={closeTab} />
       {error !== null && <div className="error" role="alert">{error}</div>}
       {loading && <div className="loading">Читаю папку…</div>}
-      <div className="workspace">
+      <div className={panes.length > 1 ? "workspace split" : "workspace"}>
         <BookmarksPanel
           bookmarks={bookmarks}
-          activePath={activeTab?.path ?? null}
+          activePath={activePath ?? null}
           onOpen={(path) => void useStore.getState().loadDir(path)}
           onRemove={removeCurrentBookmark}
         />
-        <FileList
-          entries={entries}
-          selection={selection}
-          onActivate={(entry) => void activateEntry(entry)}
-          onSelectionChange={select}
-        />
+        {panes.map((pane, index) => (
+          // A pane gains focus with the mouse only; the row click that follows
+          // the mousedown then lands in the pane it happened in.
+          <div
+            key={index}
+            className={activeTab?.activePaneIndex === index ? "pane active" : "pane"}
+            onMouseDown={() => focusPane(index === 0 ? 0 : 1)}
+          >
+            <FileList
+              entries={pane.entries}
+              selection={pane.selection}
+              onActivate={(entry) => void activateEntry(entry)}
+              onSelectionChange={select}
+            />
+          </div>
+        ))}
         <PreviewPane entry={selectedEntry} />
       </div>
       <div className="statusbar">
@@ -417,7 +442,7 @@ export default function App() {
       )}
       <SearchOverlay
         open={searchOpen}
-        root={activeTab?.path ?? ""}
+        root={activePath}
         onClose={() => setSearchOpen(false)}
       />
       {dialog?.kind === "rename" && selectedEntry !== null && (

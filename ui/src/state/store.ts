@@ -1,16 +1,29 @@
-// Global explorer state: tabs, the active listing and the current selection.
+// Global explorer state: tabs with split panes, listings and the selection.
 //
-// The store is the only owner of `entries`; components receive data through
-// selectors so virtualized re-renders stay cheap.
+// The store is the only owner of `entries` (held per pane); components receive
+// data through selectors over the active pane so virtualized re-renders stay
+// cheap. Navigation and clipboard actions always operate on the active pane;
+// pane focus moves with the mouse only.
 
 import { create } from "zustand";
 
 import { listDir, type Entry } from "../fs/api";
 import { renameEntry, runOps } from "../fs/ops";
 
+/** One half of a split listing inside a tab. */
+export interface Pane {
+  path: string;
+  entries: Entry[];
+  selection: string | null;
+  loading: boolean;
+  error: string | null;
+}
+
 export interface Tab {
   id: string;
-  path: string;
+  /** One pane normally; `splitToggle` grows this to two and back. */
+  panes: Pane[];
+  activePaneIndex: 0 | 1;
 }
 
 export interface Clipboard {
@@ -28,10 +41,6 @@ export interface ActiveOp {
 interface ExplorerState {
   tabs: Tab[];
   activeId: string | null;
-  entries: Entry[];
-  selection: string | null;
-  loading: boolean;
-  error: string | null;
   clipboard: Clipboard | null;
   /** Progress of the transfer currently reported by the backend events. */
   activeOp: ActiveOp | null;
@@ -40,7 +49,12 @@ interface ExplorerState {
   openTab(path: string): Promise<void>;
   closeTab(id: string): void;
   activateTab(id: string): void;
-  loadDir(path: string): Promise<void>;
+  /** Grows the active tab to two panes or collapses it back to one. */
+  splitToggle(): void;
+  /** Focuses a pane; the keyboard never moves pane focus. */
+  focusPane(index: 0 | 1): void;
+  /** Lists `path` into a pane of the active tab (the active pane by default). */
+  loadDir(path: string, paneIndex?: number): Promise<void>;
   /** Directories and symlinks navigate; plain files are ignored for now. */
   activateEntry(entry: Entry): Promise<void>;
   goUp(): Promise<void>;
@@ -52,9 +66,64 @@ interface ExplorerState {
   paste(): Promise<void>;
   renameSelection(newName: string): Promise<void>;
   setOpProgress(op: ActiveOp | null): void;
+  /** Surfaces an operation failure on the active pane for the UI to show. */
+  setError(message: string): void;
 }
 
 let nextTabId = 0;
+
+function newPane(path: string): Pane {
+  return { path, entries: [], selection: null, loading: false, error: null };
+}
+
+function newTab(id: string, path: string): Tab {
+  return { id, panes: [newPane(path)], activePaneIndex: 0 };
+}
+
+/** The pane mouse and keyboard act on; a tab always keeps at least one. */
+export function activePaneOf(tab: Tab): Pane {
+  const pane = tab.panes[tab.activePaneIndex] ?? tab.panes[0];
+  if (pane === undefined) {
+    throw new Error("a tab always holds at least one pane");
+  }
+  return pane;
+}
+
+/** Directory a tab shows: the path of its active pane. */
+export function tabPath(tab: Tab): string {
+  return activePaneOf(tab).path;
+}
+
+type PaneSource = Pick<ExplorerState, "tabs" | "activeId">;
+
+/** The active tab, or null with no tabs. */
+export function selectActiveTab(state: PaneSource): Tab | null {
+  return state.tabs.find((tab) => tab.id === state.activeId) ?? null;
+}
+
+/** The pane navigation acts on; null with no tabs. */
+export function selectActivePane(state: PaneSource): Pane | null {
+  const tab = selectActiveTab(state);
+  return tab === null ? null : activePaneOf(tab);
+}
+
+const EMPTY_ENTRIES: Entry[] = [];
+
+/** Entries of the active pane. */
+export const selectEntries: (state: PaneSource) => Entry[] = (state) =>
+  selectActivePane(state)?.entries ?? EMPTY_ENTRIES;
+
+/** Selection of the active pane. */
+export const selectSelection: (state: PaneSource) => string | null = (state) =>
+  selectActivePane(state)?.selection ?? null;
+
+/** Loading flag of the active pane. */
+export const selectLoading: (state: PaneSource) => boolean = (state) =>
+  selectActivePane(state)?.loading ?? false;
+
+/** Error of the active pane. */
+export const selectError: (state: PaneSource) => string | null = (state) =>
+  selectActivePane(state)?.error ?? null;
 
 /** Parent directory of a Windows-style or generic path, null at drive roots. */
 export function parentOf(path: string): string | null {
@@ -66,185 +135,295 @@ export function parentOf(path: string): string | null {
   return trimmed.slice(0, cut);
 }
 
-export const useStore = create<ExplorerState>()((set, get) => ({
-  tabs: [],
-  activeId: null,
-  entries: [],
-  selection: null,
-  loading: false,
-  error: null,
-  clipboard: null,
-  activeOp: null,
+/** Returns the state with `patch` applied to one pane of one tab. */
+function withPane(
+  state: ExplorerState,
+  tabId: string,
+  paneIndex: number,
+  patch: Partial<Pane>,
+): ExplorerState {
+  return {
+    ...state,
+    tabs: state.tabs.map((tab) =>
+      tab.id === tabId
+        ? {
+            ...tab,
+            panes: tab.panes.map((pane, i) =>
+              i === paneIndex ? { ...pane, ...patch } : pane,
+            ),
+          }
+        : tab,
+    ),
+  };
+}
 
-  openTab: async (path) => {
-    const existing = get().tabs.find((tab) => tab.path === path);
-    if (existing !== undefined) {
-      set({ activeId: existing.id });
-    } else {
-      const id = `tab-${++nextTabId}`;
-      set({ tabs: [...get().tabs, { id, path }], activeId: id });
-    }
-    await get().loadDir(path);
-  },
-
-  closeTab: (id) => {
-    const { tabs, activeId } = get();
-    const index = tabs.findIndex((tab) => tab.id === id);
-    if (index === -1) {
+export const useStore = create<ExplorerState>()((set, get) => {
+  /** Patch for the pane navigation acts on; nothing without an active tab. */
+  function setPane(patch: Partial<Pane>): void {
+    const state = get();
+    const tab = selectActiveTab(state);
+    if (tab === null) {
       return;
     }
+    set((current) => withPane(current, tab.id, tab.activePaneIndex, patch));
+  }
 
-    const remaining = tabs.filter((tab) => tab.id !== id);
-    let nextActive = activeId;
-    if (activeId === id) {
-      // The tab taking the closed one's place; falls back to the previous.
-      nextActive = remaining[index]?.id ?? remaining[index - 1]?.id ?? null;
-    }
-    set({ tabs: remaining, activeId: nextActive });
+  return {
+    tabs: [],
+    activeId: null,
+    clipboard: null,
+    activeOp: null,
 
-    const active = remaining.find((tab) => tab.id === nextActive);
-    if (active !== undefined) {
-      void get().loadDir(active.path);
-    } else {
-      // A tabless workspace must not keep showing the closed folder's rows.
-      set({ entries: [], selection: null });
-    }
-  },
-
-  activateTab: (id) => {
-    set({ activeId: id });
-    const tab = get().tabs.find((item) => item.id === id);
-    if (tab !== undefined) {
-      void get().loadDir(tab.path);
-    }
-  },
-
-  loadDir: async (path) => {
-    set({ loading: true, error: null });
-    try {
-      const entries = await listDir(path);
-      // `loadDir` may be reached without going through `openTab` (goUp,
-      // activateEntry): keep the active tab's path in sync.
-      const activeId = get().activeId;
-      const tabs = get().tabs.map((tab) =>
-        tab.id === activeId ? { ...tab, path } : tab,
-      );
-      set({ entries, loading: false, tabs, selection: null });
-    } catch (error) {
-      set({ loading: false, error: String(error), entries: [], selection: null });
-    }
-  },
-
-  activateEntry: async (entry) => {
-    if (entry.kind === "file") {
-      return;
-    }
-    // A symlink may lead anywhere; `list_dir` rejects the file targets and the
-    // error lands in state for the UI to show.
-    await get().loadDir(entry.path);
-  },
-
-  goUp: async () => {
-    const active = get().tabs.find((tab) => tab.id === get().activeId);
-    if (active === undefined) {
-      return;
-    }
-    const parent = parentOf(active.path);
-    if (parent !== null) {
-      await get().loadDir(parent);
-    }
-  },
-
-  select: (path) => {
-    set({ selection: path });
-  },
-
-  selectNext: () => {
-    set({ selection: shifted(get().entries, get().selection, +1) });
-  },
-
-  selectPrev: () => {
-    set({ selection: shifted(get().entries, get().selection, -1) });
-  },
-
-  copySelection: () => {
-    const selection = get().selection;
-    if (selection === null) {
-      return;
-    }
-    set({ clipboard: { mode: "copy", paths: [selection] } });
-  },
-
-  cutSelection: () => {
-    const selection = get().selection;
-    if (selection === null) {
-      return;
-    }
-    set({ clipboard: { mode: "cut", paths: [selection] } });
-  },
-
-  paste: async () => {
-    const clipboard = get().clipboard;
-    const active = get().tabs.find((tab) => tab.id === get().activeId);
-    if (clipboard === null || active === undefined) {
-      return;
-    }
-
-    const dst = active.path;
-    // Dropping a folder into itself (or its own subtree) would loop forever;
-    // the core would not catch this, so refuse before any API call.
-    const insideItself = clipboard.paths.some(
-      (path) => dst === path || dst.startsWith(`${path}\\`) || dst.startsWith(`${path}/`),
-    );
-    if (insideItself) {
-      set({ error: "Нельзя вставить папку внутрь самой себя" });
-      return;
-    }
-
-    const kind = clipboard.mode === "copy" ? "copy" : "move";
-    let failure: string | null = null;
-    try {
-      await runOps(kind, clipboard.paths, dst);
-      // A cut-paste consumes the clipboard, a copy-paste keeps it for re-use.
-      if (clipboard.mode === "cut") {
-        set({ clipboard: null });
+    openTab: async (path) => {
+      const existing = get().tabs.find((tab) => tabPath(tab) === path);
+      if (existing !== undefined) {
+        set({ activeId: existing.id });
+      } else {
+        const id = `tab-${++nextTabId}`;
+        set({ tabs: [...get().tabs, newTab(id, path)], activeId: id });
       }
-    } catch (error) {
-      failure = String(error);
-    } finally {
-      set({ activeOp: null });
-      await get().loadDir(dst);
-    }
-    // loadDir resets `error`, so the operation failure is applied after it.
-    if (failure !== null) {
-      set({ error: failure });
-    }
-  },
+      await get().loadDir(path);
+    },
 
-  renameSelection: async (newName) => {
-    const selection = get().selection;
-    const active = get().tabs.find((tab) => tab.id === get().activeId);
-    if (selection === null || active === undefined) {
-      return;
-    }
+    closeTab: (id) => {
+      const { tabs, activeId } = get();
+      const index = tabs.findIndex((tab) => tab.id === id);
+      if (index === -1) {
+        return;
+      }
 
-    let failure: string | null = null;
-    try {
-      await renameEntry(selection, newName);
-    } catch (error) {
-      failure = String(error);
-    } finally {
-      await get().loadDir(active.path);
-    }
-    if (failure !== null) {
-      set({ error: failure });
-    }
-  },
+      const remaining = tabs.filter((tab) => tab.id !== id);
+      let nextActive = activeId;
+      if (activeId === id) {
+        // The tab taking the closed one's place; falls back to the previous.
+        nextActive = remaining[index]?.id ?? remaining[index - 1]?.id ?? null;
+      }
+      set({ tabs: remaining, activeId: nextActive });
 
-  setOpProgress: (op) => {
-    set({ activeOp: op });
-  },
-}));
+      const active = remaining.find((tab) => tab.id === nextActive);
+      if (active !== undefined) {
+        void get().loadDir(tabPath(active));
+      }
+      // With no tab left there is no pane to clear: the workspace renders none.
+    },
+
+    activateTab: (id) => {
+      set({ activeId: id });
+      const tab = get().tabs.find((item) => item.id === id);
+      if (tab !== undefined) {
+        void get().loadDir(tabPath(tab));
+      }
+    },
+
+    splitToggle: () => {
+      const state = get();
+      const index = state.tabs.findIndex((tab) => tab.id === state.activeId);
+      const tab = state.tabs[index];
+      const first = tab?.panes[0];
+      if (tab === undefined || first === undefined) {
+        return;
+      }
+
+      if (tab.panes.length === 1) {
+        // The second pane opens on the active pane's directory.
+        const path = tabPath(tab);
+        set((current) => ({
+          ...current,
+          tabs: current.tabs.map((item, i) =>
+            i === index ? { ...item, panes: [first, newPane(path)] } : item,
+          ),
+        }));
+        void get().loadDir(path, 1);
+      } else {
+        // Collapsing keeps the first pane and returns focus to it.
+        set((current) => ({
+          ...current,
+          tabs: current.tabs.map((item, i) =>
+            i === index
+              ? { ...item, panes: [first], activePaneIndex: 0 as const }
+              : item,
+          ),
+        }));
+      }
+    },
+
+    focusPane: (paneIndex) => {
+      set((state) => {
+        const index = state.tabs.findIndex((tab) => tab.id === state.activeId);
+        const tab = state.tabs[index];
+        if (
+          tab === undefined ||
+          tab.panes[paneIndex] === undefined ||
+          tab.activePaneIndex === paneIndex
+        ) {
+          return state;
+        }
+        return {
+          ...state,
+          tabs: state.tabs.map((item, i) =>
+            i === index ? { ...item, activePaneIndex: paneIndex } : item,
+          ),
+        };
+      });
+    },
+
+    loadDir: async (path, paneIndex) => {
+      const tab = selectActiveTab(get());
+      if (tab === null) {
+        return;
+      }
+      const target = paneIndex ?? tab.activePaneIndex;
+
+      set((current) =>
+        withPane(current, tab.id, target, { loading: true, error: null }),
+      );
+      try {
+        const entries = await listDir(path);
+        set((current) =>
+          withPane(current, tab.id, target, {
+            entries,
+            path,
+            loading: false,
+            selection: null,
+          }),
+        );
+      } catch (error) {
+        set((current) =>
+          withPane(current, tab.id, target, {
+            loading: false,
+            error: String(error),
+            entries: [],
+            selection: null,
+          }),
+        );
+      }
+    },
+
+    activateEntry: async (entry) => {
+      if (entry.kind === "file") {
+        return;
+      }
+      // A symlink may lead anywhere; `list_dir` rejects the file targets and the
+      // error lands in state for the UI to show.
+      await get().loadDir(entry.path);
+    },
+
+    goUp: async () => {
+      const pane = selectActivePane(get());
+      if (pane === null) {
+        return;
+      }
+      const parent = parentOf(pane.path);
+      if (parent !== null) {
+        await get().loadDir(parent);
+      }
+    },
+
+    select: (path) => {
+      setPane({ selection: path });
+    },
+
+    selectNext: () => {
+      const pane = selectActivePane(get());
+      if (pane === null) {
+        return;
+      }
+      setPane({ selection: shifted(pane.entries, pane.selection, +1) });
+    },
+
+    selectPrev: () => {
+      const pane = selectActivePane(get());
+      if (pane === null) {
+        return;
+      }
+      setPane({ selection: shifted(pane.entries, pane.selection, -1) });
+    },
+
+    copySelection: () => {
+      const pane = selectActivePane(get());
+      if (pane === null || pane.selection === null) {
+        return;
+      }
+      set({ clipboard: { mode: "copy", paths: [pane.selection] } });
+    },
+
+    cutSelection: () => {
+      const pane = selectActivePane(get());
+      if (pane === null || pane.selection === null) {
+        return;
+      }
+      set({ clipboard: { mode: "cut", paths: [pane.selection] } });
+    },
+
+    paste: async () => {
+      const state = get();
+      const clipboard = state.clipboard;
+      const pane = selectActivePane(state);
+      if (clipboard === null || pane === null) {
+        return;
+      }
+
+      const dst = pane.path;
+      // Dropping a folder into itself (or its own subtree) would loop forever;
+      // the core would not catch this, so refuse before any API call.
+      const insideItself = clipboard.paths.some(
+        (path) => dst === path || dst.startsWith(`${path}\\`) || dst.startsWith(`${path}/`),
+      );
+      if (insideItself) {
+        setPane({ error: "Нельзя вставить папку внутрь самой себя" });
+        return;
+      }
+
+      const kind = clipboard.mode === "copy" ? "copy" : "move";
+      let failure: string | null = null;
+      try {
+        await runOps(kind, clipboard.paths, dst);
+        // A cut-paste consumes the clipboard, a copy-paste keeps it for re-use.
+        if (clipboard.mode === "cut") {
+          set({ clipboard: null });
+        }
+      } catch (error) {
+        failure = String(error);
+      } finally {
+        set({ activeOp: null });
+        await get().loadDir(dst);
+      }
+      // loadDir resets `error`, so the operation failure is applied after it.
+      if (failure !== null) {
+        setPane({ error: failure });
+      }
+    },
+
+    renameSelection: async (newName) => {
+      const pane = selectActivePane(get());
+      if (pane === null || pane.selection === null) {
+        return;
+      }
+      const selection = pane.selection;
+      const dst = pane.path;
+
+      let failure: string | null = null;
+      try {
+        await renameEntry(selection, newName);
+      } catch (error) {
+        failure = String(error);
+      } finally {
+        await get().loadDir(dst);
+      }
+      if (failure !== null) {
+        setPane({ error: failure });
+      }
+    },
+
+    setOpProgress: (op) => {
+      set({ activeOp: op });
+    },
+
+    setError: (message) => {
+      setPane({ error: message });
+    },
+  };
+});
 
 function shifted(
   entries: Entry[],

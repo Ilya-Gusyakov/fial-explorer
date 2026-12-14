@@ -11,7 +11,7 @@ import {
   persistConfig,
   snapshotConfig,
 } from "../config/config";
-import { useStore } from "../state/store";
+import { tabPath, useStore } from "../state/store";
 import { applyTheme, type Theme } from "../theme/apply";
 import themesJson from "../theme/themes.json";
 
@@ -142,7 +142,8 @@ export function setBookmarksBridge(bridge: BookmarksBridge | null): void {
 
 function activeTabPath(): string | null {
   const { tabs, activeId } = useStore.getState();
-  return tabs.find((tab) => tab.id === activeId)?.path ?? null;
+  const tab = tabs.find((item) => item.id === activeId);
+  return tab === undefined ? null : tabPath(tab);
 }
 
 register({

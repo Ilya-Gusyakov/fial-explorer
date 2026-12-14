@@ -1,6 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useStore } from "./store";
+import {
+  selectEntries,
+  selectError,
+  selectLoading,
+  selectSelection,
+  tabPath,
+  useStore,
+  type Pane,
+} from "./store";
 import type { Entry } from "../fs/api";
 
 vi.mock("../fs/api", () => ({
@@ -27,6 +35,58 @@ function entry(path: string, kind: Entry["kind"] = "file"): Entry {
   };
 }
 
+/** Seeds a single-pane tab and activates it; pane fields come from `pane`. */
+function seedTab(pane: Partial<Pane> = {}): void {
+  useStore.setState({
+    tabs: [
+      {
+        id: "tab-seed",
+        panes: [
+          {
+            path: "C:\\a",
+            entries: [],
+            selection: null,
+            loading: false,
+            error: null,
+            ...pane,
+          },
+        ],
+        activePaneIndex: 0,
+      },
+    ],
+    activeId: "tab-seed",
+  });
+}
+
+/** Patches the active pane of the active tab. */
+function patchActivePane(patch: Partial<Pane>): void {
+  const state = useStore.getState();
+  useStore.setState({
+    tabs: state.tabs.map((tab) =>
+      tab.id === state.activeId
+        ? {
+            ...tab,
+            panes: tab.panes.map((pane, i) =>
+              i === tab.activePaneIndex ? { ...pane, ...patch } : pane,
+            ),
+          }
+        : tab,
+    ),
+  });
+}
+
+/** The only tab of the store; throws when the store has none. */
+function onlyTab() {
+  const tab = useStore.getState().tabs[0];
+  if (tab === undefined) throw new Error("no tab");
+  return tab;
+}
+
+/** Waits until the predicate holds; split loading lands in later microtasks. */
+async function until(predicate: () => boolean): Promise<void> {
+  await vi.waitFor(predicate);
+}
+
 beforeEach(() => {
   listDir.mockReset();
   listDir.mockResolvedValue([]);
@@ -37,10 +97,6 @@ beforeEach(() => {
   useStore.setState({
     tabs: [],
     activeId: null,
-    entries: [],
-    selection: null,
-    loading: false,
-    error: null,
     clipboard: null,
     activeOp: null,
   });
@@ -52,10 +108,12 @@ describe("openTab", () => {
 
     await useStore.getState().openTab("C:\\a");
 
-    expect(useStore.getState().tabs.map((t) => t.path)).toEqual(["C:\\a"]);
+    expect(useStore.getState().tabs.map(tabPath)).toEqual(["C:\\a"]);
     expect(useStore.getState().activeId).not.toBeNull();
-    expect(useStore.getState().entries.map((e) => e.path)).toEqual(["C:\\a\\x.txt"]);
-    expect(useStore.getState().loading).toBe(false);
+    expect(selectEntries(useStore.getState()).map((e) => e.path)).toEqual([
+      "C:\\a\\x.txt",
+    ]);
+    expect(selectLoading(useStore.getState())).toBe(false);
   });
 
   it("does not duplicate a tab for the same path", async () => {
@@ -63,10 +121,10 @@ describe("openTab", () => {
     await useStore.getState().openTab("C:\\b");
     await useStore.getState().openTab("C:\\a");
 
-    expect(useStore.getState().tabs.map((t) => t.path)).toEqual(["C:\\a", "C:\\b"]);
-    expect(useStore.getState().tabs.find((t) => t.path === "C:\\a")?.id).toBe(
-      useStore.getState().activeId,
-    );
+    expect(useStore.getState().tabs.map(tabPath)).toEqual(["C:\\a", "C:\\b"]);
+    expect(
+      useStore.getState().tabs.find((t) => tabPath(t) === "C:\\a")?.id,
+    ).toBe(useStore.getState().activeId);
   });
 });
 
@@ -82,7 +140,7 @@ describe("closeTab", () => {
     useStore.getState().closeTab(secondId);
 
     expect(useStore.getState().activeId).toBe(firstId);
-    expect(useStore.getState().tabs.map((t) => t.path)).toEqual(["C:\\a"]);
+    expect(useStore.getState().tabs.map(tabPath)).toEqual(["C:\\a"]);
   });
 
   it("allows closing the last tab", async () => {
@@ -97,41 +155,44 @@ describe("closeTab", () => {
     expect(useStore.getState().tabs).toEqual([]);
     expect(useStore.getState().activeId).toBeNull();
     // A tabless workspace must not show ghost rows of the closed folder.
-    expect(useStore.getState().entries).toEqual([]);
-    expect(useStore.getState().selection).toBeNull();
+    expect(selectEntries(useStore.getState())).toEqual([]);
+    expect(selectSelection(useStore.getState())).toBeNull();
   });
 });
 
 describe("selection", () => {
-  function seedEntries() {
-    useStore.setState({ entries: [entry("x1"), entry("x2"), entry("x3")] });
-  }
-
   it("selectNext starts at the first entry", () => {
-    seedEntries();
+    seedTab({ entries: [entry("x1"), entry("x2"), entry("x3")] });
+
     useStore.getState().selectNext();
-    expect(useStore.getState().selection).toBe("x1");
+
+    expect(selectSelection(useStore.getState())).toBe("x1");
   });
 
   it("selectPrev from nothing lands on the last entry", () => {
-    seedEntries();
+    seedTab({ entries: [entry("x1"), entry("x2"), entry("x3")] });
+
     useStore.getState().selectPrev();
-    expect(useStore.getState().selection).toBe("x3");
+
+    expect(selectSelection(useStore.getState())).toBe("x3");
   });
 
   it("clamps at both ends", () => {
-    seedEntries();
-    useStore.setState({ selection: "x3" });
+    seedTab({ entries: [entry("x1"), entry("x2"), entry("x3")] });
+    patchActivePane({ selection: "x3" });
     useStore.getState().selectNext();
-    expect(useStore.getState().selection).toBe("x3");
-    useStore.setState({ selection: "x1" });
+    expect(selectSelection(useStore.getState())).toBe("x3");
+    patchActivePane({ selection: "x1" });
     useStore.getState().selectPrev();
-    expect(useStore.getState().selection).toBe("x1");
+    expect(selectSelection(useStore.getState())).toBe("x1");
   });
 
   it("stays null for an empty listing", () => {
+    seedTab();
+
     useStore.getState().selectNext();
-    expect(useStore.getState().selection).toBeNull();
+
+    expect(selectSelection(useStore.getState())).toBeNull();
   });
 });
 
@@ -143,7 +204,7 @@ describe("navigation", () => {
     await useStore.getState().activateEntry(entry("C:\\a\\sub", "dir"));
 
     expect(listDir).toHaveBeenCalledWith("C:\\a\\sub");
-    expect(useStore.getState().tabs[0]?.path).toBe("C:\\a\\sub");
+    expect(tabPath(onlyTab())).toBe("C:\\a\\sub");
   });
 
   it("activateEntry ignores plain files", async () => {
@@ -162,7 +223,7 @@ describe("navigation", () => {
     await useStore.getState().goUp();
 
     expect(listDir).toHaveBeenLastCalledWith("C:\\a");
-    expect(useStore.getState().tabs[0]?.path).toBe("C:\\a");
+    expect(tabPath(onlyTab())).toBe("C:\\a");
   });
 
   it("goUp stays at the drive root", async () => {
@@ -179,14 +240,14 @@ describe("navigation", () => {
 
     await useStore.getState().openTab("C:\\nope");
 
-    expect(useStore.getState().error).toContain("boom");
-    expect(useStore.getState().loading).toBe(false);
+    expect(selectError(useStore.getState())).toContain("boom");
+    expect(selectLoading(useStore.getState())).toBe(false);
   });
 });
 
 describe("clipboard", () => {
   it("copySelection remembers the selection as copy", () => {
-    useStore.setState({ selection: "C:\\a\\x.txt" });
+    seedTab({ selection: "C:\\a\\x.txt" });
 
     useStore.getState().copySelection();
 
@@ -197,7 +258,7 @@ describe("clipboard", () => {
   });
 
   it("cutSelection remembers the selection as cut", () => {
-    useStore.setState({ selection: "C:\\a\\x.txt" });
+    seedTab({ selection: "C:\\a\\x.txt" });
 
     useStore.getState().cutSelection();
 
@@ -265,7 +326,7 @@ describe("clipboard", () => {
     await useStore.getState().paste();
 
     expect(runOps).not.toHaveBeenCalled();
-    expect(useStore.getState().error).toContain("самой себя");
+    expect(selectError(useStore.getState())).toContain("самой себя");
   });
 
   it("paste refuses to drop a folder into its own subtree", async () => {
@@ -275,7 +336,7 @@ describe("clipboard", () => {
     await useStore.getState().paste();
 
     expect(runOps).not.toHaveBeenCalled();
-    expect(useStore.getState().error).toContain("самой себя");
+    expect(selectError(useStore.getState())).toContain("самой себя");
   });
 
   it("reports paste failures through error and clears the operation", async () => {
@@ -285,7 +346,7 @@ describe("clipboard", () => {
 
     await useStore.getState().paste();
 
-    expect(useStore.getState().error).toContain("disk full");
+    expect(selectError(useStore.getState())).toContain("disk full");
     expect(useStore.getState().activeOp).toBeNull();
   });
 });
@@ -293,7 +354,7 @@ describe("clipboard", () => {
 describe("renameSelection", () => {
   it("renames the selection and reloads the listing", async () => {
     await useStore.getState().openTab("C:\\a");
-    useStore.setState({ selection: "C:\\a\\old.txt" });
+    patchActivePane({ selection: "C:\\a\\old.txt" });
     renameEntry.mockResolvedValue("C:\\a\\new.txt");
 
     await useStore.getState().renameSelection("new.txt");
@@ -312,12 +373,12 @@ describe("renameSelection", () => {
 
   it("reports failures through error", async () => {
     await useStore.getState().openTab("C:\\a");
-    useStore.setState({ selection: "C:\\a\\old.txt" });
+    patchActivePane({ selection: "C:\\a\\old.txt" });
     renameEntry.mockRejectedValue(new Error("invalid name"));
 
     await useStore.getState().renameSelection("");
 
-    expect(useStore.getState().error).toContain("invalid name");
+    expect(selectError(useStore.getState())).toContain("invalid name");
   });
 });
 
@@ -337,5 +398,117 @@ describe("activeOp", () => {
     useStore.getState().setOpProgress(null);
 
     expect(useStore.getState().activeOp).toBeNull();
+  });
+});
+
+describe("setError", () => {
+  it("lands on the active pane", () => {
+    seedTab();
+
+    useStore.getState().setError("boom");
+
+    expect(selectError(useStore.getState())).toBe("boom");
+  });
+
+  it("is dropped without an active tab", () => {
+    useStore.getState().setError("boom");
+
+    expect(selectError(useStore.getState())).toBeNull();
+  });
+});
+
+describe("splitToggle", () => {
+  it("opens a second pane on the active pane's path and lists it", async () => {
+    await useStore.getState().openTab("C:\\a");
+    listDir.mockResolvedValue([entry("C:\\a\\y.txt")]);
+
+    useStore.getState().splitToggle();
+
+    await until(() => onlyTab().panes.length === 2);
+    const tab = onlyTab();
+    expect(tab.panes[1]?.path).toBe("C:\\a");
+    expect(tab.panes[1]?.entries.map((e) => e.path)).toEqual(["C:\\a\\y.txt"]);
+    // Focus stays on the pane the user was working in.
+    expect(tab.activePaneIndex).toBe(0);
+  });
+
+  it("closes the second pane, keeps the first intact and refocuses it", async () => {
+    listDir.mockResolvedValue([entry("C:\\a\\x.txt")]);
+    await useStore.getState().openTab("C:\\a");
+    useStore.getState().splitToggle();
+    await until(() => onlyTab().panes.length === 2);
+    useStore.getState().focusPane(1);
+    patchActivePane({ selection: "C:\\a\\x.txt" });
+
+    useStore.getState().splitToggle();
+
+    const tab = onlyTab();
+    expect(tab.panes).toHaveLength(1);
+    expect(tab.activePaneIndex).toBe(0);
+    expect(tab.panes[0]?.entries.map((e) => e.path)).toEqual(["C:\\a\\x.txt"]);
+    expect(tab.panes[0]?.selection).toBeNull();
+  });
+
+  it("is a no-op without an active tab", () => {
+    useStore.getState().splitToggle();
+
+    expect(useStore.getState().tabs).toEqual([]);
+  });
+});
+
+describe("focusPane", () => {
+  it("redirects selection actions to the focused pane", async () => {
+    await useStore.getState().openTab("C:\\a");
+    useStore.getState().splitToggle();
+    await until(() => onlyTab().panes.length === 2);
+    useStore.getState().focusPane(1);
+    patchActivePane({ entries: [entry("p1"), entry("p2")] });
+
+    useStore.getState().selectNext();
+
+    const tab = onlyTab();
+    expect(tab.panes[1]?.selection).toBe("p1");
+    expect(tab.panes[0]?.selection).toBeNull();
+  });
+
+  it("ignores focusing a pane that does not exist", async () => {
+    await useStore.getState().openTab("C:\\a");
+
+    useStore.getState().focusPane(1);
+
+    expect(onlyTab().activePaneIndex).toBe(0);
+  });
+});
+
+describe("split navigation", () => {
+  it("navigation acts on the active pane only", async () => {
+    await useStore.getState().openTab("C:\\a\\b");
+    useStore.getState().splitToggle();
+    await until(() => onlyTab().panes.length === 2);
+    useStore.getState().focusPane(1);
+
+    await useStore.getState().goUp();
+
+    const tab = onlyTab();
+    expect(tab.panes[1]?.path).toBe("C:\\a");
+    expect(tab.panes[0]?.path).toBe("C:\\a\\b");
+  });
+
+  it("paste inserts into the active pane's directory", async () => {
+    await useStore.getState().openTab("C:\\dst");
+    useStore.getState().splitToggle();
+    await until(() => onlyTab().panes.length === 2);
+    useStore.getState().focusPane(1);
+    patchActivePane({ path: "C:\\other" });
+    useStore.setState({ clipboard: { mode: "copy", paths: ["C:\\src\\a.txt"] } });
+    runOps.mockResolvedValue(["done"]);
+
+    await useStore.getState().paste();
+
+    expect(runOps).toHaveBeenCalledExactlyOnceWith(
+      "copy",
+      ["C:\\src\\a.txt"],
+      "C:\\other",
+    );
   });
 });

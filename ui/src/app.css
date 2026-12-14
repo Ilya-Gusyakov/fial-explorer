@@ -111,65 +111,32 @@ body,
   min-height: 0;
 }
 
-.bookmarks {
-  display: flex;
-  flex-direction: column;
-  flex-shrink: 0;
-  width: var(--fx-bookmarks-w, 180px);
-  min-height: 0;
-  border-right: 1px solid var(--fx-border);
-  overflow-y: auto;
-}
-
-.bookmarks__item {
-  display: flex;
-  align-items: center;
-  height: var(--fx-row-h);
-  padding: 0 4px 0 10px;
-}
-
-.bookmarks__item:hover {
-  background: var(--fx-border);
-}
-
-.bookmarks__item.active {
-  background: var(--fx-selection);
-}
-
-.bookmarks__open {
-  flex: 1;
-  min-width: 0;
-  padding: 0;
-  border: none;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.bookmarks__remove {
-  flex-shrink: 0;
-  padding: 0 4px;
-  border: none;
-  border-radius: 3px;
-  background: transparent;
-  color: var(--fx-muted);
-  font: inherit;
-  cursor: pointer;
-  visibility: hidden;
-}
-
-.bookmarks__item:hover .bookmarks__remove {
-  visibility: visible;
-}
-
 .bookmarks__remove:hover {
   color: var(--fx-fg);
   background: var(--fx-border);
+}
+
+/* A pane wraps one FileList; a tab holds one normally, two while split. */
+.pane {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Split view: two panes side by side, preview keeps its fixed column. */
+.workspace.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) var(--fx-preview-w);
+}
+
+.workspace.split .pane + .pane {
+  border-left: 1px solid var(--fx-border);
+}
+
+.workspace.split .pane.active {
+  box-shadow: inset 0 0 0 1px var(--fx-accent);
 }
 
 .preview {

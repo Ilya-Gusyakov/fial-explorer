@@ -1,4 +1,5 @@
 import type { Tab } from "../state/store";
+import { tabPath } from "../state/store";
 
 interface TabsProps {
   tabs: Tab[];
@@ -24,10 +25,10 @@ export function Tabs({ tabs, activeId, onActivate, onClose }: TabsProps) {
           role="tab"
           aria-selected={tab.id === activeId}
           className={tab.id === activeId ? "tab active" : "tab"}
-          title={tab.path}
+          title={tabPath(tab)}
           onClick={() => onActivate(tab.id)}
         >
-          <span className="tab__title">{title(tab.path)}</span>
+          <span className="tab__title">{title(tabPath(tab))}</span>
           <span
             className="tab__close"
             role="button"
