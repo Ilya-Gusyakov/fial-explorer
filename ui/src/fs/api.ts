@@ -43,6 +43,12 @@ export interface FuzzyOptions {
   includeHidden: boolean;
 }
 
+/** Reply of the fuzzy search: results only once the background index build is done. */
+export interface FuzzySearchReply {
+  entries: Entry[];
+  ready: boolean;
+}
+
 export const DEFAULT_LIST_OPTIONS: ListOptions = {
   showHidden: false,
   dirsFirst: true,
@@ -96,13 +102,17 @@ export function searchDir(
   });
 }
 
-/** Fuzzy (fzf-style) name search; the backend caches the index per root. */
+/**
+ * Fuzzy (fzf-style) name search. The backend builds the index on a background
+ * thread: until it is done the reply is `{ entries: [], ready: false }` and the
+ * caller should ask again shortly.
+ */
 export function fuzzySearch(
   root: string,
   query: string,
   options: Partial<FuzzyOptions> = {},
-): Promise<Entry[]> {
-  return invoke<Entry[]>("fx_fuzzy_search", {
+): Promise<FuzzySearchReply> {
+  return invoke<FuzzySearchReply>("fx_fuzzy_search", {
     root,
     query,
     options: { ...DEFAULT_FUZZY_OPTIONS, ...options },

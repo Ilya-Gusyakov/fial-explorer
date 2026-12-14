@@ -1,8 +1,11 @@
 //! Fuzzy name search: fzf-style subsequence matching with scoring, plus an
 //! in-memory name index so repeated queries do not re-walk the tree.
 
-use fx_core::{Entry, FileKind, FuzzyOptions, NameIndex, fuzzy_match, fuzzy_search_dir};
+use fx_core::{
+    Entry, FileKind, FuzzyOptions, NameIndex, OpProgress, fuzzy_match, fuzzy_search_dir,
+};
 use std::fs;
+use std::ops::ControlFlow;
 use tempfile::tempdir;
 
 fn opts() -> FuzzyOptions {
@@ -203,4 +206,88 @@ fn index_entries_carry_kind() {
         .collect();
     assert!(kinds.contains(&("abcdir".to_string(), FileKind::Dir)));
     assert!(kinds.contains(&("abc.txt".to_string(), FileKind::File)));
+}
+
+#[test]
+fn build_with_progress_cancelled_on_the_first_tick() {
+    let d = tempdir().unwrap();
+    fs::write(d.path().join("abc.txt"), b"x").unwrap();
+
+    let err =
+        NameIndex::build_with_progress(d.path(), &mut |_| ControlFlow::Break(())).unwrap_err();
+    assert!(matches!(err, fx_core::FsError::Cancelled), "got {err:?}");
+}
+
+#[test]
+fn build_with_progress_cancelled_midway_reports_viewed_entries() {
+    let d = tempdir().unwrap();
+    for n in 0..10 {
+        fs::write(d.path().join(format!("file{n}.txt")), b"x").unwrap();
+    }
+
+    let root_prefix = d.path().to_string_lossy().into_owned();
+    let mut ticks: Vec<(String, Option<u64>)> = Vec::new();
+    let err = NameIndex::build_with_progress(d.path(), &mut |progress: OpProgress| {
+        ticks.push((progress.current.clone(), progress.bytes_total));
+        if ticks.len() >= 4 {
+            ControlFlow::Break(())
+        } else {
+            ControlFlow::Continue(())
+        }
+    })
+    .unwrap_err();
+
+    assert!(matches!(err, fx_core::FsError::Cancelled), "got {err:?}");
+    assert!(ticks.len() >= 4, "must have walked at least 4 entries");
+    // Every tick names the entry being viewed and carries no byte total:
+    // an index build counts entries, not bytes.
+    assert!(
+        ticks
+            .iter()
+            .all(|(path, total)| path.starts_with(&root_prefix) && total.is_none())
+    );
+}
+
+#[test]
+fn build_with_progress_noop_is_equivalent_to_build() {
+    let d = tempdir().unwrap();
+    fs::write(d.path().join("abcdef.txt"), b"x").unwrap();
+    fs::write(d.path().join("a1b2c3.txt"), b"x").unwrap();
+    fs::write(d.path().join(".hidden-abc"), b"x").unwrap();
+    fs::create_dir(d.path().join("abcdir")).unwrap();
+    fs::write(d.path().join("abcdir").join("inner-abc.txt"), b"x").unwrap();
+
+    let plain = NameIndex::build(d.path()).unwrap();
+    let progressed =
+        NameIndex::build_with_progress(d.path(), &mut |_| ControlFlow::Continue(())).unwrap();
+
+    // NTFS may settle a directory's mtime by a millisecond between two walks,
+    // so equivalence is asserted on the stable fields, not on raw timestamps.
+    fn outline(entries: &[Entry]) -> Vec<(String, String, FileKind, u64)> {
+        entries
+            .iter()
+            .map(|entry| {
+                (
+                    entry.name.clone(),
+                    entry.path.clone(),
+                    entry.kind,
+                    entry.size,
+                )
+            })
+            .collect()
+    }
+
+    let all = FuzzyOptions {
+        max_results: 500,
+        include_hidden: true,
+    };
+    assert_eq!(
+        outline(&plain.search("abc", &all)),
+        outline(&progressed.search("abc", &all))
+    );
+    assert_eq!(
+        outline(&plain.search("inner", &FuzzyOptions::default())),
+        outline(&progressed.search("inner", &FuzzyOptions::default()))
+    );
+    assert_eq!(progressed.search("abc", &all).len(), 5);
 }
