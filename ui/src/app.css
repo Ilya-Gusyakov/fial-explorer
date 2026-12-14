@@ -11,6 +11,16 @@
   --fx-radius: 6px;
   --fx-font-ui: "Segoe UI", system-ui, sans-serif;
   --fx-font-mono: "Cascadia Mono", Consolas, monospace;
+
+  /* Folder color preset (ui/src/meta/meta.ts, validated by fx-meta). Mid-bright
+   * values so the dots stay visible on both dark and light themes. */
+  --fx-color-red: #e5484d;
+  --fx-color-orange: #f76b15;
+  --fx-color-yellow: #f5c518;
+  --fx-color-green: #46a758;
+  --fx-color-blue: #3b82f6;
+  --fx-color-purple: #a855f7;
+  --fx-color-gray: #8a9099;
 }
 
 * {
