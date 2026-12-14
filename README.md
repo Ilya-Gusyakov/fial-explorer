@@ -12,7 +12,7 @@ Windows Explorer is fast enough at listing files and rigid at everything else. T
 
 ## Status
 
-Phase 1 in progress (walking skeleton → core operations → UI shell). Roadmap lives in [the plan](docs/superpowers/plans/2026-12-11-fial-explorer-phase1.md).
+Phase 1 complete: walking skeleton, core operations, UI shell. Verified: `cargo test -p fx-core` (31 tests), `cargo clippy -D warnings`, `cargo fmt --check`, `npm test` (81 tests). Next phases live in [the plan](docs/superpowers/plans/2026-12-11-fial-explorer-phase1.md).
 
 Working now: directory listing with natural sort, hidden filtering, typed errors, rename, mkdir.
 
