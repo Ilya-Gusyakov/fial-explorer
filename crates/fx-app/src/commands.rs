@@ -339,7 +339,7 @@ pub fn fx_read_preview(path: String) -> Result<String, FsError> {
     read_preview_bytes(Path::new(&path)).map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
 }
 
-fn read_preview_bytes(path: &Path) -> Result<Vec<u8>, FsError> {
+pub(crate) fn read_preview_bytes(path: &Path) -> Result<Vec<u8>, FsError> {
     let metadata = fs::metadata(path).map_err(map_io_error)?;
     if metadata.is_dir() {
         return Err(FsError::Io("no preview for directory".to_owned()));

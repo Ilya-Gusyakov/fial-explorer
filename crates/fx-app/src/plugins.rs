@@ -11,11 +11,13 @@
 // commit; until then only the tests reference these items.
 #![allow(dead_code)]
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::{fs, io};
 
-use fx_core::FsError;
+use fx_core::{FsError, ListOptions, list_dir};
 use serde::{Deserialize, Serialize};
+
+use crate::commands::read_preview_bytes;
 
 /// Manifest file name inside a plugin folder.
 pub const MANIFEST_FILE: &str = "plugin.json";
@@ -274,22 +276,100 @@ fn map_manifest_io(err: io::Error) -> FsError {
     }
 }
 
+/// Executes one plugin API call. `accepted` is the config record of this
+/// plugin after the version/entry comparison — `None` means the plugin is not
+/// (or no longer) accepted and every call is denied. The reply is always a
+/// JSON string: `{"text": ...}` for fs.read, `{"entries": [...]}` for fs.list
+/// and `{}` for ui.command (registration flows through events, not calls).
+pub fn call_plugin_api(
+    accepted: Option<&AcceptedEntry>,
+    permissions: &[String],
+    api: &str,
+    args_json: &str,
+) -> Result<String, FsError> {
+    if accepted.is_none() {
+        return Err(FsError::PermissionDenied(
+            "plugin is not accepted".to_owned(),
+        ));
+    }
+    match api {
+        "fs.read" => {
+            require_permission(permissions, api)?;
+            let path = plugin_args_path(args_json)?;
+            let bytes = read_preview_bytes(&path)?;
+            reply_json(serde_json::json!({
+                "text": String::from_utf8_lossy(&bytes).into_owned(),
+            }))
+        }
+        "fs.list" => {
+            require_permission(permissions, api)?;
+            let path = plugin_args_path(args_json)?;
+            let entries = list_dir(&path, &ListOptions::default())?;
+            reply_json(serde_json::json!({ "entries": entries }))
+        }
+        "ui.command" => {
+            require_permission(permissions, api)?;
+            Ok("{}".to_owned())
+        }
+        other => Err(FsError::InvalidName(format!("unknown plugin api: {other}"))),
+    }
+}
+
+/// Everything `fx_plugin_api` needs, without Tauri: locate the manifest, load
+/// the accepted record from the config file and deny everything else.
+pub fn plugin_api_call(
+    plugins_dir: &Path,
+    config_path: &Path,
+    plugin_id: &str,
+    api: &str,
+    args_json: &str,
+) -> Result<String, FsError> {
+    let manifest = find_manifest(plugins_dir, plugin_id)?;
+    let raw = match fs::read_to_string(config_path) {
+        Ok(json) => json,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => String::new(),
+        Err(err) => return Err(FsError::Io(format!("cannot read config: {err}"))),
+    };
+    let accepted = AcceptedPlugins::from_config(&raw);
+    let entry = accepted
+        .get(plugin_id)
+        .filter(|_| accepted.accepts(&manifest));
+    call_plugin_api(entry, &manifest.permissions, api, args_json)
+}
+
+fn require_permission(permissions: &[String], api: &str) -> Result<(), FsError> {
+    if permissions.iter().any(|permission| permission == api) {
+        Ok(())
+    } else {
+        Err(FsError::PermissionDenied(format!(
+            "plugin api {api} requires the permission {api}"
+        )))
+    }
+}
+
+fn plugin_args_path(args_json: &str) -> Result<PathBuf, FsError> {
+    let value: serde_json::Value = serde_json::from_str(args_json)
+        .map_err(|err| FsError::InvalidName(format!("invalid plugin api arguments: {err}")))?;
+    let path = value
+        .get("path")
+        .and_then(|value| value.as_str())
+        .ok_or_else(|| {
+            FsError::InvalidName("plugin api arguments must carry a string \"path\"".to_owned())
+        })?;
+    Ok(PathBuf::from(path))
+}
+
+fn reply_json(value: serde_json::Value) -> Result<String, FsError> {
+    serde_json::to_string(&value).map_err(|err| FsError::Io(err.to_string()))
+}
+
 #[cfg(test)]
-mod tests {
-    use super::*;
+mod fixtures {
     use crate::commands::test_support::{TempDir, tempdir};
     use std::fs;
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
 
-    /// A `plugins` scan root whose parent `TempDir` cleans everything on drop.
-    fn scan_root() -> (TempDir, PathBuf) {
-        let parent = tempdir();
-        let root = parent.0.join("plugins");
-        fs::create_dir_all(&root).unwrap();
-        (parent, root)
-    }
-
-    const VALID_MANIFEST: &str = r#"{
+    pub(super) const VALID_MANIFEST: &str = r#"{
         "id": "example",
         "name": "Example",
         "version": "0.1.0",
@@ -297,21 +377,36 @@ mod tests {
         "permissions": ["fs.read", "fs.list", "ui.command"]
     }"#;
 
-    fn write_plugin(root: &Path, id: &str, manifest_json: &str, entry: Option<&[u8]>) {
+    /// A `plugins` scan root whose parent `TempDir` cleans everything on drop.
+    pub(super) fn scan_root() -> (TempDir, PathBuf) {
+        let parent = tempdir();
+        let root = parent.0.join("plugins");
+        fs::create_dir_all(&root).unwrap();
+        (parent, root)
+    }
+
+    pub(super) fn write_plugin(root: &Path, id: &str, manifest_json: &str, entry: Option<&[u8]>) {
         let dir = root.join(id);
         fs::create_dir_all(&dir).unwrap();
-        fs::write(dir.join(MANIFEST_FILE), manifest_json).unwrap();
+        fs::write(dir.join(super::MANIFEST_FILE), manifest_json).unwrap();
         if let Some(bytes) = entry {
             fs::write(dir.join("main.js"), bytes).unwrap();
         }
     }
 
     /// A single-plugin scan root; returns the parent handle and the folder.
-    fn one_plugin(id: &str, entry: Option<&[u8]>) -> (TempDir, PathBuf) {
+    pub(super) fn one_plugin(id: &str, entry: Option<&[u8]>) -> (TempDir, PathBuf) {
         let (parent, root) = scan_root();
         write_plugin(&root, id, &VALID_MANIFEST.replace("example", id), entry);
         (parent, root)
     }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fixtures::{VALID_MANIFEST, one_plugin, scan_root, write_plugin};
+    use super::*;
+    use std::fs;
 
     #[test]
     fn parses_a_valid_manifest() {
@@ -587,5 +682,262 @@ mod tests {
         assert_eq!(infos[0].name, "Example");
         assert_eq!(infos[1].id, "pending");
         assert!(!infos[1].accepted);
+    }
+}
+
+#[cfg(test)]
+mod plugin_api_tests {
+    use super::fixtures::{VALID_MANIFEST, scan_root, write_plugin};
+    use super::*;
+    use crate::commands::PREVIEW_MAX_BYTES;
+    use crate::commands::test_support::tempdir;
+    use std::fs;
+    use std::path::PathBuf;
+
+    fn permissions(list: &[&str]) -> Vec<String> {
+        list.iter().map(|name| (*name).to_owned()).collect()
+    }
+
+    fn accepted_entry() -> AcceptedEntry {
+        AcceptedEntry {
+            version: "0.1.0".to_owned(),
+            entry: "main.js".to_owned(),
+        }
+    }
+
+    fn args_json(path: &str) -> String {
+        serde_json::json!({ "path": path }).to_string()
+    }
+
+    fn temp_path(name: &str) -> (impl Drop, PathBuf) {
+        let dir = tempdir();
+        let path = dir.0.join(name);
+        (dir, path)
+    }
+
+    #[test]
+    fn a_not_accepted_plugin_is_denied() {
+        let (_guard, path) = temp_path("a.txt");
+        let err = call_plugin_api(
+            None,
+            &permissions(&["fs.list"]),
+            "fs.list",
+            &args_json(path.to_str().unwrap()),
+        )
+        .unwrap_err();
+        assert!(matches!(err, FsError::PermissionDenied(_)), "got {err:?}");
+    }
+
+    #[test]
+    fn fs_read_without_the_permission_is_denied() {
+        let (_guard, path) = temp_path("a.txt");
+        let err = call_plugin_api(
+            Some(&accepted_entry()),
+            &permissions(&["fs.list"]),
+            "fs.read",
+            &args_json(path.to_str().unwrap()),
+        )
+        .unwrap_err();
+        assert!(matches!(err, FsError::PermissionDenied(_)), "got {err:?}");
+    }
+
+    #[test]
+    fn fs_read_returns_the_text_as_json() {
+        let (_guard, path) = temp_path("a.txt");
+        fs::write(&path, "hello").unwrap();
+        let reply = call_plugin_api(
+            Some(&accepted_entry()),
+            &permissions(&["fs.read"]),
+            "fs.read",
+            &args_json(path.to_str().unwrap()),
+        )
+        .unwrap();
+        let value: serde_json::Value = serde_json::from_str(&reply).unwrap();
+        assert_eq!(value["text"], "hello");
+    }
+
+    #[test]
+    fn fs_read_truncates_oversized_files() {
+        let (_guard, path) = temp_path("big.log");
+        fs::write(&path, vec![b'a'; PREVIEW_MAX_BYTES as usize + 7]).unwrap();
+        let reply = call_plugin_api(
+            Some(&accepted_entry()),
+            &permissions(&["fs.read"]),
+            "fs.read",
+            &args_json(path.to_str().unwrap()),
+        )
+        .unwrap();
+        let value: serde_json::Value = serde_json::from_str(&reply).unwrap();
+        assert_eq!(
+            value["text"].as_str().unwrap().chars().count(),
+            PREVIEW_MAX_BYTES as usize
+        );
+    }
+
+    #[test]
+    fn fs_list_without_the_permission_is_denied() {
+        let dir = tempdir();
+        let err = call_plugin_api(
+            Some(&accepted_entry()),
+            &permissions(&["fs.read"]),
+            "fs.list",
+            &args_json(dir.0.to_str().unwrap()),
+        )
+        .unwrap_err();
+        assert!(matches!(err, FsError::PermissionDenied(_)), "got {err:?}");
+    }
+
+    #[test]
+    fn fs_list_lists_the_requested_directory() {
+        let dir = tempdir();
+        fs::write(dir.0.join("a.txt"), b"x").unwrap();
+        fs::create_dir_all(dir.0.join("sub")).unwrap();
+        let reply = call_plugin_api(
+            Some(&accepted_entry()),
+            &permissions(&["fs.list"]),
+            "fs.list",
+            &args_json(dir.0.to_str().unwrap()),
+        )
+        .unwrap();
+        let value: serde_json::Value = serde_json::from_str(&reply).unwrap();
+        let names: Vec<&str> = value["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| e["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(names, ["sub", "a.txt"]);
+        assert_eq!(value["entries"][0]["kind"], "dir");
+        assert_eq!(value["entries"][1]["kind"], "file");
+    }
+
+    #[test]
+    fn ui_command_with_the_permission_returns_an_empty_object() {
+        let reply = call_plugin_api(
+            Some(&accepted_entry()),
+            &permissions(&["ui.command"]),
+            "ui.command",
+            "{}",
+        )
+        .unwrap();
+        assert_eq!(reply, "{}");
+    }
+
+    #[test]
+    fn ui_command_without_the_permission_is_denied() {
+        let err = call_plugin_api(
+            Some(&accepted_entry()),
+            &permissions(&["fs.list"]),
+            "ui.command",
+            "{}",
+        )
+        .unwrap_err();
+        assert!(matches!(err, FsError::PermissionDenied(_)), "got {err:?}");
+    }
+
+    #[test]
+    fn an_unknown_api_is_invalid_name() {
+        let err = call_plugin_api(
+            Some(&accepted_entry()),
+            &permissions(&["fs.list"]),
+            "fs.write",
+            "{}",
+        )
+        .unwrap_err();
+        assert!(matches!(err, FsError::InvalidName(_)), "got {err:?}");
+    }
+
+    #[test]
+    fn arguments_without_a_string_path_are_invalid_name() {
+        let err = call_plugin_api(
+            Some(&accepted_entry()),
+            &permissions(&["fs.list"]),
+            "fs.list",
+            "{}",
+        )
+        .unwrap_err();
+        assert!(matches!(err, FsError::InvalidName(_)), "got {err:?}");
+    }
+
+    #[test]
+    fn malformed_arguments_are_invalid_name() {
+        let err = call_plugin_api(
+            Some(&accepted_entry()),
+            &permissions(&["fs.list"]),
+            "fs.list",
+            "no json",
+        )
+        .unwrap_err();
+        assert!(matches!(err, FsError::InvalidName(_)), "got {err:?}");
+    }
+
+    #[test]
+    fn plugin_api_call_of_an_unaccepted_plugin_is_denied() {
+        let (parent, root) = scan_root();
+        write_plugin(&root, "example", VALID_MANIFEST, Some(b""));
+        let config_path = parent.0.join("config.json");
+        fs::write(&config_path, "{}").unwrap();
+
+        let err = plugin_api_call(
+            &root,
+            &config_path,
+            "example",
+            "fs.list",
+            &args_json(root.to_str().unwrap()),
+        )
+        .unwrap_err();
+        assert!(matches!(err, FsError::PermissionDenied(_)), "got {err:?}");
+    }
+
+    #[test]
+    fn plugin_api_call_with_a_stale_accepted_record_is_denied() {
+        let (parent, root) = scan_root();
+        write_plugin(&root, "example", VALID_MANIFEST, Some(b""));
+        let config_path = parent.0.join("config.json");
+        accept_plugin(&root, &config_path, "example").unwrap();
+        // The manifest silently changed version after the user accepted it.
+        fs::write(
+            root.join("example").join(MANIFEST_FILE),
+            VALID_MANIFEST.replace("0.1.0", "0.2.0"),
+        )
+        .unwrap();
+
+        let err = plugin_api_call(
+            &root,
+            &config_path,
+            "example",
+            "fs.list",
+            &args_json(root.to_str().unwrap()),
+        )
+        .unwrap_err();
+        assert!(matches!(err, FsError::PermissionDenied(_)), "got {err:?}");
+    }
+
+    #[test]
+    fn plugin_api_call_executes_for_an_accepted_plugin() {
+        let (parent, root) = scan_root();
+        write_plugin(&root, "example", VALID_MANIFEST, Some(b""));
+        fs::write(root.join("example").join("data.txt"), b"plugin data").unwrap();
+        let config_path = parent.0.join("config.json");
+        accept_plugin(&root, &config_path, "example").unwrap();
+
+        let reply = plugin_api_call(
+            &root,
+            &config_path,
+            "example",
+            "fs.read",
+            &args_json(root.join("example").join("data.txt").to_str().unwrap()),
+        )
+        .unwrap();
+        let value: serde_json::Value = serde_json::from_str(&reply).unwrap();
+        assert_eq!(value["text"], "plugin data");
+    }
+
+    #[test]
+    fn plugin_api_call_of_an_unknown_plugin_is_not_found() {
+        let (parent, root) = scan_root();
+        let config_path = parent.0.join("config.json");
+        let err = plugin_api_call(&root, &config_path, "ghost", "fs.list", "{}").unwrap_err();
+        assert!(matches!(err, FsError::NotFound(_)), "got {err:?}");
     }
 }
