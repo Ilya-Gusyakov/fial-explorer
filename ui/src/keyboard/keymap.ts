@@ -75,3 +75,52 @@ function pressedKeys(event: ChordEvent): string[] {
   }
   return pressed;
 }
+
+const CHORD_MODIFIERS = [
+  ["Ctrl", "ctrlKey"],
+  ["Shift", "shiftKey"],
+  ["Alt", "altKey"],
+  ["Meta", "metaKey"],
+] as const;
+
+const MODIFIER_KEYS = new Set(["Shift", "Control", "Alt", "AltGraph", "Meta"]);
+
+/**
+ * Serialises a keydown into the matchChord notation, e.g. `"Ctrl+Shift+P"`.
+ * Letters come from `e.code` (layout-independent) in upper case, special keys
+ * keep their `e.key` name. Returns null for presses that cannot become a chord:
+ * modifier-only keys, space (unmatchable by matchChord) and empty key events.
+ */
+export function chordFromEvent(event: KeyboardEvent): string | null {
+  const name = chordKeyName(event);
+  if (name === null) {
+    return null;
+  }
+  const parts: string[] = [];
+  for (const [label, flag] of CHORD_MODIFIERS) {
+    if (event[flag]) {
+      parts.push(label);
+    }
+  }
+  parts.push(name);
+  return parts.join("+");
+}
+
+function chordKeyName(event: KeyboardEvent): string | null {
+  if (/^Key[A-Z]$/.test(event.code)) {
+    return event.code.slice(3);
+  }
+  if (/^Digit[0-9]$/.test(event.code)) {
+    return event.code.slice(5);
+  }
+  if (MODIFIER_KEYS.has(event.key)) {
+    return null;
+  }
+  if (event.key.length === 0 || event.key === " ") {
+    return null;
+  }
+  if (/^[a-zA-Z]$/.test(event.key)) {
+    return event.key.toUpperCase();
+  }
+  return event.key;
+}
