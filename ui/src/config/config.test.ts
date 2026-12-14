@@ -6,7 +6,12 @@ vi.mock("../fs/api", () => ({
 }));
 
 import { loadConfig, saveConfig } from "../fs/api";
-import { loadAppConfig, persistConfig } from "./config";
+import {
+  loadAppConfig,
+  persistConfig,
+  rememberBookmarks,
+  snapshotConfig,
+} from "./config";
 
 const loadConfigMock = vi.mocked(loadConfig);
 const saveConfigMock = vi.mocked(saveConfig);
@@ -32,6 +37,7 @@ describe("loadAppConfig", () => {
       keymap: {},
       tabs: [],
       activeTabIndex: 0,
+      bookmarks: [],
     });
   });
 
@@ -44,6 +50,7 @@ describe("loadAppConfig", () => {
       keymap: {},
       tabs: [],
       activeTabIndex: 0,
+      bookmarks: [],
     });
   });
 
@@ -58,7 +65,51 @@ describe("loadAppConfig", () => {
       keymap: { "theme.toggle": "Ctrl+T" },
       tabs: ["C:\\a", "C:\\b"],
       activeTabIndex: 1,
+      bookmarks: [],
     });
+  });
+
+  it("defaults bookmarks to an empty list when the stored config has none", async () => {
+    loadConfigMock.mockResolvedValue(
+      '{"version":1,"theme":"paper","keymap":{},"tabs":["C:\\\\a"],"activeTabIndex":0}',
+    );
+
+    await expect(loadAppConfig()).resolves.toEqual({
+      version: 1,
+      theme: "paper",
+      keymap: {},
+      tabs: ["C:\\a"],
+      activeTabIndex: 0,
+      bookmarks: [],
+    });
+  });
+
+  it("drops non-string bookmark entries from the stored list", async () => {
+    loadConfigMock.mockResolvedValue(
+      '{"version":1,"keymap":{},"bookmarks":["C:\\\\docs",42,null,"C:\\\\work"]}',
+    );
+
+    await expect(loadAppConfig()).resolves.toMatchObject({
+      bookmarks: ["C:\\docs", "C:\\work"],
+    });
+  });
+
+  it("round-trips bookmarks through load and save", async () => {
+    loadConfigMock.mockResolvedValue(
+      '{"version":1,"keymap":{},"bookmarks":["C:\\\\docs","C:\\\\work"]}',
+    );
+
+    const config = await loadAppConfig();
+    rememberBookmarks(config.bookmarks);
+    persistConfig(() => snapshotConfig("midnight"));
+    vi.advanceTimersByTime(500);
+
+    const saved = JSON.parse(
+      saveConfigMock.mock.calls[0]?.[0] ?? "{}",
+    ) as { bookmarks: string[] };
+    expect(saved.bookmarks).toEqual(["C:\\docs", "C:\\work"]);
+
+    rememberBookmarks([]);
   });
 });
 

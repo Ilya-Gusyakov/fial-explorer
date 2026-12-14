@@ -13,6 +13,7 @@ export interface AppConfig {
   keymap: Record<string, string>;
   tabs: string[];
   activeTabIndex: number;
+  bookmarks: string[];
 }
 
 export const DEFAULT_CONFIG: AppConfig = {
@@ -21,10 +22,11 @@ export const DEFAULT_CONFIG: AppConfig = {
   keymap: {},
   tabs: [],
   activeTabIndex: 0,
+  bookmarks: [],
 };
 
 function defaults(): AppConfig {
-  return { ...DEFAULT_CONFIG, keymap: {}, tabs: [] };
+  return { ...DEFAULT_CONFIG, keymap: {}, tabs: [], bookmarks: [] };
 }
 
 function isRecord(value: unknown): value is Record<string, string> {
@@ -63,7 +65,17 @@ export async function loadAppConfig(): Promise<AppConfig> {
       : [],
     activeTabIndex:
       typeof config.activeTabIndex === "number" ? config.activeTabIndex : 0,
+    bookmarks: Array.isArray(config.bookmarks)
+      ? config.bookmarks.filter((path): path is string => typeof path === "string")
+      : [],
   };
+}
+
+/** Bookmarks loaded at startup, carried into every save. */
+let storedBookmarks: string[] = [];
+
+export function rememberBookmarks(bookmarks: string[]): void {
+  storedBookmarks = [...bookmarks];
 }
 
 /** Keymap loaded at startup, carried into every save. */
@@ -83,6 +95,7 @@ export function snapshotConfig(theme: string): AppConfig {
     keymap: { ...storedKeymap },
     tabs: tabs.map((tab) => tab.path),
     activeTabIndex: Math.max(0, index),
+    bookmarks: [...storedBookmarks],
   };
 }
 
