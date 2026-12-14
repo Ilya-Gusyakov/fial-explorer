@@ -8,6 +8,7 @@ import { CommandPalette } from "./commands/CommandPalette";
 import { loadAppConfig, persistConfig, rememberKeymap } from "./config/config";
 import { FileList } from "./components/FileList";
 import { PreviewPane } from "./components/PreviewPane";
+import { SearchOverlay } from "./components/SearchOverlay";
 import { Tabs } from "./components/Tabs";
 import { cancelOp, OP_DONE_EVENT, OP_ERROR_EVENT, OP_PROGRESS_EVENT } from "./fs/api";
 import {
@@ -73,6 +74,7 @@ export default function App() {
 
   const [configKeymap, setConfigKeymap] = useState<Record<string, string>>({});
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [dialog, setDialog] = useState<Dialog>(null);
 
   const activeTab = tabs.find((tab) => tab.id === activeId);
@@ -194,6 +196,7 @@ export default function App() {
       "Ctrl+Tab": () => cycleTab(+1),
       "Ctrl+Shift+Tab": () => cycleTab(-1),
       "Ctrl+K": () => setPaletteOpen(true),
+      "Ctrl+P": () => setSearchOpen(true),
       "Ctrl+C": () => copySelection(),
       "Ctrl+X": () => cutSelection(),
       "Ctrl+V": () => void paste(),
@@ -238,14 +241,16 @@ export default function App() {
     tabs,
   ]);
 
-  // While the palette or a dialog is open, its input owns the keyboard; global
-  // chords (Enter, arrows, Delete) must not double-fire behind it.
+  // While the palette, search or a dialog is open, its input owns the keyboard;
+  // global chords (Enter, arrows, Delete) must not double-fire behind it.
   useKeymap(
     paletteOpen
       ? { Escape: () => setPaletteOpen(false) }
-      : dialog !== null
-        ? { Escape: () => setDialog(null) }
-        : bindings,
+      : searchOpen
+        ? { Escape: () => setSearchOpen(false) }
+        : dialog !== null
+          ? { Escape: () => setDialog(null) }
+          : bindings,
   );
 
   /** Deletes the current selection, then refreshes the listing. */
@@ -318,6 +323,11 @@ export default function App() {
         )}
       </div>
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+      <SearchOverlay
+        open={searchOpen}
+        root={activeTab?.path ?? ""}
+        onClose={() => setSearchOpen(false)}
+      />
       {dialog?.kind === "rename" && selectedEntry !== null && (
         <PromptDialog
           title="Переименовать"

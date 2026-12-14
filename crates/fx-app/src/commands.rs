@@ -12,8 +12,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use fx_core::{
-    Entry, FsError, ListOptions, OpProgress, SearchOptions, copy_path, create_dir, delete_path,
-    list_dir, move_path, rename_path, search_dir,
+    Entry, FsError, FuzzyOptions, ListOptions, NameIndex, OpProgress, SearchOptions, copy_path,
+    create_dir, delete_path, list_dir, move_path, rename_path, search_dir,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -168,6 +168,45 @@ pub fn fx_search(
     search_dir(Path::new(&root), &query, &options)
 }
 
+/// Cached [`NameIndex`] of the tree the frontend last searched, keyed by root.
+///
+/// A keystroke-driven fuzzy search re-queries the same tree dozens of times;
+/// rebuilding the walk per query would dominate the latency. The index is a
+/// snapshot: files created after the first query are invisible until the root
+/// changes or the shell restarts. That trade-off is accepted for Phase 2.
+#[derive(Default)]
+pub struct FuzzyIndexCache(Mutex<Option<(String, NameIndex)>>);
+
+/// Fuzzy-searches `root` reusing the cached index when it still points there.
+pub fn fuzzy_search_cached(
+    cache: &FuzzyIndexCache,
+    root: &str,
+    query: &str,
+    options: &FuzzyOptions,
+) -> Result<Vec<Entry>, FsError> {
+    let mut guard = cache.0.lock().map_err(|_| registry_poisoned())?;
+    let cached_root_matches =
+        matches!(guard.as_ref(), Some((cached_root, _)) if *cached_root == root);
+    if !cached_root_matches {
+        let index = NameIndex::build(Path::new(root))?;
+        *guard = Some((root.to_owned(), index));
+    }
+    let (_, index) = guard
+        .as_ref()
+        .expect("index was just built or matched the root");
+    Ok(index.search(query, options))
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub fn fx_fuzzy_search(
+    cache: State<'_, FuzzyIndexCache>,
+    root: String,
+    query: String,
+    options: FuzzyOptions,
+) -> Result<Vec<Entry>, FsError> {
+    fuzzy_search_cached(&cache, &root, &query, &options)
+}
+
 /// Maximum size of a previewed file: 256 KiB.
 pub const PREVIEW_MAX_BYTES: u64 = 262_144;
 
@@ -307,19 +346,21 @@ fn path_to_string(path: PathBuf) -> String {
 }
 
 #[cfg(test)]
-mod preview_tests {
-    use super::*;
+mod test_support {
+    use std::fs;
+    use std::path::PathBuf;
+    use std::sync::Mutex;
 
-    struct TempDir(PathBuf);
+    /// tempfile is not a dev-dependency here; a unique system-temp folder works
+    /// the same for these tests.
+    pub(super) struct TempDir(pub(super) PathBuf);
     impl Drop for TempDir {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
     }
 
-    /// tempfile is not a dev-dependency here; a unique system-temp folder works
-    /// the same for these tests.
-    fn tempdir() -> TempDir {
+    pub(super) fn tempdir() -> TempDir {
         static NEXT: Mutex<u64> = Mutex::new(0);
         let n = NEXT
             .lock()
@@ -328,11 +369,105 @@ mod preview_tests {
                 *next
             })
             .unwrap_or(0);
-        let dir =
-            std::env::temp_dir().join(format!("fx-app-preview-test-{}-{n}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("fx-app-test-{}-{n}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         TempDir(dir)
     }
+}
+
+#[cfg(test)]
+mod fuzzy_cache_tests {
+    use super::*;
+    use test_support::tempdir;
+
+    #[test]
+    fn searches_a_tree_and_ranks_matches() {
+        let dir = tempdir();
+        fs::write(dir.0.join("abcdef.txt"), b"x").unwrap();
+        fs::write(dir.0.join("unrelated.log"), b"x").unwrap();
+        let cache = FuzzyIndexCache::default();
+
+        let results = fuzzy_search_cached(
+            &cache,
+            dir.0.to_str().unwrap(),
+            "abc",
+            &FuzzyOptions::default(),
+        )
+        .unwrap();
+        assert_eq!(
+            results.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(),
+            ["abcdef.txt"]
+        );
+    }
+
+    #[test]
+    fn index_is_a_snapshot_files_added_later_are_invisible() {
+        let dir = tempdir();
+        let root = dir.0.to_str().unwrap().to_owned();
+        let cache = FuzzyIndexCache::default();
+
+        assert!(
+            fuzzy_search_cached(&cache, &root, "new", &FuzzyOptions::default())
+                .unwrap()
+                .is_empty()
+        );
+        fs::write(dir.0.join("newfile.txt"), b"x").unwrap();
+        // Same root: the cached snapshot is reused, so the new file stays hidden.
+        assert!(
+            fuzzy_search_cached(&cache, &root, "new", &FuzzyOptions::default())
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn switching_roots_rebuilds_the_index() {
+        let dir_a = tempdir();
+        let dir_b = tempdir();
+        fs::write(dir_a.0.join("alpha.txt"), b"x").unwrap();
+        fs::write(dir_b.0.join("beta.txt"), b"x").unwrap();
+        let cache = FuzzyIndexCache::default();
+
+        let root_a = dir_a.0.to_str().unwrap().to_owned();
+        let root_b = dir_b.0.to_str().unwrap().to_owned();
+
+        let first = fuzzy_search_cached(&cache, &root_a, "a", &FuzzyOptions::default()).unwrap();
+        assert_eq!(
+            first.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(),
+            ["alpha.txt"]
+        );
+
+        let second = fuzzy_search_cached(&cache, &root_b, "b", &FuzzyOptions::default()).unwrap();
+        assert_eq!(
+            second.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(),
+            ["beta.txt"]
+        );
+
+        // Back to the first root: rebuilt again, not the stale cache of b.
+        let third = fuzzy_search_cached(&cache, &root_a, "a", &FuzzyOptions::default()).unwrap();
+        assert_eq!(
+            third.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(),
+            ["alpha.txt"]
+        );
+    }
+
+    #[test]
+    fn missing_root_is_not_found() {
+        let err = fuzzy_search_cached(
+            &FuzzyIndexCache::default(),
+            "C:/definitely/not/here",
+            "x",
+            &FuzzyOptions::default(),
+        )
+        .unwrap_err();
+        assert!(matches!(err, FsError::NotFound(_)), "got {err:?}");
+    }
+}
+
+#[cfg(test)]
+mod preview_tests {
+    use super::*;
+    use test_support::tempdir;
 
     #[test]
     fn reads_file_content() {

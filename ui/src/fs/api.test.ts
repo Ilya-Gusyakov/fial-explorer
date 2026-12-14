@@ -9,6 +9,7 @@ import {
   copyPath,
   createDir,
   deletePath,
+  fuzzySearch,
   listDir,
   loadConfig,
   movePath,
@@ -88,6 +89,38 @@ describe("searchDir", () => {
         maxResults: 5,
         caseSensitive: true,
         includeHidden: false,
+      },
+    });
+  });
+});
+
+describe("fuzzySearch", () => {
+  it("sends camelCase options with defaults", async () => {
+    invokeMock.mockResolvedValueOnce([]);
+
+    await fuzzySearch("C:\\tmp", "rpt");
+
+    expect(invokeMock).toHaveBeenCalledExactlyOnceWith("fx_fuzzy_search", {
+      root: "C:\\tmp",
+      query: "rpt",
+      options: {
+        maxResults: 100,
+        includeHidden: false,
+      },
+    });
+  });
+
+  it("passes overrides through", async () => {
+    invokeMock.mockResolvedValueOnce([]);
+
+    await fuzzySearch("C:\\tmp", "rpt", { maxResults: 3, includeHidden: true });
+
+    expect(invokeMock).toHaveBeenCalledExactlyOnceWith("fx_fuzzy_search", {
+      root: "C:\\tmp",
+      query: "rpt",
+      options: {
+        maxResults: 3,
+        includeHidden: true,
       },
     });
   });

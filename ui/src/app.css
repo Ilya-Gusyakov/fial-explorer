@@ -379,3 +379,14 @@ body,
   background: var(--fx-selection);
   color: var(--fx-fg);
 }
+
+.palette__item-path {
+  margin-left: 10px;
+  color: var(--fx-muted);
+  font-size: 12px;
+}
+
+.palette__empty {
+  padding: 8px 10px;
+  color: var(--fx-muted);
+}

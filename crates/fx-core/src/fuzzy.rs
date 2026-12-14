@@ -13,13 +13,15 @@ use std::fs;
 use std::path::Path;
 
 use ignore::WalkBuilder;
+use serde::{Deserialize, Serialize};
 
 use crate::entry::{Entry, FileKind};
 use crate::error::FsError;
 use crate::list::{display_path, has_hidden_attribute, map_io_error, modified_ms};
 
 /// Options shared by [`fuzzy_search_dir`] and [`NameIndex::search`].
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct FuzzyOptions {
     /// Upper bound on returned entries.
     pub max_results: usize,

@@ -30,6 +30,11 @@ export interface SearchOptions {
   includeHidden: boolean;
 }
 
+export interface FuzzyOptions {
+  maxResults: number;
+  includeHidden: boolean;
+}
+
 export const DEFAULT_LIST_OPTIONS: ListOptions = {
   showHidden: false,
   dirsFirst: true,
@@ -40,6 +45,11 @@ export const DEFAULT_LIST_OPTIONS: ListOptions = {
 export const DEFAULT_SEARCH_OPTIONS: SearchOptions = {
   maxResults: 500,
   caseSensitive: false,
+  includeHidden: false,
+};
+
+export const DEFAULT_FUZZY_OPTIONS: FuzzyOptions = {
+  maxResults: 100,
   includeHidden: false,
 };
 
@@ -71,6 +81,19 @@ export function searchDir(
     root,
     query,
     options: { ...DEFAULT_SEARCH_OPTIONS, ...options },
+  });
+}
+
+/** Fuzzy (fzf-style) name search; the backend caches the index per root. */
+export function fuzzySearch(
+  root: string,
+  query: string,
+  options: Partial<FuzzyOptions> = {},
+): Promise<Entry[]> {
+  return invoke<Entry[]>("fx_fuzzy_search", {
+    root,
+    query,
+    options: { ...DEFAULT_FUZZY_OPTIONS, ...options },
   });
 }
 
