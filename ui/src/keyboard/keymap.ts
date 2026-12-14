@@ -67,6 +67,11 @@ function pressedKeys(event: ChordEvent): string[] {
     pressed.push(event.key.toLowerCase());
   }
 
+  // The space bar: e.key is " " and e.code is "Space"; the chord key is "Space".
+  if (event.key === " " || event.code === "Space") {
+    pressed.push("space");
+  }
+
   const code = event.code.toLowerCase();
   if (code.startsWith("key") && code.length === 4) {
     pressed.push(code.slice(3));
@@ -88,8 +93,9 @@ const MODIFIER_KEYS = new Set(["Shift", "Control", "Alt", "AltGraph", "Meta"]);
 /**
  * Serialises a keydown into the matchChord notation, e.g. `"Ctrl+Shift+P"`.
  * Letters come from `e.code` (layout-independent) in upper case, special keys
- * keep their `e.key` name. Returns null for presses that cannot become a chord:
- * modifier-only keys, space (unmatchable by matchChord) and empty key events.
+ * keep their `e.key` name, the space bar becomes "Space". Returns null for
+ * presses that cannot become a chord: modifier-only keys, dead keys and
+ * empty key events.
  */
 export function chordFromEvent(event: KeyboardEvent): string | null {
   const name = chordKeyName(event);
@@ -116,7 +122,11 @@ function chordKeyName(event: KeyboardEvent): string | null {
   if (MODIFIER_KEYS.has(event.key)) {
     return null;
   }
-  if (event.key.length === 0 || event.key === " ") {
+  // The space bar: e.key is " " (or empty on some layouts) with e.code "Space".
+  if (event.key === " " || event.code === "Space") {
+    return "Space";
+  }
+  if (event.key.length === 0) {
     return null;
   }
   if (/^[a-zA-Z]$/.test(event.key)) {

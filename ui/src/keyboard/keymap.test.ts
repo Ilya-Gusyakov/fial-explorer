@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { matchChord, type ChordEvent } from "./keymap";
+import { chordFromEvent, matchChord, type ChordEvent } from "./keymap";
 
 type Mods = Partial<Record<"ctrlKey" | "shiftKey" | "altKey" | "metaKey", boolean>>;
 
@@ -63,5 +63,36 @@ describe("matchChord", () => {
 
   it("rejects an empty chord", () => {
     expect(matchChord(ev("x"), "  ")).toBe(false);
+  });
+
+  it("matches the space bar via the Space chord", () => {
+    expect(matchChord(ev(" ", {}, "Space"), "Space")).toBe(true);
+  });
+
+  it("does not match Space when the chord expects another key", () => {
+    expect(matchChord(ev(" ", {}, "Space"), "F2")).toBe(false);
+  });
+});
+
+describe("chordFromEvent", () => {
+  it("serialises the space bar as Space", () => {
+    const event = ev(" ", {}, "Space");
+
+    expect(chordFromEvent(event as unknown as KeyboardEvent)).toBe("Space");
+  });
+
+  it("round-trips the space chord through matchChord", () => {
+    const event: ChordEvent = {
+      key: " ",
+      code: "Space",
+      ctrlKey: false,
+      shiftKey: false,
+      altKey: false,
+      metaKey: false,
+    };
+    const chord = chordFromEvent(event as unknown as KeyboardEvent);
+
+    expect(chord).not.toBeNull();
+    expect(matchChord(event, chord as string)).toBe(true);
   });
 });
