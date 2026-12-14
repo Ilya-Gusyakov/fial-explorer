@@ -3,9 +3,21 @@ import { listen } from "@tauri-apps/api/event";
 import { useEffect, useMemo, useState } from "react";
 
 import { PromptDialog } from "./components/PromptDialog";
-import { applyThemeByName, currentThemeName, run } from "./commands/registry";
+import { SettingsDialog } from "./components/SettingsDialog";
+import {
+  applyThemeByName,
+  currentThemeName,
+  register,
+  run,
+  unregister,
+} from "./commands/registry";
 import { CommandPalette } from "./commands/CommandPalette";
-import { loadAppConfig, persistConfig, rememberKeymap } from "./config/config";
+import {
+  loadAppConfig,
+  persistConfig,
+  rememberKeymap,
+  snapshotConfig,
+} from "./config/config";
 import { FileList } from "./components/FileList";
 import { PreviewPane } from "./components/PreviewPane";
 import { SearchOverlay } from "./components/SearchOverlay";
@@ -19,6 +31,7 @@ import {
 } from "./fs/ops";
 import { useKeymap } from "./keyboard/useKeymap";
 import { formatSize } from "./format";
+import { ACTION_DEFAULTS, resolveChords } from "./settings/actions";
 import { useStore, type ActiveOp } from "./state/store";
 import "./app.css";
 
@@ -75,6 +88,7 @@ export default function App() {
   const [configKeymap, setConfigKeymap] = useState<Record<string, string>>({});
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [dialog, setDialog] = useState<Dialog>(null);
 
   const activeTab = tabs.find((tab) => tab.id === activeId);
@@ -116,27 +130,23 @@ export default function App() {
     })();
   }, [openTab, activateTab]);
 
+  // The palette command opens the settings dialog; re-registered on remounts.
+  useEffect(() => {
+    register({
+      id: "settings.keys",
+      title: "Горячие клавиши",
+      run: () => setSettingsOpen(true),
+    });
+    return () => unregister("settings.keys");
+  }, []);
+
   // Tab changes land in the persisted config (debounced, see persistConfig).
   useEffect(() => {
     return useStore.subscribe((state, prevState) => {
       if (state.tabs !== prevState.tabs || state.activeId !== prevState.activeId) {
-        persistConfig(() => snapshot());
+        persistConfig(() => snapshotConfig(currentThemeName()));
       }
     });
-
-    function snapshot() {
-      return {
-        version: 1 as const,
-        theme: currentThemeName(),
-        tabs: useStore.getState().tabs.map((tab) => tab.path),
-        activeTabIndex: Math.max(
-          0,
-          useStore
-            .getState()
-            .tabs.findIndex((tab) => tab.id === useStore.getState().activeId),
-        ),
-      };
-    }
   }, []);
 
   // Operation events drive the status bar: progress ticks update it, done or
@@ -178,45 +188,62 @@ export default function App() {
   }, []);
 
   const bindings = useMemo(() => {
-    const result: Record<string, () => void> = {
-      ArrowDown: () => selectNext(),
-      ArrowUp: () => selectPrev(),
-      Enter: () => {
+    const result: Record<string, () => void> = {};
+
+    // Built-in actions: the chord comes from the defaults overridable by
+    // config.keymap (actionId -> chord).
+    const actionRunners: Record<string, () => void> = {
+      "nav.down": () => selectNext(),
+      "nav.up": () => selectPrev(),
+      "nav.enter": () => {
         const selected = entries.find((entry) => entry.path === selection);
         if (selected !== undefined) {
           void activateEntry(selected);
         }
       },
-      Backspace: () => void goUp(),
-      "Ctrl+W": () => {
+      "nav.upDir": () => void goUp(),
+      "tab.close": () => {
         if (activeId !== null) {
           closeTab(activeId);
         }
       },
-      "Ctrl+Tab": () => cycleTab(+1),
-      "Ctrl+Shift+Tab": () => cycleTab(-1),
-      "Ctrl+K": () => setPaletteOpen(true),
-      "Ctrl+P": () => setSearchOpen(true),
-      "Ctrl+C": () => copySelection(),
-      "Ctrl+X": () => cutSelection(),
-      "Ctrl+V": () => void paste(),
-      F2: () => {
+      "tab.next": () => cycleTab(+1),
+      "tab.prev": () => cycleTab(-1),
+      "palette.open": () => setPaletteOpen(true),
+      "search.open": () => setSearchOpen(true),
+      "clip.copy": () => copySelection(),
+      "clip.cut": () => cutSelection(),
+      "clip.paste": () => void paste(),
+      "file.rename": () => {
         if (selectedEntry !== null) {
           setDialog({ kind: "rename" });
         }
       },
-      Delete: () => void deleteSelection(false),
-      "Shift+Delete": () => {
+      "file.delete": () => void deleteSelection(false),
+      "file.deletePermanent": () => {
         if (selectedEntry !== null) {
           setDialog({ kind: "delete" });
         }
       },
     };
+    for (const [actionId, chord] of Object.entries(
+      resolveChords(ACTION_DEFAULTS, configKeymap),
+    )) {
+      const runner = actionRunners[actionId];
+      if (runner !== undefined) {
+        result[chord] = runner;
+      }
+    }
 
-    for (const [commandId, chord] of Object.entries({
-      ...DEFAULT_COMMAND_KEYMAP,
-      ...configKeymap,
-    })) {
+    // Registry commands (theme.toggle and friends): the config keymap still
+    // overrides their chords by command id.
+    const commandKeymap: Record<string, string> = { ...DEFAULT_COMMAND_KEYMAP };
+    for (const [id, chord] of Object.entries(configKeymap)) {
+      if (!(id in ACTION_DEFAULTS)) {
+        commandKeymap[id] = chord;
+      }
+    }
+    for (const [commandId, chord] of Object.entries(commandKeymap)) {
       const runner = COMMAND_RUNNERS[commandId];
       if (runner !== undefined) {
         result[chord] = runner;
@@ -241,16 +268,19 @@ export default function App() {
     tabs,
   ]);
 
-  // While the palette, search or a dialog is open, its input owns the keyboard;
-  // global chords (Enter, arrows, Delete) must not double-fire behind it.
+  // While the settings dialog, palette, search or a dialog is open, it owns
+  // the keyboard; global chords (Enter, arrows, Delete) must not double-fire
+  // behind it. While capturing in settings, every key belongs to the capture.
   useKeymap(
-    paletteOpen
-      ? { Escape: () => setPaletteOpen(false) }
-      : searchOpen
-        ? { Escape: () => setSearchOpen(false) }
-        : dialog !== null
-          ? { Escape: () => setDialog(null) }
-          : bindings,
+    settingsOpen
+      ? {}
+      : paletteOpen
+        ? { Escape: () => setPaletteOpen(false) }
+        : searchOpen
+          ? { Escape: () => setSearchOpen(false) }
+          : dialog !== null
+            ? { Escape: () => setDialog(null) }
+            : bindings,
   );
 
   /** Deletes the current selection, then refreshes the listing. */
@@ -282,6 +312,13 @@ export default function App() {
     if (target !== undefined) {
       activateTab(target.id);
     }
+  }
+
+  /** Applies a settings-dialog edit to the live bindings and the config. */
+  function applyKeymap(next: Record<string, string>): void {
+    setConfigKeymap(next);
+    rememberKeymap(next);
+    persistConfig(() => snapshotConfig(currentThemeName()));
   }
 
   return (
@@ -323,6 +360,13 @@ export default function App() {
         )}
       </div>
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+      {settingsOpen && (
+        <SettingsDialog
+          keymap={configKeymap}
+          onChange={applyKeymap}
+          onClose={() => setSettingsOpen(false)}
+        />
+      )}
       <SearchOverlay
         open={searchOpen}
         root={activeTab?.path ?? ""}
