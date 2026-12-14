@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod plugins;
 
 use commands::{CancelRegistry, MetaState};
 
@@ -30,7 +31,25 @@ fn main() {
             commands::fx_meta_add_tag,
             commands::fx_meta_remove_tag,
             commands::fx_meta_get_many,
+            commands::fx_plugins_rescan,
+            commands::fx_plugins_accept,
+            commands::fx_plugin_api,
         ])
+        .setup(|app| {
+            // One hidden sandbox webview runs the accepted plugin code; the
+            // host drives it with fx://plugin-load and fx://plugin-run events.
+            // It has no menu and never becomes visible.
+            tauri::WebviewWindowBuilder::new(
+                app,
+                plugins::SANDBOX_WINDOW_LABEL,
+                tauri::WebviewUrl::App("plugin-sandbox.html".into()),
+            )
+            .title("fial-explorer plugin sandbox")
+            .visible(false)
+            .skip_taskbar(true)
+            .build()?;
+            Ok(())
+        })
         .run(tauri::generate_context!())
         .expect("failed to run fial-explorer");
 }

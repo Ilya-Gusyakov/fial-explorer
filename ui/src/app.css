@@ -390,6 +390,18 @@ body,
   background: var(--fx-border);
 }
 
+.toast {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex-shrink: 1;
+  max-width: 60%;
+  padding: 2px 8px;
+  border: 1px solid var(--fx-border);
+  border-radius: var(--fx-radius);
+  background: var(--fx-border);
+  color: var(--fx-fg);
+}
+
 .dialog__overlay {
   position: fixed;
   inset: 0;

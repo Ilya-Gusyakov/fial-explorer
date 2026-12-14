@@ -7,6 +7,12 @@
 import { loadConfig, saveConfig } from "../fs/api";
 import { tabPath, useStore } from "../state/store";
 
+/** The acceptedPlugins record the backend keeps in config.json. */
+export interface AcceptedPlugin {
+  version: string;
+  entry: string;
+}
+
 export interface AppConfig {
   version: 1;
   theme: string;
@@ -14,6 +20,7 @@ export interface AppConfig {
   tabs: string[];
   activeTabIndex: number;
   bookmarks: string[];
+  acceptedPlugins: Record<string, AcceptedPlugin>;
 }
 
 export const DEFAULT_CONFIG: AppConfig = {
@@ -23,6 +30,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   tabs: [],
   activeTabIndex: 0,
   bookmarks: [],
+  acceptedPlugins: {},
 };
 
 function defaults(): AppConfig {
@@ -33,6 +41,30 @@ function isRecord(value: unknown): value is Record<string, string> {
   return (
     typeof value === "object" && value !== null && !Array.isArray(value)
   );
+}
+
+function isRecordObject(value: unknown): value is Record<string, unknown> {
+  return (
+    typeof value === "object" && value !== null && !Array.isArray(value)
+  );
+}
+
+function parseAcceptedPlugins(
+  value: unknown,
+): Record<string, AcceptedPlugin> {
+  if (!isRecordObject(value)) {
+    return {};
+  }
+  const accepted: Record<string, AcceptedPlugin> = {};
+  for (const [id, entry] of Object.entries(value)) {
+    if (!isRecordObject(entry)) {
+      continue;
+    }
+    if (typeof entry.version === "string" && typeof entry.entry === "string") {
+      accepted[id] = { version: entry.version, entry: entry.entry };
+    }
+  }
+  return accepted;
 }
 
 /** Parses the raw config JSON; anything unreadable falls back to the defaults. */
@@ -68,6 +100,7 @@ export async function loadAppConfig(): Promise<AppConfig> {
     bookmarks: Array.isArray(config.bookmarks)
       ? config.bookmarks.filter((path): path is string => typeof path === "string")
       : [],
+    acceptedPlugins: parseAcceptedPlugins(config.acceptedPlugins),
   };
 }
 
@@ -85,6 +118,15 @@ export function rememberKeymap(keymap: Record<string, string>): void {
   storedKeymap = { ...keymap };
 }
 
+/** acceptedPlugins loaded at startup, carried into every save. */
+let storedAcceptedPlugins: Record<string, AcceptedPlugin> = {};
+
+export function rememberAcceptedPlugins(
+  acceptedPlugins: Record<string, AcceptedPlugin>,
+): void {
+  storedAcceptedPlugins = { ...acceptedPlugins };
+}
+
 /** Full config snapshot for the current app state under the given theme. */
 export function snapshotConfig(theme: string): AppConfig {
   const { tabs, activeId } = useStore.getState();
@@ -96,6 +138,7 @@ export function snapshotConfig(theme: string): AppConfig {
     tabs: tabs.map(tabPath),
     activeTabIndex: Math.max(0, index),
     bookmarks: [...storedBookmarks],
+    acceptedPlugins: { ...storedAcceptedPlugins },
   };
 }
 

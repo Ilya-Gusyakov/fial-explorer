@@ -19,6 +19,8 @@ use fx_meta::{EntryMeta, EntryMetaBulk, MetaStore};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
+use crate::plugins::{self, PluginInfo};
+
 /// Per-tick progress of a running copy/move operation.
 pub const OP_PROGRESS_EVENT: &str = "fx://op-progress";
 /// Terminal failure of a running copy/move operation. Progress payloads have no
@@ -340,7 +342,7 @@ pub fn fx_read_preview(path: String) -> Result<String, FsError> {
     read_preview_bytes(Path::new(&path)).map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
 }
 
-fn read_preview_bytes(path: &Path) -> Result<Vec<u8>, FsError> {
+pub(crate) fn read_preview_bytes(path: &Path) -> Result<Vec<u8>, FsError> {
     let metadata = fs::metadata(path).map_err(map_io_error)?;
     if metadata.is_dir() {
         return Err(FsError::Io("no preview for directory".to_owned()));
@@ -508,6 +510,96 @@ pub fn fx_save_config(app: AppHandle, json: String) -> Result<(), String> {
     fs::write(&file, json).map_err(|err| format!("{}: {err}", file.display()))
 }
 
+// --- Plugins (see `plugins.rs` for the manifest, permissions and guard). ---
+
+/// The config file path, as the plugin commands see it.
+fn app_config_path(app: &AppHandle) -> Result<PathBuf, FsError> {
+    app.path()
+        .app_config_dir()
+        .map(|dir| dir.join(CONFIG_FILE))
+        .map_err(|err| FsError::Io(err.to_string()))
+}
+
+/// `<app_config_dir>/plugins` — where every plugin folder lives.
+fn plugins_folder(app: &AppHandle) -> Result<PathBuf, FsError> {
+    app.path()
+        .app_config_dir()
+        .map(|dir| dir.join(plugins::PLUGINS_DIR_NAME))
+        .map_err(|err| FsError::Io(err.to_string()))
+}
+
+/// Raw config text; an absent file is the empty object, a broken read fails.
+fn read_config_text(app: &AppHandle) -> Result<String, FsError> {
+    let path = app_config_path(app)?;
+    match fs::read_to_string(path) {
+        Ok(json) => Ok(json),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(EMPTY_CONFIG.to_owned()),
+        Err(err) => Err(FsError::Io(err.to_string())),
+    }
+}
+
+/// Sends one plugin (manifest + entry code) into the sandbox webview. Failures
+/// are reported on stderr: a broken plugin must not fail the whole rescan.
+fn send_plugin_to_sandbox(app: &AppHandle, plugins_dir: &Path, plugin_id: &str) {
+    let payload = plugins::find_manifest(plugins_dir, plugin_id)
+        .and_then(|manifest| plugins::load_payload(plugins_dir, &manifest));
+    match payload {
+        Ok(payload) => {
+            if let Err(err) = app.emit_to(
+                plugins::SANDBOX_WINDOW_LABEL,
+                plugins::PLUGIN_LOAD_EVENT,
+                &payload,
+            ) {
+                eprintln!(
+                    "fx-app: cannot send plugin {} to the sandbox: {err}",
+                    payload.id
+                );
+            }
+        }
+        Err(err) => eprintln!("fx-app: cannot load plugin {plugin_id}: {err}"),
+    }
+}
+
+/// Scans the plugins folder; accepted plugins are loaded into the sandbox.
+#[tauri::command]
+pub fn fx_plugins_rescan(app: AppHandle) -> Result<Vec<PluginInfo>, FsError> {
+    let plugins_dir = plugins_folder(&app)?;
+    let accepted = plugins::AcceptedPlugins::from_config(&read_config_text(&app)?);
+    let infos = plugins::rescan_plugins(&plugins_dir, &accepted);
+    for info in &infos {
+        if info.accepted {
+            send_plugin_to_sandbox(&app, &plugins_dir, &info.id);
+        }
+    }
+    Ok(infos)
+}
+
+/// Records the plugin as accepted (config `acceptedPlugins`) and loads it.
+#[tauri::command(rename_all = "camelCase")]
+pub fn fx_plugins_accept(app: AppHandle, plugin_id: String) -> Result<(), FsError> {
+    let plugins_dir = plugins_folder(&app)?;
+    let config_path = app_config_path(&app)?;
+    plugins::accept_plugin(&plugins_dir, &config_path, &plugin_id)?;
+    // Push the freshly accepted plugin straight into the sandbox so the user
+    // does not need a second rescan; a broken entry lands on stderr.
+    send_plugin_to_sandbox(&app, &plugins_dir, &plugin_id);
+    Ok(())
+}
+
+/// The single entry point of a plugin into the world: one permission-guarded
+/// API call, the reply being a JSON string.
+#[tauri::command(rename_all = "camelCase")]
+pub fn fx_plugin_api(
+    app: AppHandle,
+    plugin_id: String,
+    api: String,
+    args_json: String,
+) -> Result<String, FsError> {
+    let plugins_dir = plugins_folder(&app)?;
+    let config_path = app_config_path(&app)?;
+    plugins::plugin_api_call(&plugins_dir, &config_path, &plugin_id, &api, &args_json)
+}
+
 /// Registers a cancel flag and runs the transfer on its own thread so the
 /// webview is never blocked by a long copy.
 fn start_transfer(
@@ -579,21 +671,21 @@ fn path_to_string(path: PathBuf) -> String {
 }
 
 #[cfg(test)]
-mod test_support {
+pub(crate) mod test_support {
     use std::fs;
     use std::path::PathBuf;
     use std::sync::Mutex;
 
     /// tempfile is not a dev-dependency here; a unique system-temp folder works
     /// the same for these tests.
-    pub(super) struct TempDir(pub(super) PathBuf);
+    pub(crate) struct TempDir(pub(crate) PathBuf);
     impl Drop for TempDir {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
     }
 
-    pub(super) fn tempdir() -> TempDir {
+    pub(crate) fn tempdir() -> TempDir {
         static NEXT: Mutex<u64> = Mutex::new(0);
         let n = NEXT
             .lock()

@@ -16,6 +16,7 @@ import { CommandPalette } from "./commands/CommandPalette";
 import {
   loadAppConfig,
   persistConfig,
+  rememberAcceptedPlugins,
   rememberBookmarks,
   rememberKeymap,
   snapshotConfig,
@@ -35,6 +36,7 @@ import {
 } from "./fs/ops";
 import { useKeymap } from "./keyboard/useKeymap";
 import { formatSize } from "./format";
+import { registerRescanCommand, rescanPlugins, startPluginEvents } from "./plugins/host";
 import { ACTION_DEFAULTS, resolveChords } from "./settings/actions";
 import {
   selectActivePane,
@@ -94,6 +96,9 @@ const COMMAND_RUNNERS: Record<string, () => void> = {
   },
 };
 
+/** Lifetime of a plugin-result toast in the status bar. */
+const TOAST_HIDE_MS = 5000;
+
 export default function App() {
   const tabs = useStore((state) => state.tabs);  const activeId = useStore((state) => state.activeId);
   const activePane = useStore(selectActivePane);
@@ -124,6 +129,7 @@ export default function App() {
   const [dialog, setDialog] = useState<Dialog>(null);
   const [bookmarks, setBookmarks] = useState<string[]>([]);
   const [drives, setDrives] = useState<Drive[]>([]);
+  const [toast, setToast] = useState<string | null>(null);
 
   // The path bar and search work on the pane navigation acts on.
   const activePath = activePane?.path ?? "";
@@ -136,6 +142,7 @@ export default function App() {
       const config = await loadAppConfig();
       rememberKeymap(config.keymap);
       rememberBookmarks(config.bookmarks);
+      rememberAcceptedPlugins(config.acceptedPlugins);
       setBookmarks(config.bookmarks);
       if (!applyThemeByName(config.theme)) {
         // Unknown name in the config: silently stay on the default theme.
@@ -166,6 +173,10 @@ export default function App() {
           activateTab(target.id);
         }
       }
+
+      // Plugins: one rescan at startup loads the accepted ones into the
+      // sandbox and adds palette commands for the rest.
+      await rescanPlugins();
     })();
   }, [openTab, activateTab]);
 
@@ -211,6 +222,26 @@ export default function App() {
       run: () => setSettingsOpen(true),
     });
     return () => unregister("settings.keys");
+  }, []);
+
+  // The plugin rescan palette command; re-registered on remounts.
+  useEffect(() => {
+    return registerRescanCommand();
+  }, []);
+
+  // Sandbox replies: plugin-commands become palette commands (see host.ts),
+  // plugin-result is shown as a status-bar toast for five seconds.
+  useEffect(() => {
+    let disposeEvents: (() => void) | null = null;
+    void (async () => {
+      disposeEvents = await startPluginEvents((text) => {
+        setToast(text);
+        window.setTimeout(() => {
+          setToast((current) => (current === text ? null : current));
+        }, TOAST_HIDE_MS);
+      });
+    })();
+    return () => disposeEvents?.();
   }, []);
 
   // Tab changes land in the persisted config (debounced, see persistConfig).
@@ -483,6 +514,11 @@ export default function App() {
         <PreviewPane entry={selectedEntry} />
       </div>
       <div className="statusbar">
+        {toast !== null && (
+          <span className="toast" role="status" title={toast}>
+            {toast}
+          </span>
+        )}
         {activeOp === null ? (
           <span className="statusbar__count">
             Записей: {entries.length}

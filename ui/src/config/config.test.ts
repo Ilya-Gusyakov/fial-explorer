@@ -9,6 +9,7 @@ import { loadConfig, saveConfig } from "../fs/api";
 import {
   loadAppConfig,
   persistConfig,
+  rememberAcceptedPlugins,
   rememberBookmarks,
   snapshotConfig,
 } from "./config";
@@ -38,6 +39,7 @@ describe("loadAppConfig", () => {
       tabs: [],
       activeTabIndex: 0,
       bookmarks: [],
+      acceptedPlugins: {},
     });
   });
 
@@ -51,6 +53,7 @@ describe("loadAppConfig", () => {
       tabs: [],
       activeTabIndex: 0,
       bookmarks: [],
+      acceptedPlugins: {},
     });
   });
 
@@ -66,6 +69,7 @@ describe("loadAppConfig", () => {
       tabs: ["C:\\a", "C:\\b"],
       activeTabIndex: 1,
       bookmarks: [],
+      acceptedPlugins: {},
     });
   });
 
@@ -81,6 +85,7 @@ describe("loadAppConfig", () => {
       tabs: ["C:\\a"],
       activeTabIndex: 0,
       bookmarks: [],
+      acceptedPlugins: {},
     });
   });
 
@@ -110,6 +115,43 @@ describe("loadAppConfig", () => {
     expect(saved.bookmarks).toEqual(["C:\\docs", "C:\\work"]);
 
     rememberBookmarks([]);
+  });
+});
+
+describe("acceptedPlugins", () => {
+  it("reads well-formed accepted records from the stored config", async () => {
+    loadConfigMock.mockResolvedValue(
+      '{"version":1,"theme":"midnight","keymap":{},"tabs":[],"activeTabIndex":0,"bookmarks":[],"acceptedPlugins":{"example":{"version":"0.1.0","entry":"main.js"}}}',
+    );
+
+    await expect(loadAppConfig()).resolves.toMatchObject({
+      acceptedPlugins: {
+        example: { version: "0.1.0", entry: "main.js" },
+      },
+    });
+  });
+
+  it("drops malformed accepted records instead of failing", async () => {
+    loadConfigMock.mockResolvedValue(
+      '{"version":1,"keymap":{},"bookmarks":[],"acceptedPlugins":{"bad":42,"half":{"version":"1"},"ok":{"version":"0.1.0","entry":"main.js"}}}',
+    );
+
+    await expect(loadAppConfig()).resolves.toMatchObject({
+      acceptedPlugins: {
+        ok: { version: "0.1.0", entry: "main.js" },
+      },
+    });
+  });
+
+  it("carries remembered acceptedPlugins into every snapshot", () => {
+    rememberAcceptedPlugins({
+      example: { version: "0.1.0", entry: "main.js" },
+    });
+    const snapshot = snapshotConfig("midnight");
+    expect(snapshot.acceptedPlugins).toEqual({
+      example: { version: "0.1.0", entry: "main.js" },
+    });
+    rememberAcceptedPlugins({});
   });
 });
 
