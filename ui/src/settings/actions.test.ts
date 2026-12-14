@@ -4,6 +4,7 @@ import {
   ACTION_DEFAULTS,
   ACTION_LABELS,
   dropActions,
+  findConflicts,
   pruneDefaults,
   resolveChords,
 } from "./actions";
@@ -102,6 +103,28 @@ describe("pruneDefaults", () => {
     expect(
       pruneDefaults(ACTION_DEFAULTS, { "theme.toggle": "Ctrl+T" }),
     ).toEqual({ "theme.toggle": "Ctrl+T" });
+  });
+});
+
+describe("findConflicts", () => {
+  it("flags actions sharing a chord", () => {
+    const resolved = {
+      "nav.down": "Ctrl+J",
+      "nav.up": "Ctrl+J",
+      "nav.enter": "Enter",
+    };
+
+    expect(findConflicts(resolved)).toEqual({ "Ctrl+J": ["nav.down", "nav.up"] });
+  });
+
+  it("returns an empty map when every chord is unique", () => {
+    expect(
+      findConflicts({ "nav.down": "ArrowDown", "nav.up": "ArrowUp" }),
+    ).toEqual({});
+  });
+
+  it("treats different modifier counts as different chords", () => {
+    expect(findConflicts({ a: "Ctrl+K", b: "Ctrl+Shift+K" })).toEqual({});
   });
 });
 

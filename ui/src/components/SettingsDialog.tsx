@@ -6,6 +6,7 @@ import {
   ACTION_DEFAULTS,
   ACTION_LABELS,
   dropActions,
+  findConflicts,
   pruneDefaults,
   resolveChords,
 } from "../settings/actions";
@@ -29,6 +30,19 @@ export function SettingsDialog({ keymap, onChange, onClose }: SettingsDialogProp
     () => resolveChords(ACTION_DEFAULTS, keymap),
     [keymap],
   );
+
+  // Conflicts are computed over the resolved chords, not the raw overrides.
+  const conflictsByChord = useMemo(() => findConflicts(resolved), [resolved]);
+  const hasConflicts = Object.keys(conflictsByChord).length > 0;
+  const conflictChordById = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const [chord, ids] of Object.entries(conflictsByChord)) {
+      for (const id of ids) {
+        map[id] = chord;
+      }
+    }
+    return map;
+  }, [conflictsByChord]);
 
   // While capturing, the next keydown becomes the new chord; Escape cancels.
   useEffect(() => {
@@ -74,11 +88,22 @@ export function SettingsDialog({ keymap, onChange, onClose }: SettingsDialogProp
     >
       <div className="settings" role="dialog" aria-label="Горячие клавиши">
         <div className="settings__title">Горячие клавиши</div>
+        {hasConflicts ? (
+          <div className="settings__conflict-note" role="alert">
+            Одна клавиша назначена нескольким действиям — сработает последнее в
+            списке
+          </div>
+        ) : null}
         <ul className="settings__list">
           {Object.keys(ACTION_DEFAULTS).map((id) => {
             const isCapturing = capturing === id;
+            const isConflicting = !isCapturing && id in conflictChordById;
             return (
-              <li key={id} className="settings__row" title={id}>
+              <li
+                key={id}
+                className={isConflicting ? "settings__row conflict" : "settings__row"}
+                title={id}
+              >
                 <span className="settings__name">{ACTION_LABELS[id]}</span>
                 <span
                   className={

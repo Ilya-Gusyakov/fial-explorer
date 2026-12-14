@@ -74,6 +74,26 @@ export function pruneDefaults(
   return kept;
 }
 
+/**
+ * Groups action ids by chord and keeps only chords shared by several actions:
+ * chord → ids, one entry per chord with more than one action.
+ */
+export function findConflicts(
+  resolved: Record<string, string>,
+): Record<string, string[]> {
+  const byChord: Record<string, string[]> = {};
+  for (const [id, chord] of Object.entries(resolved)) {
+    (byChord[chord] ??= []).push(id);
+  }
+  const conflicts: Record<string, string[]> = {};
+  for (const [chord, ids] of Object.entries(byChord)) {
+    if (ids.length > 1) {
+      conflicts[chord] = ids;
+    }
+  }
+  return conflicts;
+}
+
 /** Removes action overrides, keeping command chords like `theme.toggle`. */
 export function dropActions(
   keymap: Record<string, string>,

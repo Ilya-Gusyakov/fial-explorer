@@ -468,6 +468,23 @@ body,
   padding: 3px 10px;
 }
 
+.settings__row.conflict {
+  border: 1px solid var(--fx-error, #e5484d);
+  border-radius: var(--fx-radius);
+  padding: 2px 9px;
+}
+
+.settings__row.conflict .settings__chord {
+  color: var(--fx-error, #e5484d);
+}
+
+.settings__conflict-note {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--fx-border);
+  color: var(--fx-error, #e5484d);
+  font-size: 12px;
+}
+
 .settings__name {
   flex: 1;
   overflow: hidden;
