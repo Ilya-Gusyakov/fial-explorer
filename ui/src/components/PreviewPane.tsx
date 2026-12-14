@@ -1,16 +1,36 @@
 // Right-hand preview panel: images render inline, text/code is read from the
 // backend (256 KiB cap, bigger files are truncated), anything else gets a stub.
 //
-// File operations are out of scope here (Task 11).
+// Below the preview sits the "Заметки и теги" section (Phase 3): a note with a
+// 500 ms debounced save, tag chips, and the folder color swatches. All of it
+// works off `entry.path` and re-reads the meta on selection change; failures
+// of the meta backend are logged to the console only — the preview itself must
+// keep working without them.
 
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 
-import { readPreview, type Entry } from "../fs/api";
+import {
+  addTag,
+  getEntryMeta,
+  readPreview,
+  removeTag,
+  setColor,
+  setNote,
+  type Entry,
+  type EntryMeta,
+} from "../fs/api";
+import { colorToken, FOLDER_COLORS } from "../meta/meta";
 import { previewKind } from "../preview/kind";
 
 /** Must match `PREVIEW_MAX_BYTES` on the Rust side. */
 export const PREVIEW_MAX_BYTES = 262_144;
+
+/** Delay between the last keystroke and the note hitting `fx_meta_set_note`. */
+const NOTE_DEBOUNCE_MS = 500;
+
+/** What the section shows until (or when) the real meta fails to arrive. */
+const EMPTY_META: EntryMeta = { note: null, color: null, tags: [] };
 
 type TextState =
   | { state: "idle" }
@@ -27,6 +47,164 @@ function errorMessage(err: unknown): string {
     }
   }
   return String(err);
+}
+
+/** Notes and tags for one entry; reloads whenever the entry path changes. */
+function MetaSection({ path }: { path: string }) {
+  const [meta, setMeta] = useState<EntryMeta>(EMPTY_META);
+  const [noteDraft, setNoteDraft] = useState("");
+  const [tagDraft, setTagDraft] = useState("");
+
+  // Re-read on selection change; a failure leaves the section functional but
+  // empty (saves still go out and may succeed on the next attempt).
+  useEffect(() => {
+    let cancelled = false;
+    getEntryMeta(path)
+      .then((loaded) => {
+        if (!cancelled) {
+          setMeta(loaded);
+          setNoteDraft(loaded.note ?? "");
+          setTagDraft("");
+        }
+      })
+      .catch((err) => {
+        console.error("fx_meta_get failed", err);
+        if (!cancelled) {
+          setMeta(EMPTY_META);
+          setNoteDraft("");
+          setTagDraft("");
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [path]);
+
+  // Debounced note save. The guard keeps a settled note from re-saving, and
+  // clearing the timer on every dep change (including a path switch) prevents
+  // a stale save from landing on the newly selected entry.
+  useEffect(() => {
+    if (noteDraft === (meta.note ?? "")) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      setNote(path, noteDraft)
+        .then(() => {
+          setMeta((current) => ({
+            ...current,
+            note: noteDraft === "" ? null : noteDraft,
+          }));
+        })
+        .catch((err) => {
+          console.error("fx_meta_set_note failed", err);
+        });
+    }, NOTE_DEBOUNCE_MS);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [noteDraft, meta.note, path]);
+
+  const submitTag = () => {
+    const tag = tagDraft.trim();
+    setTagDraft("");
+    if (tag === "" || meta.tags.includes(tag)) {
+      return;
+    }
+    addTag(path, tag)
+      .then(() => {
+        setMeta((current) => ({ ...current, tags: [...current.tags, tag] }));
+      })
+      .catch((err) => {
+        console.error("fx_meta_add_tag failed", err);
+      });
+  };
+
+  const dropTag = (tag: string) => {
+    removeTag(path, tag)
+      .then(() => {
+        setMeta((current) => ({
+          ...current,
+          tags: current.tags.filter((item) => item !== tag),
+        }));
+      })
+      .catch((err) => {
+        console.error("fx_meta_remove_tag failed", err);
+      });
+  };
+
+  const pickColor = (color: string | null) => {
+    setColor(path, color)
+      .then(() => {
+        setMeta((current) => ({ ...current, color }));
+      })
+      .catch((err) => {
+        console.error("fx_meta_set_color failed", err);
+      });
+  };
+
+  return (
+    <div className="meta">
+      <div className="meta__title">Заметки и теги</div>
+      <textarea
+        className="meta__note"
+        value={noteDraft}
+        placeholder="Заметка (сохраняется автоматически)"
+        onChange={(event) => setNoteDraft(event.target.value)}
+      />
+      <div className="meta__tags">
+        {meta.tags.map((tag) => (
+          <span key={tag} className="meta__tag">
+            {tag}
+            <button
+              type="button"
+              className="meta__tag-remove"
+              aria-label={`Убрать тег ${tag}`}
+              onClick={() => dropTag(tag)}
+            >
+              ×
+            </button>
+          </span>
+        ))}
+        <input
+          className="meta__tag-input"
+          value={tagDraft}
+          placeholder="Тег + Enter"
+          onChange={(event) => setTagDraft(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              submitTag();
+            }
+          }}
+        />
+      </div>
+      <div className="meta__colors" role="group" aria-label="Цвет папки">
+        {FOLDER_COLORS.map((color) => (
+          <button
+            key={color}
+            type="button"
+            className={
+              "meta__swatch" + (meta.color === color ? " meta__swatch--active" : "")
+            }
+            style={{ background: colorToken(color) }}
+            title={color}
+            aria-label={`Цвет ${color}`}
+            onClick={() => pickColor(color)}
+          />
+        ))}
+        <button
+          type="button"
+          className={
+            "meta__swatch meta__swatch--none" +
+            (meta.color === null ? " meta__swatch--active" : "")
+          }
+          title="Без цвета"
+          aria-label="Убрать цвет"
+          onClick={() => pickColor(null)}
+        />
+      </div>
+    </div>
+  );
 }
 
 export function PreviewPane({ entry }: { entry: Entry | null }) {
@@ -75,6 +253,7 @@ export function PreviewPane({ entry }: { entry: Entry | null }) {
             alt={entry.name}
           />
         </div>
+        <MetaSection path={entry.path} />
       </div>
     );
   }
@@ -94,6 +273,7 @@ export function PreviewPane({ entry }: { entry: Entry | null }) {
           text.content
         )}
       </div>
+      <MetaSection path={entry.path} />
     </div>
   );
 }

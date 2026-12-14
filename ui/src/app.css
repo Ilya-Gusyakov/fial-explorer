@@ -238,6 +238,119 @@ body,
   color: #ff8f8f;
 }
 
+/* Notes and tags section of the preview pane (MetaSection). */
+.meta {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+  max-height: 45%;
+  padding: 8px 10px;
+  border-top: 1px solid var(--fx-border);
+  overflow: auto;
+}
+
+.meta__title {
+  color: var(--fx-muted);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.meta__note {
+  width: 100%;
+  min-height: 56px;
+  resize: vertical;
+  padding: 6px 8px;
+  border: 1px solid var(--fx-border);
+  border-radius: var(--fx-radius);
+  background: transparent;
+  color: var(--fx-fg);
+  font: inherit;
+  outline: none;
+  user-select: text;
+}
+
+.meta__note:focus {
+  border-color: var(--fx-accent);
+}
+
+.meta__tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.meta__tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 4px 1px 8px;
+  border: 1px solid var(--fx-border);
+  border-radius: 999px;
+  font-size: 11px;
+}
+
+.meta__tag-remove {
+  padding: 0 3px;
+  border: none;
+  background: transparent;
+  color: var(--fx-muted);
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.meta__tag-remove:hover {
+  color: var(--fx-fg);
+}
+
+.meta__tag-input {
+  flex: 1;
+  min-width: 60px;
+  padding: 2px 4px;
+  border: none;
+  border-bottom: 1px solid var(--fx-border);
+  background: transparent;
+  color: var(--fx-fg);
+  font: inherit;
+  font-size: 11px;
+  outline: none;
+}
+
+.meta__tag-input:focus {
+  border-bottom-color: var(--fx-accent);
+}
+
+.meta__colors {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.meta__swatch {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.meta__swatch--active {
+  border-color: var(--fx-fg);
+}
+
+.meta__swatch--none {
+  background: transparent;
+  border: 1px dashed var(--fx-muted);
+}
+
+.meta__swatch--none.meta__swatch--active {
+  border-color: var(--fx-fg);
+}
+
 .statusbar {
   display: flex;
   align-items: center;
