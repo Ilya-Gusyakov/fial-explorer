@@ -466,21 +466,21 @@ fn path_to_string(path: PathBuf) -> String {
 }
 
 #[cfg(test)]
-mod test_support {
+pub(crate) mod test_support {
     use std::fs;
     use std::path::PathBuf;
     use std::sync::Mutex;
 
     /// tempfile is not a dev-dependency here; a unique system-temp folder works
     /// the same for these tests.
-    pub(super) struct TempDir(pub(super) PathBuf);
+    pub(crate) struct TempDir(pub(crate) PathBuf);
     impl Drop for TempDir {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
     }
 
-    pub(super) fn tempdir() -> TempDir {
+    pub(crate) fn tempdir() -> TempDir {
         static NEXT: Mutex<u64> = Mutex::new(0);
         let n = NEXT
             .lock()
