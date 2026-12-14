@@ -170,3 +170,41 @@ export function readPreview(path: string): Promise<string> {
 export function saveConfig(json: string): Promise<void> {
   return invoke<void>("fx_save_config", { json });
 }
+
+/** Per-entry metadata kept in the fx-meta SQLite store. */
+export interface EntryMeta {
+  note: string | null;
+  color: string | null;
+  tags: string[];
+}
+
+export function getEntryMeta(path: string): Promise<EntryMeta> {
+  return invoke<EntryMeta>("fx_meta_get", { path });
+}
+
+/** Bulk read for the visible listing: a dictionary keyed by path. */
+export function getEntryMetaBulk(
+  paths: string[],
+): Promise<Record<string, EntryMeta>> {
+  return invoke<Record<string, EntryMeta>>("fx_meta_get_many", { paths });
+}
+
+/** An empty note is stored as no note at all (the backend keeps `None`). */
+export function setNote(path: string, note: string): Promise<void> {
+  return invoke<void>("fx_meta_set_note", {
+    path,
+    note: note === "" ? null : note,
+  });
+}
+
+export function setColor(path: string, color: string | null): Promise<void> {
+  return invoke<void>("fx_meta_set_color", { path, color });
+}
+
+export function addTag(path: string, tag: string): Promise<void> {
+  return invoke<void>("fx_meta_add_tag", { path, tag });
+}
+
+export function removeTag(path: string, tag: string): Promise<void> {
+  return invoke<void>("fx_meta_remove_tag", { path, tag });
+}

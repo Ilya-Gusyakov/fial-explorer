@@ -5,19 +5,25 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 import { invoke } from "@tauri-apps/api/core";
 
 import {
+  addTag,
   cancelOp,
   copyPath,
   createDir,
   deletePath,
   fuzzySearch,
+  getEntryMeta,
+  getEntryMetaBulk,
   listDir,
   listDrives,
   loadConfig,
   movePath,
   readPreview,
+  removeTag,
   renamePath,
   saveConfig,
   searchDir,
+  setColor,
+  setNote,
 } from "./api";
 
 const invokeMock = vi.mocked(invoke);
@@ -198,6 +204,80 @@ describe("readPreview", () => {
 
     expect(invokeMock).toHaveBeenCalledExactlyOnceWith("fx_read_preview", {
       path: "C:\\tmp\\a.txt",
+    });
+  });
+});
+
+describe("entry metadata", () => {
+  it("getEntryMeta invokes fx_meta_get and returns the meta", async () => {
+    const meta = { note: "hello", color: "red", tags: ["a", "b"] };
+    invokeMock.mockResolvedValueOnce(meta);
+
+    await expect(getEntryMeta("C:\\tmp\\a.txt")).resolves.toBe(meta);
+
+    expect(invokeMock).toHaveBeenCalledExactlyOnceWith("fx_meta_get", {
+      path: "C:\\tmp\\a.txt",
+    });
+  });
+
+  it("getEntryMetaBulk sends the path list to fx_meta_get_many", async () => {
+    const bulk = {
+      "C:\\tmp\\a.txt": { note: null, color: null, tags: [] },
+    };
+    invokeMock.mockResolvedValueOnce(bulk);
+
+    await expect(
+      getEntryMetaBulk(["C:\\tmp\\a.txt", "C:\\tmp\\b.txt"]),
+    ).resolves.toBe(bulk);
+
+    expect(invokeMock).toHaveBeenCalledExactlyOnceWith("fx_meta_get_many", {
+      paths: ["C:\\tmp\\a.txt", "C:\\tmp\\b.txt"],
+    });
+  });
+
+  it("setNote passes the note through", async () => {
+    await setNote("C:\\tmp\\a.txt", "note");
+
+    expect(invokeMock).toHaveBeenCalledExactlyOnceWith("fx_meta_set_note", {
+      path: "C:\\tmp\\a.txt",
+      note: "note",
+    });
+  });
+
+  it("setNote maps an empty note to null", async () => {
+    await setNote("C:\\tmp\\a.txt", "");
+
+    expect(invokeMock).toHaveBeenCalledExactlyOnceWith("fx_meta_set_note", {
+      path: "C:\\tmp\\a.txt",
+      note: null,
+    });
+  });
+
+  it("setColor passes the color or its reset", async () => {
+    await setColor("C:\\tmp\\a.txt", "blue");
+    await setColor("C:\\tmp\\a.txt", null);
+
+    expect(invokeMock).toHaveBeenNthCalledWith(1, "fx_meta_set_color", {
+      path: "C:\\tmp\\a.txt",
+      color: "blue",
+    });
+    expect(invokeMock).toHaveBeenNthCalledWith(2, "fx_meta_set_color", {
+      path: "C:\\tmp\\a.txt",
+      color: null,
+    });
+  });
+
+  it("addTag and removeTag send camelCase arguments", async () => {
+    await addTag("C:\\tmp\\a.txt", "work");
+    await removeTag("C:\\tmp\\a.txt", "work");
+
+    expect(invokeMock).toHaveBeenNthCalledWith(1, "fx_meta_add_tag", {
+      path: "C:\\tmp\\a.txt",
+      tag: "work",
+    });
+    expect(invokeMock).toHaveBeenNthCalledWith(2, "fx_meta_remove_tag", {
+      path: "C:\\tmp\\a.txt",
+      tag: "work",
     });
   });
 });
