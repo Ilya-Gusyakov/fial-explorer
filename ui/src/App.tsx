@@ -81,6 +81,8 @@ export default function App() {
   const cutSelection = useStore((state) => state.cutSelection);
   const paste = useStore((state) => state.paste);
   const renameSelection = useStore((state) => state.renameSelection);
+  const splitToggle = useStore((state) => state.splitToggle);
+  const focusPane = useStore((state) => state.focusPane);
 
   const [configKeymap, setConfigKeymap] = useState<Record<string, string>>({});
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -90,6 +92,8 @@ export default function App() {
   // The path bar and search work on the pane navigation acts on.
   const activePath = activePane?.path ?? "";
   const selectedEntry = entries.find((entry) => entry.path === selection) ?? null;
+  const activeTab = tabs.find((tab) => tab.id === activeId) ?? null;
+  const panes = activeTab?.panes ?? [];
 
   useEffect(() => {
     void (async () => {
@@ -208,6 +212,7 @@ export default function App() {
       "Ctrl+Shift+Tab": () => cycleTab(-1),
       "Ctrl+K": () => setPaletteOpen(true),
       "Ctrl+P": () => setSearchOpen(true),
+      "Ctrl+\\": () => splitToggle(),
       "Ctrl+C": () => copySelection(),
       "Ctrl+X": () => cutSelection(),
       "Ctrl+V": () => void paste(),
@@ -249,6 +254,7 @@ export default function App() {
     selectPrev,
     selectedEntry,
     selection,
+    splitToggle,
     tabs,
   ]);
 
@@ -302,13 +308,23 @@ export default function App() {
       <Tabs tabs={tabs} activeId={activeId} onActivate={activateTab} onClose={closeTab} />
       {error !== null && <div className="error" role="alert">{error}</div>}
       {loading && <div className="loading">Читаю папку…</div>}
-      <div className="workspace">
-        <FileList
-          entries={entries}
-          selection={selection}
-          onActivate={(entry) => void activateEntry(entry)}
-          onSelectionChange={select}
-        />
+      <div className={panes.length > 1 ? "workspace split" : "workspace"}>
+        {panes.map((pane, index) => (
+          // A pane gains focus with the mouse only; the row click that follows
+          // the mousedown then lands in the pane it happened in.
+          <div
+            key={index}
+            className={activeTab?.activePaneIndex === index ? "pane active" : "pane"}
+            onMouseDown={() => focusPane(index === 0 ? 0 : 1)}
+          >
+            <FileList
+              entries={pane.entries}
+              selection={pane.selection}
+              onActivate={(entry) => void activateEntry(entry)}
+              onSelectionChange={select}
+            />
+          </div>
+        ))}
         <PreviewPane entry={selectedEntry} />
       </div>
       <div className="statusbar">
