@@ -36,14 +36,51 @@ body,
 }
 
 .pathbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   padding: 6px 10px;
   border-bottom: 1px solid var(--fx-border);
+  min-width: 0;
+}
+
+.pathbar__path {
   font-family: var(--fx-font-mono);
   font-size: 12px;
   color: var(--fx-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* Drive buttons sit to the left of the path, on the same line. */
+.drives {
+  display: flex;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.drives__btn {
+  padding: 1px 6px;
+  border: 1px solid var(--fx-border);
+  border-radius: 3px;
+  background: transparent;
+  color: var(--fx-muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.drives__btn:hover {
+  color: var(--fx-fg);
+  background: var(--fx-selection);
+}
+
+.drives__btn.active {
+  color: var(--fx-fg);
+  background: var(--fx-selection);
+  border-color: var(--fx-accent);
 }
 
 .tabs {

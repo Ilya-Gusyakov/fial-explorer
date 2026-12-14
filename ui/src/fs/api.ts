@@ -17,6 +17,14 @@ export interface Entry {
   hidden: boolean;
 }
 
+/** One drive root; `null` sizes mean the volume is not ready to report them. */
+export interface Drive {
+  label: string;
+  path: string;
+  freeBytes: number | null;
+  totalBytes: number | null;
+}
+
 export interface ListOptions {
   showHidden: boolean;
   dirsFirst: boolean;
@@ -70,6 +78,10 @@ export function listDir(
     path,
     options: { ...DEFAULT_LIST_OPTIONS, ...options },
   });
+}
+
+export function listDrives(): Promise<Drive[]> {
+  return invoke<Drive[]>("fx_list_drives", {});
 }
 
 export function searchDir(
