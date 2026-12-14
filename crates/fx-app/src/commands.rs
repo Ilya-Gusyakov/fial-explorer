@@ -15,6 +15,7 @@ use fx_core::{
     Drive, Entry, FsError, FuzzyOptions, ListOptions, NameIndex, OpProgress, SearchOptions,
     copy_path, create_dir, delete_path, list_dir, list_drives, move_path, rename_path, search_dir,
 };
+use fx_meta::{EntryMeta, EntryMetaBulk, MetaStore};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -368,6 +369,118 @@ fn map_io_error(err: std::io::Error) -> FsError {
         std::io::ErrorKind::PermissionDenied => FsError::PermissionDenied(err.to_string()),
         _ => FsError::Io(err.to_string()),
     }
+}
+
+const META_DB_FILE: &str = "meta.db";
+
+fn state_poisoned(what: &str) -> FsError {
+    FsError::Io(format!("{what} is poisoned"))
+}
+
+/// Lazily opened metadata store shared by the `fx_meta_*` commands.
+///
+/// The SQLite file lives in the app config dir; it is opened on the first
+/// metadata command, so a shell run that never touches metadata never creates
+/// the file.
+#[derive(Default)]
+pub struct MetaState(Mutex<Option<MetaStore>>);
+
+impl MetaState {
+    /// Opens the store on the first call; later calls reuse the open store.
+    pub fn ensure_open(&self, db_path: &Path) -> Result<(), FsError> {
+        let mut slot = self.0.lock().map_err(|_| state_poisoned("meta state"))?;
+        if slot.is_none() {
+            *slot = Some(MetaStore::open(db_path)?);
+        }
+        Ok(())
+    }
+
+    /// Runs `f` with the open store. Fails when `ensure_open` has not
+    /// succeeded yet.
+    pub fn run<T>(&self, f: impl FnOnce(&MetaStore) -> Result<T, FsError>) -> Result<T, FsError> {
+        let slot = self.0.lock().map_err(|_| state_poisoned("meta state"))?;
+        let store = slot
+            .as_ref()
+            .ok_or_else(|| FsError::Io("metadata store is not open".to_owned()))?;
+        f(store)
+    }
+}
+
+/// Resolves the metadata database path, creating the config dir if needed.
+fn meta_db_path(app: &AppHandle) -> Result<PathBuf, FsError> {
+    let dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|err| FsError::Io(err.to_string()))?;
+    fs::create_dir_all(&dir).map_err(map_io_error)?;
+    Ok(dir.join(META_DB_FILE))
+}
+
+fn with_meta<T>(
+    state: &MetaState,
+    app: &AppHandle,
+    f: impl FnOnce(&MetaStore) -> Result<T, FsError>,
+) -> Result<T, FsError> {
+    state.ensure_open(&meta_db_path(app)?)?;
+    state.run(f)
+}
+
+#[tauri::command]
+pub fn fx_meta_get(
+    state: State<'_, MetaState>,
+    app: AppHandle,
+    path: String,
+) -> Result<EntryMeta, FsError> {
+    with_meta(&state, &app, |store| store.get(&path))
+}
+
+#[tauri::command]
+pub fn fx_meta_set_note(
+    state: State<'_, MetaState>,
+    app: AppHandle,
+    path: String,
+    note: Option<String>,
+) -> Result<(), FsError> {
+    with_meta(&state, &app, |store| store.set_note(&path, note))
+}
+
+#[tauri::command]
+pub fn fx_meta_set_color(
+    state: State<'_, MetaState>,
+    app: AppHandle,
+    path: String,
+    color: Option<String>,
+) -> Result<(), FsError> {
+    with_meta(&state, &app, |store| store.set_color(&path, color))
+}
+
+#[tauri::command]
+pub fn fx_meta_add_tag(
+    state: State<'_, MetaState>,
+    app: AppHandle,
+    path: String,
+    tag: String,
+) -> Result<(), FsError> {
+    with_meta(&state, &app, |store| store.add_tag(&path, tag))
+}
+
+#[tauri::command]
+pub fn fx_meta_remove_tag(
+    state: State<'_, MetaState>,
+    app: AppHandle,
+    path: String,
+    tag: String,
+) -> Result<(), FsError> {
+    with_meta(&state, &app, |store| store.remove_tag(&path, tag))
+}
+
+#[tauri::command]
+pub fn fx_meta_get_many(
+    state: State<'_, MetaState>,
+    app: AppHandle,
+    paths: Vec<String>,
+) -> Result<EntryMetaBulk, FsError> {
+    with_meta(&state, &app, |store| store.get_many(&paths))
 }
 
 #[tauri::command]
@@ -744,6 +857,85 @@ mod preview_tests {
     fn missing_path_is_not_found() {
         let err = read_preview_bytes(Path::new("C:/definitely/not/here")).unwrap_err();
         assert!(matches!(err, FsError::NotFound(_)), "got {err:?}");
+    }
+}
+
+#[cfg(test)]
+mod meta_state_tests {
+    use super::*;
+    use test_support::tempdir;
+
+    #[test]
+    fn the_store_opens_lazily_and_serves_reads_and_writes() {
+        let dir = tempdir();
+        let db = dir.0.join("meta.db");
+        let state = MetaState::default();
+
+        // A command before any successful open must fail, not panic.
+        let err = state.run(|_| Ok(())).unwrap_err();
+        assert!(matches!(err, FsError::Io(_)), "got {err:?}");
+
+        state.ensure_open(&db).unwrap();
+        state
+            .run(|store| store.set_note("C:/a.txt", Some("note".to_owned())))
+            .unwrap();
+
+        let meta = state.run(|store| store.get("C:/a.txt")).unwrap();
+        assert_eq!(meta.note.as_deref(), Some("note"));
+        assert_eq!(meta.color, None);
+        assert!(meta.tags.is_empty());
+    }
+
+    #[test]
+    fn a_repeated_open_reuses_the_store_instead_of_resetting_it() {
+        let dir = tempdir();
+        let db = dir.0.join("meta.db");
+        let state = MetaState::default();
+
+        state.ensure_open(&db).unwrap();
+        state
+            .run(|store| store.add_tag("C:/a.txt", "tag".to_owned()))
+            .unwrap();
+        state.ensure_open(&db).unwrap();
+
+        let tags = state
+            .run(|store| Ok(store.get("C:/a.txt").unwrap().tags))
+            .unwrap();
+        assert_eq!(tags, vec!["tag".to_owned()]);
+    }
+
+    #[test]
+    fn get_many_returns_the_dictionary_with_defaults_for_unknown_paths() {
+        let dir = tempdir();
+        let db = dir.0.join("meta.db");
+        let state = MetaState::default();
+        state.ensure_open(&db).unwrap();
+
+        state
+            .run(|store| store.set_note("C:/a", Some("a note".to_owned())))
+            .unwrap();
+        state
+            .run(|store| store.set_color("C:/b", Some("red".to_owned())))
+            .unwrap();
+
+        let bulk = state
+            .run(|store| store.get_many(&["C:/a".to_owned(), "C:/b".to_owned(), "C:/c".to_owned()]))
+            .unwrap();
+        assert_eq!(bulk["C:/a"].note.as_deref(), Some("a note"));
+        assert_eq!(bulk["C:/b"].color.as_deref(), Some("red"));
+        assert_eq!(bulk["C:/c"], fx_meta::EntryMeta::default());
+    }
+
+    #[test]
+    fn the_bulk_type_serializes_as_a_json_object_of_paths() {
+        let mut bulk = EntryMetaBulk::new();
+        bulk.insert("C:/a".to_owned(), fx_meta::EntryMeta::default());
+        let json = serde_json::to_value(&bulk).unwrap();
+        assert!(json.is_object());
+        assert_eq!(
+            json["C:/a"],
+            serde_json::json!({"note": null, "color": null, "tags": []})
+        );
     }
 }
 
