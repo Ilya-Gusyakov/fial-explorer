@@ -126,3 +126,43 @@ register({
     void useStore.getState().goUp();
   },
 });
+
+// Bookmarks live in App state; the panel wiring registers this bridge so the
+// palette and the keymap can reach them outside of React.
+export interface BookmarksBridge {
+  add(path: string): void;
+  remove(path: string): void;
+}
+
+let bookmarksBridge: BookmarksBridge | null = null;
+
+export function setBookmarksBridge(bridge: BookmarksBridge | null): void {
+  bookmarksBridge = bridge;
+}
+
+function activeTabPath(): string | null {
+  const { tabs, activeId } = useStore.getState();
+  return tabs.find((tab) => tab.id === activeId)?.path ?? null;
+}
+
+register({
+  id: "bookmarks.add",
+  title: "Добавить текущую папку в закладки",
+  run: () => {
+    const path = activeTabPath();
+    if (path !== null) {
+      bookmarksBridge?.add(path);
+    }
+  },
+});
+
+register({
+  id: "bookmarks.remove",
+  title: "Убрать текущую папку из закладок",
+  run: () => {
+    const path = activeTabPath();
+    if (path !== null) {
+      bookmarksBridge?.remove(path);
+    }
+  },
+});

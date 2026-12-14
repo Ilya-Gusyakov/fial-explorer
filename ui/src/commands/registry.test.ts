@@ -16,6 +16,13 @@ describe("registry", () => {
     unregister("test.theme");
   });
 
+  describe("bookmarks commands", () => {
+    it("are registered and safe to run without a bridge", () => {
+      expect(run("bookmarks.add")).toBe(true);
+      expect(run("bookmarks.remove")).toBe(true);
+    });
+  });
+
   describe("register/run", () => {
     it("runs a registered command exactly once", () => {
       register(command("test.a", "First", ran));

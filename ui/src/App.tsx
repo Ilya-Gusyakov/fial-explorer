@@ -2,10 +2,23 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useMemo, useState } from "react";
 
+import {
+  applyThemeByName,
+  currentThemeName,
+  run,
+  setBookmarksBridge,
+} from "./commands/registry";
 import { PromptDialog } from "./components/PromptDialog";
-import { applyThemeByName, currentThemeName, run } from "./commands/registry";
 import { CommandPalette } from "./commands/CommandPalette";
-import { loadAppConfig, persistConfig, rememberKeymap } from "./config/config";
+import {
+  loadAppConfig,
+  persistConfig,
+  rememberBookmarks,
+  rememberKeymap,
+  snapshotConfig,
+} from "./config/config";
+import { addBookmark, removeBookmark } from "./bookmarks/bookmarks";
+import { BookmarksPanel } from "./components/BookmarksPanel";
 import { FileList } from "./components/FileList";
 import { PreviewPane } from "./components/PreviewPane";
 import { SearchOverlay } from "./components/SearchOverlay";
@@ -76,6 +89,7 @@ export default function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [dialog, setDialog] = useState<Dialog>(null);
+  const [bookmarks, setBookmarks] = useState<string[]>([]);
 
   const activeTab = tabs.find((tab) => tab.id === activeId);
   const selectedEntry = entries.find((entry) => entry.path === selection) ?? null;
@@ -84,6 +98,8 @@ export default function App() {
     void (async () => {
       const config = await loadAppConfig();
       rememberKeymap(config.keymap);
+      rememberBookmarks(config.bookmarks);
+      setBookmarks(config.bookmarks);
       if (!applyThemeByName(config.theme)) {
         // Unknown name in the config: silently stay on the default theme.
         applyThemeByName("midnight");
@@ -117,26 +133,14 @@ export default function App() {
   }, [openTab, activateTab]);
 
   // Tab changes land in the persisted config (debounced, see persistConfig).
+  // snapshotConfig carries theme, keymap and bookmarks in every save, so the
+  // debounced burst cannot drop any of them.
   useEffect(() => {
     return useStore.subscribe((state, prevState) => {
       if (state.tabs !== prevState.tabs || state.activeId !== prevState.activeId) {
-        persistConfig(() => snapshot());
+        persistConfig(() => snapshotConfig(currentThemeName()));
       }
     });
-
-    function snapshot() {
-      return {
-        version: 1 as const,
-        theme: currentThemeName(),
-        tabs: useStore.getState().tabs.map((tab) => tab.path),
-        activeTabIndex: Math.max(
-          0,
-          useStore
-            .getState()
-            .tabs.findIndex((tab) => tab.id === useStore.getState().activeId),
-        ),
-      };
-    }
   }, []);
 
   // Operation events drive the status bar: progress ticks update it, done or
@@ -177,6 +181,38 @@ export default function App() {
     };
   }, []);
 
+  /** Applies a new bookmark list to state and the persisted config. */
+  function applyBookmarks(next: string[]): void {
+    setBookmarks(next);
+    rememberBookmarks(next);
+    persistConfig(() => snapshotConfig(currentThemeName()));
+  }
+
+  function addCurrentBookmark(path: string): void {
+    const next = addBookmark(bookmarks, path);
+    if (next !== bookmarks) {
+      applyBookmarks(next);
+    }
+  }
+
+  function removeCurrentBookmark(path: string): void {
+    if (!bookmarks.includes(path)) {
+      return;
+    }
+    applyBookmarks(removeBookmark(bookmarks, path));
+  }
+
+  // The registry commands reach the bookmark list through this bridge; the
+  // effect re-registers on every list change so closures stay current.
+  useEffect(() => {
+    setBookmarksBridge({
+      add: addCurrentBookmark,
+      remove: removeCurrentBookmark,
+    });
+    return () => setBookmarksBridge(null);
+    // applyBookmarks closes over the same list state.
+  }, [bookmarks]);
+
   const bindings = useMemo(() => {
     const result: Record<string, () => void> = {
       ArrowDown: () => selectNext(),
@@ -197,6 +233,9 @@ export default function App() {
       "Ctrl+Shift+Tab": () => cycleTab(-1),
       "Ctrl+K": () => setPaletteOpen(true),
       "Ctrl+P": () => setSearchOpen(true),
+      "Ctrl+D": () => {
+        run("bookmarks.add");
+      },
       "Ctrl+C": () => copySelection(),
       "Ctrl+X": () => cutSelection(),
       "Ctrl+V": () => void paste(),
@@ -293,6 +332,12 @@ export default function App() {
       {error !== null && <div className="error" role="alert">{error}</div>}
       {loading && <div className="loading">Читаю папку…</div>}
       <div className="workspace">
+        <BookmarksPanel
+          bookmarks={bookmarks}
+          activePath={activeTab?.path ?? null}
+          onOpen={(path) => void useStore.getState().loadDir(path)}
+          onRemove={removeCurrentBookmark}
+        />
         <FileList
           entries={entries}
           selection={selection}
