@@ -169,21 +169,39 @@ export default function App() {
     })();
   }, [openTab, activateTab]);
 
-  // Drive roots load once per session; a failed listing keeps the row empty
-  // instead of raising an error the user can do nothing about.
+  // Drive roots load once per session, but free space drifts: deletions, the
+  // recycle bin and system cleanups change it under our feet. The row is
+  // refreshed when the window regains focus, on a slow interval and after
+  // disk-mutating operations; a failed listing keeps the row empty instead of
+  // raising an error the user can do nothing about.
   useEffect(() => {
     let cancelled = false;
-    listDrives()
-      .then((list) => {
-        if (!cancelled) {
-          setDrives(list);
-        }
-      })
-      .catch(() => {});
+    const refresh = (): void => {
+      listDrives()
+        .then((list) => {
+          if (!cancelled) {
+            setDrives(list);
+          }
+        })
+        .catch(() => {});
+    };
+    refresh();
+
+    window.addEventListener("focus", refresh);
+    const interval = window.setInterval(refresh, 30_000);
     return () => {
       cancelled = true;
+      window.removeEventListener("focus", refresh);
+      window.clearInterval(interval);
     };
   }, []);
+
+  /** Refreshes drive stats once a disk-mutating operation has settled. */
+  function refreshDrives(): void {
+    listDrives()
+      .then(setDrives)
+      .catch(() => {});
+  }
 
   // The palette command opens the settings dialog; re-registered on remounts.
   useEffect(() => {
@@ -228,11 +246,14 @@ export default function App() {
       disposers.push(
         await listen<OpDoneEvent>(OP_DONE_EVENT, (event) => {
           clearOpIfCurrent(event.payload.opId);
+          // A settled transfer changed the disk usage; drive tooltips read it.
+          refreshDrives();
         }),
       );
       disposers.push(
         await listen<OpErrorEvent>(OP_ERROR_EVENT, (event) => {
           clearOpIfCurrent(event.payload.opId);
+          refreshDrives();
         }),
       );
     })();
@@ -391,6 +412,7 @@ export default function App() {
     if (failure !== null) {
       useStore.getState().setError(failure);
     }
+    refreshDrives();
   }
 
   function cycleTab(delta: number): void {
