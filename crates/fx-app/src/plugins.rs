@@ -7,10 +7,6 @@
 //! config field `acceptedPlugins: { [id]: { version, entry } }` matching the
 //! current manifest — are allowed to call the plugin API later.
 
-// Temporary: the module is wired into the Tauri command handler in a later
-// commit; until then only the tests reference these items.
-#![allow(dead_code)]
-
 use std::path::{Path, PathBuf};
 use std::{fs, io};
 
@@ -18,6 +14,9 @@ use fx_core::{FsError, ListOptions, list_dir};
 use serde::{Deserialize, Serialize};
 
 use crate::commands::read_preview_bytes;
+
+/// Subfolder of the app config dir that holds the plugin folders.
+pub const PLUGINS_DIR_NAME: &str = "plugins";
 
 /// Manifest file name inside a plugin folder.
 pub const MANIFEST_FILE: &str = "plugin.json";
@@ -176,10 +175,6 @@ impl AcceptedPlugins {
         self.inner.get(id)
     }
 
-    pub fn insert(&mut self, id: String, entry: AcceptedEntry) {
-        self.inner.insert(id, entry);
-    }
-
     /// Whether `manifest` counts as accepted: the config holds the same id
     /// with the same version and entry, so a silently edited manifest re-opens
     /// the acceptance question.
@@ -189,10 +184,6 @@ impl AcceptedPlugins {
                 version: manifest.version.clone(),
                 entry: manifest.entry.clone(),
             })
-    }
-
-    pub fn to_config_value(&self) -> serde_json::Value {
-        serde_json::to_value(&self.inner).unwrap_or(serde_json::Value::Object(Default::default()))
     }
 }
 
@@ -274,6 +265,48 @@ fn map_manifest_io(err: io::Error) -> FsError {
         io::ErrorKind::NotFound => FsError::NotFound(err.to_string()),
         _ => FsError::Io(err.to_string()),
     }
+}
+
+/// Label of the hidden sandbox webview window created in `main.rs`.
+pub const SANDBOX_WINDOW_LABEL: &str = "plugin-sandbox";
+
+/// Host -> sandbox: one accepted plugin to execute (manifest + entry code).
+pub const PLUGIN_LOAD_EVENT: &str = "fx://plugin-load";
+// The three names below are referenced by the frontend bridge
+// (ui/src/plugins/bridge.ts); the backend itself only emits plugin-load.
+/// Host -> sandbox: run one registered command of one plugin.
+#[allow(dead_code)]
+pub const PLUGIN_RUN_EVENT: &str = "fx://plugin-run";
+/// Sandbox -> host: the commands a plugin registered at load time.
+#[allow(dead_code)]
+pub const PLUGIN_COMMANDS_EVENT: &str = "fx://plugin-commands";
+/// Sandbox -> host: the string result of a finished command.
+#[allow(dead_code)]
+pub const PLUGIN_RESULT_EVENT: &str = "fx://plugin-result";
+
+/// Host -> sandbox load payload: the validated manifest plus the code the
+/// sandbox executes with `new Function("fx", entryCode)`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginLoadPayload {
+    pub id: String,
+    pub manifest: PluginManifest,
+    pub entry_code: String,
+}
+
+/// Reads the plugin entry code for the sandbox. Missing or unreadable entry
+/// files are `Io` — the caller skips the plugin with a stderr note.
+pub fn load_payload(
+    plugins_dir: &Path,
+    manifest: &PluginManifest,
+) -> Result<PluginLoadPayload, FsError> {
+    let entry_code = fs::read_to_string(plugins_dir.join(&manifest.id).join(&manifest.entry))
+        .map_err(|err| FsError::Io(format!("cannot read plugin entry: {err}")))?;
+    Ok(PluginLoadPayload {
+        id: manifest.id.clone(),
+        manifest: manifest.clone(),
+        entry_code,
+    })
 }
 
 /// Executes one plugin API call. `accepted` is the config record of this
@@ -580,13 +613,8 @@ mod tests {
 
     #[test]
     fn accepts_requires_matching_version_and_entry() {
-        let mut accepted = AcceptedPlugins::default();
-        accepted.insert(
-            "example".to_owned(),
-            AcceptedEntry {
-                version: "0.1.0".to_owned(),
-                entry: "main.js".to_owned(),
-            },
+        let accepted = AcceptedPlugins::from_config(
+            r#"{"acceptedPlugins":{"example":{"version":"0.1.0","entry":"main.js"}}}"#,
         );
         let mut manifest = parse_manifest(VALID_MANIFEST).unwrap();
         assert!(accepted.accepts(&manifest));
@@ -598,23 +626,10 @@ mod tests {
         manifest.entry = "other.js".to_owned();
         assert!(!accepted.accepts(&manifest));
 
-        assert!(!accepted.accepts(&parse_manifest(r#"{"id":"other","name":"O","version":"0.1.0","entry":"main.js","permissions":[]}"#).unwrap()));
-    }
-
-    #[test]
-    fn accepted_section_roundtrips_through_a_config_value() {
-        let mut accepted = AcceptedPlugins::default();
-        accepted.insert(
-            "example".to_owned(),
-            AcceptedEntry {
-                version: "0.1.0".to_owned(),
-                entry: "main.js".to_owned(),
-            },
-        );
-        let json = serde_json::to_string(&accepted.to_config_value()).unwrap();
-        assert_eq!(
-            AcceptedPlugins::from_config(&format!(r#"{{"acceptedPlugins":{json}}}"#)),
-            accepted
+        assert!(
+            !accepted.accepts(
+                &parse_manifest(r#"{"id":"other","name":"O","version":"0.1.0","entry":"main.js","permissions":[]}"#).unwrap()
+            )
         );
     }
 
@@ -939,5 +954,49 @@ mod plugin_api_tests {
         let config_path = parent.0.join("config.json");
         let err = plugin_api_call(&root, &config_path, "ghost", "fs.list", "{}").unwrap_err();
         assert!(matches!(err, FsError::NotFound(_)), "got {err:?}");
+    }
+}
+
+#[cfg(test)]
+mod load_payload_tests {
+    use super::fixtures::{VALID_MANIFEST, scan_root, write_plugin};
+    use super::*;
+
+    #[test]
+    fn event_names_are_stable() {
+        assert_eq!(PLUGIN_LOAD_EVENT, "fx://plugin-load");
+        assert_eq!(PLUGIN_RUN_EVENT, "fx://plugin-run");
+        assert_eq!(PLUGIN_COMMANDS_EVENT, "fx://plugin-commands");
+        assert_eq!(PLUGIN_RESULT_EVENT, "fx://plugin-result");
+        assert_eq!(SANDBOX_WINDOW_LABEL, "plugin-sandbox");
+    }
+
+    #[test]
+    fn payload_carries_the_manifest_and_the_entry_code() {
+        let (_parent, root) = scan_root();
+        write_plugin(&root, "example", VALID_MANIFEST, Some(b"console.log('hi')"));
+        let manifest = find_manifest(&root, "example").unwrap();
+
+        let payload = load_payload(&root, &manifest).unwrap();
+        assert_eq!(payload.id, "example");
+        assert_eq!(payload.manifest, manifest);
+        assert_eq!(payload.entry_code, "console.log('hi')");
+
+        let value = serde_json::to_value(&payload).unwrap();
+        assert_eq!(value["id"], "example");
+        assert_eq!(value["entryCode"], "console.log('hi')");
+        assert_eq!(value["manifest"]["version"], "0.1.0");
+    }
+
+    #[test]
+    fn a_missing_entry_file_is_an_io_error() {
+        let (_parent, root) = scan_root();
+        write_plugin(&root, "example", VALID_MANIFEST, None);
+        let manifest = parse_manifest(VALID_MANIFEST).unwrap();
+
+        assert!(matches!(
+            load_payload(&root, &manifest),
+            Err(FsError::Io(_))
+        ));
     }
 }

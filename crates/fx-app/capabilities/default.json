@@ -1,6 +1,6 @@
 {
   "identifier": "default",
-  "description": "Capability of the single walking-skeleton window.",
-  "windows": ["main"],
+  "description": "Capability of the main window and the hidden plugin sandbox.",
+  "windows": ["main", "plugin-sandbox"],
   "permissions": ["core:default"]
 }
