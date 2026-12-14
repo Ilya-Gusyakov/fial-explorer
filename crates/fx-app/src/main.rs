@@ -2,12 +2,13 @@
 
 mod commands;
 
-use commands::CancelRegistry;
+use commands::{CancelRegistry, MetaState};
 
 fn main() {
     tauri::Builder::default()
         .manage(CancelRegistry::default())
         .manage(commands::FuzzyIndexCache::default())
+        .manage(MetaState::default())
         .invoke_handler(tauri::generate_handler![
             commands::fx_list_dir,
             commands::fx_list_drives,
@@ -23,6 +24,12 @@ fn main() {
             commands::fx_read_preview,
             commands::fx_load_config,
             commands::fx_save_config,
+            commands::fx_meta_get,
+            commands::fx_meta_set_note,
+            commands::fx_meta_set_color,
+            commands::fx_meta_add_tag,
+            commands::fx_meta_remove_tag,
+            commands::fx_meta_get_many,
         ])
         .run(tauri::generate_context!())
         .expect("failed to run fial-explorer");

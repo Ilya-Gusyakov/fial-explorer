@@ -960,6 +960,7 @@ name = "fx-app"
 version = "0.1.0"
 dependencies = [
  "fx-core",
+ "fx-meta",
  "serde",
  "serde_json",
  "tauri",
