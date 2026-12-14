@@ -1,8 +1,8 @@
-// Persisted app config: theme, tabs and the command keymap.
+// Persisted app config: theme, tabs and the keymap overrides.
 //
 // Writes are debounced: bursts of state changes collapse into one saveConfig
-// call 500 ms after the last change. The keymap is never edited at runtime yet,
-// but it travels through every save so a future editor does not silently drop it.
+// call 500 ms after the last change. The keymap holds actionId and command id
+// overrides (edited in the settings dialog); every save carries it through.
 
 import { loadConfig, saveConfig } from "../fs/api";
 import { useStore } from "../state/store";

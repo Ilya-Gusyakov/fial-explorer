@@ -1,0 +1,87 @@
+// Built-in UI actions and their default keyboard chords.
+//
+// An actionId is a stable string ("nav.down") and doubles as the config.keymap
+// key; chords use the matchChord notation ("Ctrl+Shift+P"). The settings dialog
+// edits overrides by actionId, resolveChords applies them over the defaults and
+// pruneDefaults keeps only deviations so the config stays minimal.
+
+export const ACTION_DEFAULTS: Record<string, string> = {
+  "nav.down": "ArrowDown",
+  "nav.up": "ArrowUp",
+  "nav.enter": "Enter",
+  "nav.upDir": "Backspace",
+  "tab.close": "Ctrl+W",
+  "tab.next": "Ctrl+Tab",
+  "tab.prev": "Ctrl+Shift+Tab",
+  "palette.open": "Ctrl+K",
+  "search.open": "Ctrl+P",
+  "bookmarks.add": "Ctrl+D",
+  "clip.copy": "Ctrl+C",
+  "clip.cut": "Ctrl+X",
+  "clip.paste": "Ctrl+V",
+  "file.rename": "F2",
+  "file.delete": "Delete",
+  "file.deletePermanent": "Shift+Delete",
+};
+
+/** Human-readable names for the settings dialog, keyed like ACTION_DEFAULTS. */
+export const ACTION_LABELS: Record<string, string> = {
+  "nav.down": "Вниз по списку",
+  "nav.up": "Вверх по списку",
+  "nav.enter": "Открыть выбранное",
+  "nav.upDir": "В родительскую папку",
+  "tab.close": "Закрыть вкладку",
+  "tab.next": "Следующая вкладка",
+  "tab.prev": "Предыдущая вкладка",
+  "palette.open": "Палитра команд",
+  "search.open": "Поиск по файлам",
+  "bookmarks.add": "Добавить папку в закладки",
+  "clip.copy": "Копировать",
+  "clip.cut": "Вырезать",
+  "clip.paste": "Вставить",
+  "file.rename": "Переименовать",
+  "file.delete": "Удалить в корзину",
+  "file.deletePermanent": "Удалить навсегда",
+};
+
+/** Applies user overrides on top of the defaults; unknown ids are ignored. */
+export function resolveChords(
+  defaults: Record<string, string>,
+  overrides: Record<string, string>,
+): Record<string, string> {
+  const resolved = { ...defaults };
+  for (const [id, chord] of Object.entries(overrides)) {
+    if (id in resolved) {
+      resolved[id] = chord;
+    }
+  }
+  return resolved;
+}
+
+/** Drops overrides equal to the default chord: the config stores deviations only. */
+export function pruneDefaults(
+  defaults: Record<string, string>,
+  overrides: Record<string, string>,
+): Record<string, string> {
+  const kept: Record<string, string> = {};
+  for (const [id, chord] of Object.entries(overrides)) {
+    if (defaults[id] !== chord) {
+      kept[id] = chord;
+    }
+  }
+  return kept;
+}
+
+/** Removes action overrides, keeping command chords like `theme.toggle`. */
+export function dropActions(
+  keymap: Record<string, string>,
+  defaults: Record<string, string>,
+): Record<string, string> {
+  const kept: Record<string, string> = {};
+  for (const [id, chord] of Object.entries(keymap)) {
+    if (!(id in defaults)) {
+      kept[id] = chord;
+    }
+  }
+  return kept;
+}
