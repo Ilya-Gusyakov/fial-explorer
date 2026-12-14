@@ -10,6 +10,7 @@
 //! the index itself is cheap to rebuild (one walk) and holds no locks.
 
 use std::fs;
+use std::ops::ControlFlow;
 use std::path::Path;
 
 use ignore::WalkBuilder;
@@ -18,6 +19,7 @@ use serde::{Deserialize, Serialize};
 use crate::entry::{Entry, FileKind};
 use crate::error::FsError;
 use crate::list::{display_path, has_hidden_attribute, map_io_error, modified_ms};
+use crate::ops::OpProgress;
 
 /// Options shared by [`fuzzy_search_dir`] and [`NameIndex::search`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -139,6 +141,20 @@ impl NameIndex {
     /// Walks `root` and stores every entry. Hidden entries are stored too;
     /// the `include_hidden` filter is applied at query time.
     pub fn build(root: &Path) -> Result<Self, FsError> {
+        Self::build_with_progress(root, &mut |_| ControlFlow::Continue(()))
+    }
+
+    /// Walks `root` and stores every entry, reporting one progress tick per
+    /// viewed entry: `current` is the entry's path, `bytes_done` counts the
+    /// entries seen so far and `bytes_total` is `None` (the walk size is not
+    /// known up front). Returning [`ControlFlow::Break`] from the callback
+    /// cancels the build with [`FsError::Cancelled`]; the caller keeps the
+    /// partially seen entries only through the callback, the returned index
+    /// is either complete or absent.
+    pub fn build_with_progress(
+        root: &Path,
+        on_progress: &mut dyn FnMut(OpProgress) -> ControlFlow<()>,
+    ) -> Result<Self, FsError> {
         let root_metadata = fs::metadata(root).map_err(|err| map_io_error(err, root))?;
         if !root_metadata.is_dir() {
             return Err(FsError::NotADirectory(display_path(root)));
@@ -156,6 +172,7 @@ impl NameIndex {
             .build();
 
         let mut entries = Vec::new();
+        let mut viewed: u64 = 0;
         for item in walker {
             let item = match item {
                 Ok(item) => item,
@@ -184,6 +201,16 @@ impl NameIndex {
             let metadata = item.metadata().ok();
             let hidden =
                 name.starts_with('.') || metadata.as_ref().is_some_and(has_hidden_attribute);
+
+            viewed += 1;
+            let progress = OpProgress {
+                bytes_done: viewed,
+                bytes_total: None,
+                current: item.path().to_string_lossy().into_owned(),
+            };
+            if on_progress(progress).is_break() {
+                return Err(FsError::Cancelled);
+            }
 
             entries.push(IndexedEntry {
                 lower_name: name.to_lowercase(),
