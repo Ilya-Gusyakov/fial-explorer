@@ -12,8 +12,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use fx_core::{
-    Entry, FsError, FuzzyOptions, ListOptions, NameIndex, OpProgress, SearchOptions, copy_path,
-    create_dir, delete_path, list_dir, move_path, rename_path, search_dir,
+    Drive, Entry, FsError, FuzzyOptions, ListOptions, NameIndex, OpProgress, SearchOptions,
+    copy_path, create_dir, delete_path, list_dir, list_drives, move_path, rename_path, search_dir,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -107,6 +107,11 @@ enum Transfer {
 #[tauri::command]
 pub fn fx_list_dir(path: String, options: ListOptions) -> Result<Vec<Entry>, FsError> {
     list_dir(Path::new(&path), &options)
+}
+
+#[tauri::command]
+pub fn fx_list_drives() -> Result<Vec<Drive>, FsError> {
+    list_drives()
 }
 
 #[tauri::command]
