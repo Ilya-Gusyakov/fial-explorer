@@ -171,30 +171,145 @@ pub fn fx_search(
 /// Cached [`NameIndex`] of the tree the frontend last searched, keyed by root.
 ///
 /// A keystroke-driven fuzzy search re-queries the same tree dozens of times;
-/// rebuilding the walk per query would dominate the latency. The index is a
-/// snapshot: files created after the first query are invisible until the root
-/// changes or the shell restarts. That trade-off is accepted for Phase 2.
+/// rebuilding the walk per query would dominate the latency, and on a huge tree
+/// (a home folder with `AppData`) a synchronous build would freeze every
+/// keystroke. So the build runs on its own thread: while it runs, queries get
+/// `ready: false` and an empty result. The index is a snapshot: files created
+/// after the build are invisible until the root changes or the shell restarts.
+/// That trade-off is accepted for Phase 2.
 #[derive(Default)]
-pub struct FuzzyIndexCache(Mutex<Option<(String, NameIndex)>>);
+pub struct FuzzyIndexCache(Arc<CacheInner>);
+
+#[derive(Default)]
+struct CacheInner {
+    slot: Mutex<Option<CachedIndex>>,
+    building: Mutex<Option<BuildingRoot>>,
+}
+
+struct CachedIndex {
+    root: String,
+    index: NameIndex,
+}
+
+/// Marker of a build in flight: which root it walks and the flag the shell
+/// sets to cancel it when the user moves to another tree.
+struct BuildingRoot {
+    root: String,
+    cancel: Arc<AtomicBool>,
+}
+
+/// Reply of the fuzzy search command: results only when the index is ready.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FuzzySearchReply {
+    entries: Vec<Entry>,
+    ready: bool,
+}
 
 /// Fuzzy-searches `root` reusing the cached index when it still points there.
+///
+/// When the index is missing or stale, a background build starts and the reply
+/// is empty with `ready: false`; the frontend asks again a moment later. A
+/// build for another root is cancelled through its flag before the new one
+/// starts, and a build already running for this root is never started twice.
 pub fn fuzzy_search_cached(
     cache: &FuzzyIndexCache,
     root: &str,
     query: &str,
     options: &FuzzyOptions,
-) -> Result<Vec<Entry>, FsError> {
-    let mut guard = cache.0.lock().map_err(|_| registry_poisoned())?;
-    let cached_root_matches =
-        matches!(guard.as_ref(), Some((cached_root, _)) if *cached_root == root);
-    if !cached_root_matches {
-        let index = NameIndex::build(Path::new(root))?;
-        *guard = Some((root.to_owned(), index));
-    }
-    let (_, index) = guard
+) -> Result<FuzzySearchReply, FsError> {
+    let inner = &cache.0;
+
+    if let Some(cached) = inner
+        .slot
+        .lock()
+        .map_err(|_| registry_poisoned())?
         .as_ref()
-        .expect("index was just built or matched the root");
-    Ok(index.search(query, options))
+        .filter(|cached| cached.root == root)
+    {
+        return Ok(FuzzySearchReply {
+            entries: cached.index.search(query, options),
+            ready: true,
+        });
+    }
+
+    // Release the lock before spawning: `start_build` re-locks `building`, and
+    // a non-reentrant mutex held across that call would deadlock the query.
+    let previous_cancel = {
+        let building = inner.building.lock().map_err(|_| registry_poisoned())?;
+        if matches!(building.as_ref(), Some(marker) if marker.root == root) {
+            return Ok(FuzzySearchReply {
+                entries: Vec::new(),
+                ready: false,
+            });
+        }
+        building.as_ref().map(|marker| Arc::clone(&marker.cancel))
+    };
+    if let Some(cancel) = previous_cancel {
+        cancel.store(true, Ordering::Relaxed);
+    }
+
+    let root_for_build = root.to_owned();
+    start_build(Arc::clone(inner), root.to_owned(), move |on_progress| {
+        NameIndex::build_with_progress(Path::new(&root_for_build), on_progress)
+    });
+
+    Ok(FuzzySearchReply {
+        entries: Vec::new(),
+        ready: false,
+    })
+}
+
+/// Spawns a build thread for `root` and marks it as the build in flight.
+///
+/// The thread clears the marker when it finishes — but only if it still names
+/// this build, since another root may have replaced it — and stores the index
+/// in the slot on success. A cancelled or failed build leaves the slot alone.
+/// The injected `build` keeps this spawn testable without Tauri.
+fn start_build<F>(inner: Arc<CacheInner>, root: String, build: F)
+where
+    F: FnOnce(&mut dyn FnMut(OpProgress) -> ControlFlow<()>) -> Result<NameIndex, FsError>
+        + Send
+        + 'static,
+{
+    let cancel = Arc::new(AtomicBool::new(false));
+    match inner.building.lock() {
+        Ok(mut building) => {
+            *building = Some(BuildingRoot {
+                root: root.clone(),
+                cancel: Arc::clone(&cancel),
+            });
+        }
+        Err(poisoned) => {
+            *poisoned.into_inner() = Some(BuildingRoot {
+                root: root.clone(),
+                cancel: Arc::clone(&cancel),
+            });
+        }
+    }
+
+    let mut on_progress = move |_: OpProgress| -> ControlFlow<()> {
+        if cancel.load(Ordering::Relaxed) {
+            ControlFlow::Break(())
+        } else {
+            ControlFlow::Continue(())
+        }
+    };
+
+    std::thread::spawn(move || {
+        let result = build(&mut on_progress);
+
+        if let Ok(mut building) = inner.building.lock()
+            && matches!(building.as_ref(), Some(marker) if marker.root == root)
+        {
+            *building = None;
+        }
+        if let Ok(index) = result
+            && let Ok(mut slot) = inner.slot.lock()
+        {
+            *slot = Some(CachedIndex { root, index });
+        }
+    });
 }
 
 #[tauri::command(rename_all = "camelCase")]
@@ -203,7 +318,7 @@ pub fn fx_fuzzy_search(
     root: String,
     query: String,
     options: FuzzyOptions,
-) -> Result<Vec<Entry>, FsError> {
+) -> Result<FuzzySearchReply, FsError> {
     fuzzy_search_cached(&cache, &root, &query, &options)
 }
 
@@ -378,89 +493,204 @@ mod test_support {
 #[cfg(test)]
 mod fuzzy_cache_tests {
     use super::*;
-    use test_support::tempdir;
+    use std::sync::atomic::AtomicUsize;
+    use std::time::{Duration, Instant};
+    use test_support::{TempDir, tempdir};
+
+    const READY_TIMEOUT: Duration = Duration::from_secs(2);
+
+    fn root_of(dir: &TempDir) -> String {
+        dir.0.to_string_lossy().into_owned()
+    }
+
+    /// Polls the cache until the build lands in the slot; fails after the
+    /// timeout instead of hanging forever on a broken build thread.
+    fn wait_until_ready(cache: &FuzzyIndexCache, root: &str, query: &str) -> FuzzySearchReply {
+        let deadline = Instant::now() + READY_TIMEOUT;
+        loop {
+            let reply = fuzzy_search_cached(cache, root, query, &FuzzyOptions::default()).unwrap();
+            if reply.ready || Instant::now() >= deadline {
+                return reply;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
 
     #[test]
-    fn searches_a_tree_and_ranks_matches() {
+    fn first_query_reports_not_ready_and_does_not_block() {
         let dir = tempdir();
         fs::write(dir.0.join("abcdef.txt"), b"x").unwrap();
-        fs::write(dir.0.join("unrelated.log"), b"x").unwrap();
         let cache = FuzzyIndexCache::default();
 
-        let results = fuzzy_search_cached(
-            &cache,
-            dir.0.to_str().unwrap(),
-            "abc",
-            &FuzzyOptions::default(),
-        )
-        .unwrap();
+        let reply =
+            fuzzy_search_cached(&cache, &root_of(&dir), "abc", &FuzzyOptions::default()).unwrap();
+        assert!(!reply.ready, "got {reply:?}");
+        assert!(reply.entries.is_empty());
+    }
+
+    #[test]
+    fn repeated_queries_for_the_running_root_do_not_restart_the_build() {
+        let dir = tempdir();
+        fs::write(dir.0.join("abcdef.txt"), b"x").unwrap();
+        let cache = FuzzyIndexCache::default();
+        let root = root_of(&dir);
+
+        assert!(
+            !fuzzy_search_cached(&cache, &root, "abc", &FuzzyOptions::default())
+                .unwrap()
+                .ready
+        );
+        assert!(
+            !fuzzy_search_cached(&cache, &root, "abc", &FuzzyOptions::default())
+                .unwrap()
+                .ready
+        );
+
+        let ready = wait_until_ready(&cache, &root, "abc");
         assert_eq!(
-            results.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(),
+            ready
+                .entries
+                .iter()
+                .map(|e| e.name.as_str())
+                .collect::<Vec<_>>(),
             ["abcdef.txt"]
         );
     }
 
     #[test]
-    fn index_is_a_snapshot_files_added_later_are_invisible() {
+    fn after_the_build_finishes_queries_are_served_from_the_slot() {
         let dir = tempdir();
-        let root = dir.0.to_str().unwrap().to_owned();
+        fs::write(dir.0.join("abcdef.txt"), b"x").unwrap();
+        fs::write(dir.0.join("unrelated.log"), b"x").unwrap();
         let cache = FuzzyIndexCache::default();
+        let root = root_of(&dir);
 
         assert!(
-            fuzzy_search_cached(&cache, &root, "new", &FuzzyOptions::default())
+            !fuzzy_search_cached(&cache, &root, "abc", &FuzzyOptions::default())
                 .unwrap()
-                .is_empty()
+                .ready
         );
-        fs::write(dir.0.join("newfile.txt"), b"x").unwrap();
-        // Same root: the cached snapshot is reused, so the new file stays hidden.
-        assert!(
-            fuzzy_search_cached(&cache, &root, "new", &FuzzyOptions::default())
-                .unwrap()
-                .is_empty()
+        let ready = wait_until_ready(&cache, &root, "abc");
+        assert!(ready.ready);
+        assert_eq!(
+            ready
+                .entries
+                .iter()
+                .map(|e| e.name.as_str())
+                .collect::<Vec<_>>(),
+            ["abcdef.txt"]
         );
+
+        // A later query hits the slot directly, no rebuild in between.
+        let again = fuzzy_search_cached(&cache, &root, "abc", &FuzzyOptions::default()).unwrap();
+        assert!(again.ready);
+        assert_eq!(again.entries.len(), ready.entries.len());
     }
 
     #[test]
-    fn switching_roots_rebuilds_the_index() {
+    fn the_built_index_is_still_a_snapshot_of_its_root() {
+        let dir = tempdir();
+        let root = root_of(&dir);
+        let cache = FuzzyIndexCache::default();
+
+        assert!(
+            !fuzzy_search_cached(&cache, &root, "new", &FuzzyOptions::default())
+                .unwrap()
+                .ready
+        );
+        wait_until_ready(&cache, &root, "new");
+
+        fs::write(dir.0.join("newfile.txt"), b"x").unwrap();
+        let reply = fuzzy_search_cached(&cache, &root, "new", &FuzzyOptions::default()).unwrap();
+        assert!(reply.ready);
+        assert!(reply.entries.is_empty());
+    }
+
+    #[test]
+    fn switching_roots_cancels_the_running_build() {
         let dir_a = tempdir();
         let dir_b = tempdir();
-        fs::write(dir_a.0.join("alpha.txt"), b"x").unwrap();
         fs::write(dir_b.0.join("beta.txt"), b"x").unwrap();
         let cache = FuzzyIndexCache::default();
 
-        let root_a = dir_a.0.to_str().unwrap().to_owned();
-        let root_b = dir_b.0.to_str().unwrap().to_owned();
+        // A stand-in build for root A that ticks slowly, so the test can
+        // observe the running build before cancelling it.
+        let ticks = Arc::new(AtomicUsize::new(0));
+        let cancelled_seen = Arc::new(AtomicBool::new(false));
+        let builder_ticks = Arc::clone(&ticks);
+        let builder_cancelled = Arc::clone(&cancelled_seen);
+        let build = move |on_progress: &mut dyn FnMut(OpProgress) -> ControlFlow<()>| {
+            for n in 1..=10_000u64 {
+                builder_ticks.fetch_add(1, Ordering::SeqCst);
+                let flow = on_progress(OpProgress {
+                    bytes_done: n,
+                    bytes_total: None,
+                    current: format!("tick {n}"),
+                });
+                if flow.is_break() {
+                    builder_cancelled.store(true, Ordering::SeqCst);
+                    return Err(FsError::Cancelled);
+                }
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            Err(FsError::Io("test build was never cancelled".to_owned()))
+        };
+        start_build(Arc::clone(&cache.0), root_of(&dir_a), build);
 
-        let first = fuzzy_search_cached(&cache, &root_a, "a", &FuzzyOptions::default()).unwrap();
-        assert_eq!(
-            first.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(),
-            ["alpha.txt"]
-        );
+        let deadline = Instant::now() + READY_TIMEOUT;
+        while ticks.load(Ordering::SeqCst) < 2 {
+            assert!(Instant::now() < deadline, "the build never ticked twice");
+            std::thread::sleep(Duration::from_millis(1));
+        }
 
-        let second = fuzzy_search_cached(&cache, &root_b, "b", &FuzzyOptions::default()).unwrap();
+        let reply =
+            fuzzy_search_cached(&cache, &root_of(&dir_b), "b", &FuzzyOptions::default()).unwrap();
+        assert!(!reply.ready);
+
+        let deadline = Instant::now() + READY_TIMEOUT;
+        while !cancelled_seen.load(Ordering::SeqCst) {
+            assert!(
+                Instant::now() < deadline,
+                "the cancelled build never observed the break"
+            );
+            std::thread::sleep(Duration::from_millis(1));
+        }
+
+        let ready = wait_until_ready(&cache, &root_of(&dir_b), "b");
+        assert!(ready.ready);
         assert_eq!(
-            second.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(),
+            ready
+                .entries
+                .iter()
+                .map(|e| e.name.as_str())
+                .collect::<Vec<_>>(),
             ["beta.txt"]
-        );
-
-        // Back to the first root: rebuilt again, not the stale cache of b.
-        let third = fuzzy_search_cached(&cache, &root_a, "a", &FuzzyOptions::default()).unwrap();
-        assert_eq!(
-            third.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(),
-            ["alpha.txt"]
         );
     }
 
     #[test]
-    fn missing_root_is_not_found() {
-        let err = fuzzy_search_cached(
-            &FuzzyIndexCache::default(),
+    fn missing_root_fails_the_build_and_stays_unready() {
+        let cache = FuzzyIndexCache::default();
+
+        let reply = fuzzy_search_cached(
+            &cache,
             "C:/definitely/not/here",
             "x",
             &FuzzyOptions::default(),
         )
-        .unwrap_err();
-        assert!(matches!(err, FsError::NotFound(_)), "got {err:?}");
+        .unwrap();
+        assert!(!reply.ready);
+
+        // The failed build clears its marker so a later retry can start again.
+        let deadline = Instant::now() + READY_TIMEOUT;
+        while cache.0.building.lock().unwrap().is_some() {
+            assert!(
+                Instant::now() < deadline,
+                "the failed build never cleared its marker"
+            );
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert!(cache.0.slot.lock().unwrap().is_none());
     }
 }
 

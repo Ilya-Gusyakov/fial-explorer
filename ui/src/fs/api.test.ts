@@ -96,10 +96,11 @@ describe("searchDir", () => {
 
 describe("fuzzySearch", () => {
   it("sends camelCase options with defaults", async () => {
-    invokeMock.mockResolvedValueOnce([]);
+    invokeMock.mockResolvedValueOnce({ entries: [], ready: false });
 
-    await fuzzySearch("C:\\tmp", "rpt");
+    const reply = await fuzzySearch("C:\\tmp", "rpt");
 
+    expect(reply).toEqual({ entries: [], ready: false });
     expect(invokeMock).toHaveBeenCalledExactlyOnceWith("fx_fuzzy_search", {
       root: "C:\\tmp",
       query: "rpt",
@@ -111,10 +112,17 @@ describe("fuzzySearch", () => {
   });
 
   it("passes overrides through", async () => {
-    invokeMock.mockResolvedValueOnce([]);
+    const entries = [
+      { name: "report.txt", path: "C:\\tmp\\report.txt", kind: "file" },
+    ];
+    invokeMock.mockResolvedValueOnce({ entries, ready: true });
 
-    await fuzzySearch("C:\\tmp", "rpt", { maxResults: 3, includeHidden: true });
+    const reply = await fuzzySearch("C:\\tmp", "rpt", {
+      maxResults: 3,
+      includeHidden: true,
+    });
 
+    expect(reply).toEqual({ entries, ready: true });
     expect(invokeMock).toHaveBeenCalledExactlyOnceWith("fx_fuzzy_search", {
       root: "C:\\tmp",
       query: "rpt",

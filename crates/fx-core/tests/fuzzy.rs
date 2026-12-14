@@ -261,14 +261,33 @@ fn build_with_progress_noop_is_equivalent_to_build() {
     let progressed =
         NameIndex::build_with_progress(d.path(), &mut |_| ControlFlow::Continue(())).unwrap();
 
+    // NTFS may settle a directory's mtime by a millisecond between two walks,
+    // so equivalence is asserted on the stable fields, not on raw timestamps.
+    fn outline(entries: &[Entry]) -> Vec<(String, String, FileKind, u64)> {
+        entries
+            .iter()
+            .map(|entry| {
+                (
+                    entry.name.clone(),
+                    entry.path.clone(),
+                    entry.kind,
+                    entry.size,
+                )
+            })
+            .collect()
+    }
+
     let all = FuzzyOptions {
         max_results: 500,
         include_hidden: true,
     };
-    assert_eq!(plain.search("abc", &all), progressed.search("abc", &all));
     assert_eq!(
-        plain.search("inner", &FuzzyOptions::default()),
-        progressed.search("inner", &FuzzyOptions::default())
+        outline(&plain.search("abc", &all)),
+        outline(&progressed.search("abc", &all))
+    );
+    assert_eq!(
+        outline(&plain.search("inner", &FuzzyOptions::default())),
+        outline(&progressed.search("inner", &FuzzyOptions::default()))
     );
     assert_eq!(progressed.search("abc", &all).len(), 5);
 }

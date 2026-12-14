@@ -12,6 +12,9 @@ interface SearchOverlayProps {
 
 const MAX_RESULTS = 8;
 const DEBOUNCE_MS = 150;
+/** One follow-up ask after a `ready: false` reply; each not-ready reply
+ * schedules the next one, so the overlay polls until the build finishes. */
+const RETRY_MS = 400;
 
 /** Ctrl+P overlay: fuzzy file search over the active tab's tree. */
 export function SearchOverlay({ open, root, onClose }: SearchOverlayProps) {
@@ -19,9 +22,13 @@ export function SearchOverlay({ open, root, onClose }: SearchOverlayProps) {
   const [results, setResults] = useState<Entry[]>([]);
   const [active, setActive] = useState(0);
   const [failed, setFailed] = useState(false);
+  /** True while the backend is still building the index for this tree. */
+  const [indexing, setIndexing] = useState(false);
 
   // Responses of superseded queries must not land after newer ones.
   const requestSeq = useRef(0);
+  // The retry chain holds at most one pending timer at a time.
+  const retryTimer = useRef<number | null>(null);
 
   useEffect(() => {
     if (open) {
@@ -29,6 +36,7 @@ export function SearchOverlay({ open, root, onClose }: SearchOverlayProps) {
       setResults([]);
       setActive(0);
       setFailed(false);
+      setIndexing(false);
     }
   }, [open]);
 
@@ -40,27 +48,53 @@ export function SearchOverlay({ open, root, onClose }: SearchOverlayProps) {
     if (needle === "") {
       setResults([]);
       setFailed(false);
+      setIndexing(false);
       return;
     }
 
     const id = ++requestSeq.current;
-    const timer = setTimeout(() => {
-      fuzzySearch(root, needle)
-        .then((entries) => {
-          if (requestSeq.current === id) {
-            setResults(entries.slice(0, MAX_RESULTS));
-            setActive(0);
-            setFailed(false);
-          }
-        })
-        .catch(() => {
-          if (requestSeq.current === id) {
+    const stopTimer = (): void => {
+      if (retryTimer.current !== null) {
+        window.clearTimeout(retryTimer.current);
+        retryTimer.current = null;
+      }
+    };
+
+    const ask = (delayMs: number): void => {
+      retryTimer.current = window.setTimeout(() => {
+        if (requestSeq.current !== id) {
+          return;
+        }
+        fuzzySearch(root, needle)
+          .then((reply) => {
+            if (requestSeq.current !== id) {
+              return;
+            }
+            if (reply.ready) {
+              setResults(reply.entries.slice(0, MAX_RESULTS));
+              setActive(0);
+              setFailed(false);
+              setIndexing(false);
+            } else {
+              // Index build in flight: show the busy note and ask again.
+              setResults([]);
+              setIndexing(true);
+              ask(RETRY_MS);
+            }
+          })
+          .catch(() => {
+            if (requestSeq.current !== id) {
+              return;
+            }
             setResults([]);
             setFailed(true);
-          }
-        });
-    }, DEBOUNCE_MS);
-    return () => clearTimeout(timer);
+            setIndexing(false);
+          });
+      }, delayMs);
+    };
+
+    ask(DEBOUNCE_MS);
+    return stopTimer;
   }, [open, query, root]);
 
   if (!open) {
@@ -131,9 +165,13 @@ export function SearchOverlay({ open, root, onClose }: SearchOverlayProps) {
             <span className="palette__item-path">{entry.path}</span>
           </li>
         ))}
-        {query.trim() !== "" && results.length === 0 && !failed && (
-          <li className="palette__empty">Ничего не найдено</li>
+        {indexing && query.trim() !== "" && !failed && (
+          <li className="palette__empty">Индексирую…</li>
         )}
+        {query.trim() !== "" &&
+          results.length === 0 &&
+          !indexing &&
+          !failed && <li className="palette__empty">Ничего не найдено</li>}
         {failed && <li className="palette__empty">Поиск не удался</li>}
       </ul>
     </div>
