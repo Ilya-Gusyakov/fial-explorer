@@ -77,8 +77,7 @@ const COMMAND_RUNNERS: Record<string, () => void> = {
 };
 
 export default function App() {
-  const tabs = useStore((state) => state.tabs);
-  const activeId = useStore((state) => state.activeId);
+  const tabs = useStore((state) => state.tabs);  const activeId = useStore((state) => state.activeId);
   const activePane = useStore(selectActivePane);
   const entries = useStore(selectEntries);
   const selection = useStore(selectSelection);
