@@ -1470,22 +1470,12 @@ body,
 [data-theme^="glass"] .preview,
 [data-theme^="glass"] .sidebar,
 [data-theme^="glass"] .home {
-  /* The border is a gradient "refraction rim": bright top-left, dim middle,
-   * brighter bottom-right — like light bending along a glass edge. The
-   * padding-box layer fills the card with the regular translucent surface. */
-  border: 1px solid transparent;
-  background:
-    linear-gradient(var(--fx-glass-bg), var(--fx-glass-bg)) padding-box,
-    linear-gradient(
-        145deg,
-        var(--fx-glass-edge-hi) 0%,
-        var(--fx-glass-edge) 14%,
-        var(--fx-glass-edge-lo) 52%,
-        var(--fx-glass-edge-hi2) 100%
-      )
-      border-box;
+  position: relative;
+  background: var(--fx-glass-bg);
+  background-clip: padding-box;
   backdrop-filter: var(--fx-glass-filter);
   -webkit-backdrop-filter: var(--fx-glass-filter);
+  border: 1px solid transparent;
   border-radius: var(--fx-radius-lg);
   box-shadow: var(--fx-glass-shadow), inset 0 1px 0 var(--fx-glass-highlight);
   overflow: hidden;
@@ -1495,23 +1485,49 @@ body,
   clip-path: inset(0 round var(--fx-radius-lg));
 }
 
-/* Specular sheen removed: the diagonal glare read as artificial. */
+/* Refraction rim: a 1px gradient ring drawn only in the border area via a
+ * mask. A plain border-box background layer would bleed through the
+ * translucent padding-box surface and read as a huge soft highlight over
+ * the whole card. */
+[data-theme^="glass"] .pane::after,
+[data-theme^="glass"] .preview::after,
+[data-theme^="glass"] .sidebar::after,
+[data-theme^="glass"] .home::after,
+[data-theme^="glass"] .palette::after,
+[data-theme^="glass"] .dialog::after,
+[data-theme^="glass"] .settings::after,
+[data-theme^="glass"] .plugin-review::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(
+    145deg,
+    var(--fx-glass-edge-hi) 0%,
+    var(--fx-glass-edge) 14%,
+    var(--fx-glass-edge-lo) 52%,
+    var(--fx-glass-edge-hi2) 100%
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+}
 
 [data-theme^="glass"] .palette,
 [data-theme^="glass"] .dialog,
 [data-theme^="glass"] .settings,
 [data-theme^="glass"] .plugin-review {
+  position: relative;
   border: 1px solid transparent;
-  background:
-    linear-gradient(var(--fx-glass-bg-strong), var(--fx-glass-bg-strong)) padding-box,
-    linear-gradient(
-        145deg,
-        var(--fx-glass-edge-hi) 0%,
-        var(--fx-glass-edge) 14%,
-        var(--fx-glass-edge-lo) 52%,
-        var(--fx-glass-edge-hi2) 100%
-      )
-      border-box;
+  background: var(--fx-glass-bg-strong);
+  background-clip: padding-box;
   clip-path: inset(0 round var(--fx-radius-xl));
 }
 
