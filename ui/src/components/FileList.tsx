@@ -2,9 +2,11 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { formatDate, formatSize } from "../format";
-import { getEntryMetaBulk, type Entry } from "../fs/api";
+import { fileIcons, getEntryMetaBulk, type Entry } from "../fs/api";
+import { fileIconKind } from "../icons/fileIcon";
 import { colorToken, isFolderColor } from "../meta/meta";
 import { useStore } from "../state/store";
+import { FileIcon } from "./FileIcon";
 
 interface FileListProps {
   entries: Entry[];
@@ -48,17 +50,48 @@ export function FileList({ entries, selection, onActivate, onSelectionChange }: 
   // below re-queries the visible rows so the dots update without a rescroll.
   const metaVersion = useStore((state) => state.metaVersion);
 
+  // Shell application icons for "generic" files of the visible rows. Vector
+  // types (folders, executables, libraries, ...) never hit the shell. The
+  // backend keeps a cache, so repeated scroll queries are cheap; the icons
+  // are decoration and failures stay console-only.
+  const [icons, setIcons] = useState<Record<string, string | null>>({});
+
   const visiblePaths: string[] = [];
+  const visibleShellPaths: string[] = [];
   const seen = new Set<string>();
   for (const item of virtualizer.getVirtualItems()) {
-    const path = entries[item.index]?.path;
-    if (path !== undefined && !seen.has(path)) {
-      seen.add(path);
-      visiblePaths.push(path);
+    const entry = entries[item.index];
+    if (entry === undefined || seen.has(entry.path)) {
+      continue;
+    }
+    seen.add(entry.path);
+    visiblePaths.push(entry.path);
+    if (entry.kind !== "dir" && fileIconKind(entry.name) === "generic") {
+      visibleShellPaths.push(entry.path);
     }
   }
   // A string key keeps the effect from re-running on every render's new array.
   const visibleKey = visiblePaths.join("\u0000");
+  const shellKey = visibleShellPaths.join("\u0000");
+
+  useEffect(() => {
+    if (shellKey === "") {
+      return;
+    }
+    let cancelled = false;
+    fileIcons(shellKey.split("\u0000"))
+      .then((map) => {
+        if (!cancelled) {
+          setIcons((previous) => ({ ...previous, ...map }));
+        }
+      })
+      .catch((err) => {
+        console.error("fx_file_icons failed", err);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [shellKey]);
 
   useEffect(() => {
     if (visibleKey === "") {
@@ -125,8 +158,8 @@ export function FileList({ entries, selection, onActivate, onSelectionChange }: 
                       aria-hidden="true"
                     />
                   ) : null}
-                  {entry.kind === "dir" ? <span className="marker">▸ </span> : null}
-                  {entry.name}
+                  <FileIcon entry={entry} iconUrl={icons[entry.path]} />
+                  <span className="col-name-text">{entry.name}</span>
                 </span>
                 <span className="col-size">{formatSize(entry.size, entry.kind)}</span>
                 <span className="col-date">{formatDate(entry.modifiedMs)}</span>

@@ -506,6 +506,15 @@ pub fn fx_open_path(app: AppHandle, path: String) -> Result<(), FsError> {
         .map_err(|err| FsError::Io(err.to_string()))
 }
 
+/// Shell icons of the associated applications, as PNG data URLs keyed by path.
+#[tauri::command]
+pub fn fx_file_icons(
+    cache: State<'_, crate::icons::IconCache>,
+    paths: Vec<String>,
+) -> HashMap<String, Option<String>> {
+    crate::icons::icons_for_paths(&cache, &paths)
+}
+
 #[tauri::command]
 pub fn fx_load_config(app: AppHandle) -> String {
     let Ok(dir) = app.path().app_config_dir() else {

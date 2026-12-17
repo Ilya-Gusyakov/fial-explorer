@@ -164,6 +164,11 @@ export function loadConfig(): Promise<string> {
   return invoke<string>("fx_load_config");
 }
 
+/** Shell icons of the associated applications, PNG data URLs keyed by path. */
+export function fileIcons(paths: string[]): Promise<Record<string, string | null>> {
+  return invoke<Record<string, string | null>>("fx_file_icons", { paths });
+}
+
 /** Raw hotkeys.ini text; `""` when the file does not exist yet. */
 export function loadHotkeys(): Promise<string> {
   return invoke<string>("fx_load_hotkeys");

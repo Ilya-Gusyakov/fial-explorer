@@ -10,6 +10,7 @@ import {
   copyPath,
   createDir,
   deletePath,
+  fileIcons,
   fuzzySearch,
   getEntryMeta,
   getEntryMetaBulk,
@@ -342,5 +343,22 @@ describe("hotkeys file", () => {
       "C:\\Users\\me\\AppData\\hotkeys.ini",
     );
     expect(invokeMock).toHaveBeenCalledExactlyOnceWith("fx_hotkeys_path");
+  });
+});
+
+describe("fileIcons", () => {
+  it("sends the paths and returns the icon map", async () => {
+    invokeMock.mockResolvedValueOnce({
+      "C:\\tmp\\a.txt": "data:image/png;base64,AAAA",
+      "C:\\tmp\\b.bin": null,
+    });
+
+    await expect(fileIcons(["C:\\tmp\\a.txt", "C:\\tmp\\b.bin"])).resolves.toEqual({
+      "C:\\tmp\\a.txt": "data:image/png;base64,AAAA",
+      "C:\\tmp\\b.bin": null,
+    });
+    expect(invokeMock).toHaveBeenCalledExactlyOnceWith("fx_file_icons", {
+      paths: ["C:\\tmp\\a.txt", "C:\\tmp\\b.bin"],
+    });
   });
 });
