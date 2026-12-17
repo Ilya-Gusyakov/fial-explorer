@@ -263,7 +263,7 @@ function Sparkline({
   detail?: string;
 }) {
   const width = 120;
-  const height = 52;
+  const height = 80;
   const values = points.map((point) => (point === null ? null : Math.min(100, Math.max(0, point))));
 
   // The line fills the whole width with whatever samples exist so far, so the
