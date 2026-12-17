@@ -237,6 +237,10 @@ body,
   background: var(--fx-glass-bg-strong);
   overflow: hidden;
   white-space: nowrap;
+  /* Paths and tab titles use the monospaced face: it reads like a file
+   * system, not prose (the old text pathbar was monospace too). */
+  font-family: var(--fx-font-mono);
+  font-size: 12px;
 }
 
 .crumbs__item {
@@ -258,7 +262,6 @@ body,
   background: transparent;
   color: var(--fx-muted);
   font: inherit;
-  font-size: 12.5px;
   cursor: pointer;
   white-space: nowrap;
 }
@@ -286,6 +289,8 @@ body,
   backdrop-filter: var(--fx-glass-filter);
   -webkit-backdrop-filter: var(--fx-glass-filter);
   overflow-x: auto;
+  font-family: var(--fx-font-mono);
+  font-size: 12px;
 }
 
 .tab {
