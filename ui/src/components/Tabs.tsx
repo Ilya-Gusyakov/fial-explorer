@@ -6,16 +6,21 @@ interface TabsProps {
   activeId: string | null;
   onActivate: (id: string) => void;
   onClose: (id: string) => void;
+  /** Opens the home dashboard in a new tab. */
+  onNew: () => void;
 }
 
 /** Last path segment, e.g. `C:\Users\ilyag\source` → `source`. */
 function title(path: string): string {
+  if (path === "") {
+    return "Домой";
+  }
   const trimmed = path.replace(/[\\/]+$/, "");
   const cut = Math.max(trimmed.lastIndexOf("\\"), trimmed.lastIndexOf("/"));
   return cut === -1 ? trimmed : trimmed.slice(cut + 1);
 }
 
-export function Tabs({ tabs, activeId, onActivate, onClose }: TabsProps) {
+export function Tabs({ tabs, activeId, onActivate, onClose, onNew }: TabsProps) {
   return (
     <div className="tabs" role="tablist">
       {tabs.map((tab) => (
@@ -25,7 +30,7 @@ export function Tabs({ tabs, activeId, onActivate, onClose }: TabsProps) {
           role="tab"
           aria-selected={tab.id === activeId}
           className={tab.id === activeId ? "tab active" : "tab"}
-          title={tabPath(tab)}
+          title={tabPath(tab) || "Домой"}
           onClick={() => onActivate(tab.id)}
         >
           <span className="tab__title">{title(tabPath(tab))}</span>
@@ -42,6 +47,15 @@ export function Tabs({ tabs, activeId, onActivate, onClose }: TabsProps) {
           </span>
         </button>
       ))}
+      <button
+        type="button"
+        className="tab tab--new"
+        title="Новая вкладка — домашний экран"
+        aria-label="Новая вкладка"
+        onClick={onNew}
+      >
+        +
+      </button>
     </div>
   );
 }

@@ -23,7 +23,7 @@ export function Toolbar({
   onRefresh,
   onSearch,
 }: ToolbarProps) {
-  const crumbs = splitPath(path);
+  const crumbs = path === "" ? [{ label: "Домой", path: "" }] : splitPath(path);
 
   return (
     <div className="toolbar">

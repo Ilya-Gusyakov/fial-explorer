@@ -528,3 +528,31 @@ describe("split navigation", () => {
     );
   });
 });
+
+describe("home tab", () => {
+  it("openTab('') opens the dashboard without listing anything", async () => {
+    useStore.setState({ tabs: [], activeId: null });
+    listDir.mockClear();
+
+    await useStore.getState().openTab("");
+
+    expect(listDir).not.toHaveBeenCalled();
+    const state = useStore.getState();
+    expect(state.tabs).toHaveLength(1);
+    expect(tabPath(state.tabs[0]!)).toBe("");
+    expect(selectEntries(state)).toEqual([]);
+  });
+
+  it("loadDir('') returns an existing listing tab to the dashboard", async () => {
+    listDir.mockResolvedValueOnce([entry("C:\\a\\x.txt")]);
+    await useStore.getState().openTab("C:\\a");
+    expect(selectEntries(useStore.getState())).toHaveLength(1);
+
+    listDir.mockClear();
+    await useStore.getState().loadDir("");
+
+    expect(listDir).not.toHaveBeenCalled();
+    expect(tabPath(useStore.getState().tabs[0]!)).toBe("");
+    expect(selectEntries(useStore.getState())).toEqual([]);
+  });
+});

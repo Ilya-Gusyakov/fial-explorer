@@ -283,6 +283,21 @@ export const useStore = create<ExplorerState>()((set, get) => {
       }
       const target = paneIndex ?? tab.activePaneIndex;
 
+      if (path === "") {
+        // The home tab is the dashboard, not a directory: clear the listing
+        // and let the UI render the overview for an empty path.
+        set((current) =>
+          withPane(current, tab.id, target, {
+            path: "",
+            entries: [],
+            selection: null,
+            loading: false,
+            error: null,
+          }),
+        );
+        return;
+      }
+
       set((current) =>
         withPane(current, tab.id, target, { loading: true, error: null }),
       );
@@ -376,6 +391,10 @@ export const useStore = create<ExplorerState>()((set, get) => {
       }
 
       const dst = pane.path;
+      if (dst === "") {
+        // The home dashboard is not a directory: nowhere to paste into.
+        return;
+      }
       // Dropping a folder into itself (or its own subtree) would loop forever;
       // the core would not catch this, so refuse before any API call.
       const insideItself = clipboard.paths.some(

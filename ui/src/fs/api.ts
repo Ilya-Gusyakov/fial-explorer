@@ -169,6 +169,19 @@ export function fileIcons(paths: string[]): Promise<Record<string, string | null
   return invoke<Record<string, string | null>>("fx_file_icons", { paths });
 }
 
+/** One snapshot of CPU / RAM / GPU load for the home dashboard. */
+export interface SysMetrics {
+  cpuPercent: number;
+  memTotalBytes: number;
+  memUsedBytes: number;
+  memPercent: number;
+  gpuPercent: number | null;
+}
+
+export function sysMetrics(): Promise<SysMetrics> {
+  return invoke<SysMetrics>("fx_sys_metrics");
+}
+
 /** Raw hotkeys.ini text; `""` when the file does not exist yet. */
 export function loadHotkeys(): Promise<string> {
   return invoke<string>("fx_load_hotkeys");

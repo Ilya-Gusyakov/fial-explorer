@@ -24,6 +24,7 @@ import {
   snapshotConfig,
 } from "./config/config";
 import { addBookmark, removeBookmark } from "./bookmarks/bookmarks";
+import { HomeView } from "./components/HomeView";
 import { Sidebar } from "./components/Sidebar";
 import { Toolbar } from "./components/Toolbar";
 import { startupOverrides, serializeIni } from "./hotkeys/ini";
@@ -146,6 +147,8 @@ export default function App() {
   const previewVisible =
     selectedEntry !== null &&
     (previewKind(selectedEntry) !== "none" || hasMetaContent || forcePreviewOpen);
+  // An empty active path is the home tab: the dashboard replaces the listing.
+  const isHome = activePath === "";
 
   useEffect(() => {
     // A different selection starts collapsed again; the meta flag is re-sent
@@ -200,12 +203,8 @@ export default function App() {
 
       const state = useStore.getState();
       if (state.tabs.length === 0) {
-        // Fresh config without tabs: fall back to the home folder.
-        if (home !== null) {
-          await openTab(home);
-        } else {
-          useStore.getState().setError("Не удалось определить домашнюю папку");
-        }
+        // Fresh config without tabs: start on the home dashboard.
+        await openTab("");
       } else {
         const index = Math.min(
           Math.max(config.activeTabIndex, 0),
@@ -354,6 +353,10 @@ export default function App() {
   }
 
   function addCurrentBookmark(path: string): void {
+    if (path === "") {
+      // The home dashboard has no folder to bookmark.
+      return;
+    }
     const next = addBookmark(bookmarks, path);
     if (next !== bookmarks) {
       applyBookmarks(next);
@@ -525,7 +528,13 @@ export default function App() {
   return (
     <div className="app">
       <TitleBar />
-      <Tabs tabs={tabs} activeId={activeId} onActivate={activateTab} onClose={closeTab} />
+      <Tabs
+        tabs={tabs}
+        activeId={activeId}
+        onActivate={activateTab}
+        onClose={closeTab}
+        onNew={() => void openTab("")}
+      />
       <Toolbar
         path={activePath}
         onNavigate={(path) => void useStore.getState().loadDir(path)}
@@ -536,32 +545,43 @@ export default function App() {
       />
       {error !== null && <div className="error" role="alert">{error}</div>}
       {loading && <div className="loading">Читаю папку…</div>}
-      <div className={panes.length > 1 ? "workspace split" : "workspace"}>
+      <div className={!isHome && panes.length > 1 ? "workspace split" : "workspace"}>
         <Sidebar
           drives={drives}
           homePath={homePath}
           activePath={activePath}
           bookmarks={bookmarks}
+          isHomeView={isHome}
+          onHome={() => void openTab("")}
           onOpen={(path) => void useStore.getState().loadDir(path)}
           onAddBookmark={() => addCurrentBookmark(activePath)}
           onRemoveBookmark={removeCurrentBookmark}
         />
-        {panes.map((pane, index) => (
-          // A pane gains focus with the mouse only; the row click that follows
-          // the mousedown then lands in the pane it happened in.
-          <div
-            key={index}
-            className={activeTab?.activePaneIndex === index ? "pane active" : "pane"}
-            onMouseDown={() => focusPane(index === 0 ? 0 : 1)}
-          >
-            <FileList
-              entries={pane.entries}
-              selection={pane.selection}
-              onActivate={(entry) => void activateEntry(entry)}
-              onSelectionChange={select}
-            />
-          </div>
-        ))}
+        {isHome ? (
+          <HomeView
+            drives={drives}
+            homePath={homePath}
+            bookmarks={bookmarks}
+            onOpen={(path) => void useStore.getState().loadDir(path)}
+          />
+        ) : (
+          panes.map((pane, index) => (
+            // A pane gains focus with the mouse only; the row click that follows
+            // the mousedown then lands in the pane it happened in.
+            <div
+              key={index}
+              className={activeTab?.activePaneIndex === index ? "pane active" : "pane"}
+              onMouseDown={() => focusPane(index === 0 ? 0 : 1)}
+            >
+              <FileList
+                entries={pane.entries}
+                selection={pane.selection}
+                onActivate={(entry) => void activateEntry(entry)}
+                onSelectionChange={select}
+              />
+            </div>
+          ))
+        )}
         <div
           className={previewVisible ? "preview-dock open" : "preview-dock"}
           aria-hidden={!previewVisible}
@@ -582,8 +602,9 @@ export default function App() {
         )}
         {activeOp === null ? (
           <span className="statusbar__count">
-            Записей: {entries.length}
-            {selection !== null ? " · выделено: 1" : ""}
+            {isHome
+              ? "Домой — обзор системы"
+              : `Записей: ${entries.length}${selection !== null ? " · выделено: 1" : ""}`}
           </span>
         ) : (
           <>

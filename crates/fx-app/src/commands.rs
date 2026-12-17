@@ -515,6 +515,14 @@ pub fn fx_file_icons(
     crate::icons::icons_for_paths(&cache, &paths)
 }
 
+/// Live CPU / RAM / GPU load for the home dashboard gauges.
+#[tauri::command]
+pub fn fx_sys_metrics(
+    state: State<'_, crate::sysmetrics::SysMetricsState>,
+) -> crate::sysmetrics::SysMetrics {
+    crate::sysmetrics::read_metrics(&state)
+}
+
 #[tauri::command]
 pub fn fx_load_config(app: AppHandle) -> String {
     let Ok(dir) = app.path().app_config_dir() else {

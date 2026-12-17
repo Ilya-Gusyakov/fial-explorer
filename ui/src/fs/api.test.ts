@@ -30,6 +30,7 @@ import {
   searchDir,
   setColor,
   setNote,
+  sysMetrics,
 } from "./api";
 
 const invokeMock = vi.mocked(invoke);
@@ -360,5 +361,21 @@ describe("fileIcons", () => {
     expect(invokeMock).toHaveBeenCalledExactlyOnceWith("fx_file_icons", {
       paths: ["C:\\tmp\\a.txt", "C:\\tmp\\b.bin"],
     });
+  });
+});
+
+describe("sysMetrics", () => {
+  it("invokes fx_sys_metrics and returns the snapshot", async () => {
+    const metrics = {
+      cpuPercent: 12.5,
+      memTotalBytes: 1000,
+      memUsedBytes: 400,
+      memPercent: 40,
+      gpuPercent: null,
+    };
+    invokeMock.mockResolvedValueOnce(metrics);
+
+    await expect(sysMetrics()).resolves.toEqual(metrics);
+    expect(invokeMock).toHaveBeenCalledExactlyOnceWith("fx_sys_metrics");
   });
 });

@@ -3,6 +3,7 @@
 mod commands;
 mod icons;
 mod plugins;
+mod sysmetrics;
 
 use commands::{CancelRegistry, MetaState};
 
@@ -12,6 +13,7 @@ fn main() {
         .manage(commands::FuzzyIndexCache::default())
         .manage(MetaState::default())
         .manage(icons::IconCache::default())
+        .manage(sysmetrics::SysMetricsState::default())
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             commands::fx_list_dir,
@@ -44,6 +46,7 @@ fn main() {
             commands::fx_plugins_revoke,
             commands::fx_plugin_api,
             commands::fx_file_icons,
+            commands::fx_sys_metrics,
         ])
         .setup(|app| {
             // One hidden sandbox webview runs the accepted plugin code; the

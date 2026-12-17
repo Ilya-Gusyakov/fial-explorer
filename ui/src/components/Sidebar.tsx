@@ -7,6 +7,9 @@ interface SidebarProps {
   homePath: string | null;
   activePath: string;
   bookmarks: string[];
+  /** True when the active tab shows the home dashboard (empty path). */
+  isHomeView: boolean;
+  onHome: () => void;
   onOpen: (path: string) => void;
   onAddBookmark: () => void;
   onRemoveBookmark: (path: string) => void;
@@ -46,15 +49,35 @@ export function Sidebar({
   homePath,
   activePath,
   bookmarks,
+  isHomeView,
+  onHome,
   onOpen,
   onAddBookmark,
   onRemoveBookmark,
 }: SidebarProps) {
   return (
     <aside className="sidebar" aria-label="Навигация">
-      {homePath !== null && (
-        <section className="sidebar__section">
-          <div className="sidebar__title">Домой</div>
+      <section className="sidebar__section">
+        <div className="sidebar__title">Быстрый доступ</div>
+        <button
+          type="button"
+          className={isHomeView ? "sidebar__item active" : "sidebar__item"}
+          title="Домашний экран"
+          onClick={onHome}
+        >
+          <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+            <path
+              d="M2.5 7.2 8 2.4l5.5 4.8M4 6.2V13.4h3V9.6h2v3.8h3V6.2"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+          <span className="sidebar__label">Домой</span>
+        </button>
+        {homePath !== null && (
           <button
             type="button"
             className={
@@ -65,18 +88,17 @@ export function Sidebar({
           >
             <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
               <path
-                d="M2.5 7.2 8 2.4l5.5 4.8M4 6.2V13.4h3V9.6h2v3.8h3V6.2"
+                d="M1.5 4.3c0-.7.6-1.3 1.3-1.3h3.1c.4 0 .7.2 1 .5l1.1 1.3h5.4c.7 0 1.3.6 1.3 1.3v6.1c0 .7-.6 1.3-1.3 1.3H2.8c-.7 0-1.3-.6-1.3-1.3V4.3Z"
                 fill="none"
                 stroke="currentColor"
                 strokeWidth="1.4"
-                strokeLinecap="round"
                 strokeLinejoin="round"
               />
             </svg>
             <span className="sidebar__label">Домашняя папка</span>
           </button>
-        </section>
-      )}
+        )}
+      </section>
 
       <section className="sidebar__section">
         <div className="sidebar__title">Диски</div>

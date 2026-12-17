@@ -332,6 +332,19 @@ body,
   background: var(--fx-border);
 }
 
+.tab--new {
+  padding: 4px 10px;
+  border: none;
+  background: transparent;
+  color: var(--fx-muted);
+  font-weight: 700;
+}
+
+.tab--new:hover {
+  color: var(--fx-fg);
+  background: var(--fx-selection);
+}
+
 .error {
   padding: 6px 10px;
   border-bottom: 1px solid var(--fx-border);
@@ -487,6 +500,202 @@ body,
 .sidebar__remove:hover {
   color: var(--fx-fg);
   background: var(--fx-selection);
+}
+
+/* Home tab: dashboard with system gauges, drive cards and quick links. */
+.home {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  padding: 20px 24px;
+}
+
+.home__inner {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: 100%;
+  max-width: 880px;
+  margin: 0 auto;
+}
+
+.home__section {
+  min-width: 0;
+}
+
+.home__heading {
+  margin: 0 0 10px;
+  color: var(--fx-muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.home__empty {
+  color: var(--fx-muted);
+  font-size: 12px;
+}
+
+.gauges {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.gauge {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 14px 10px 12px;
+  border: 1px solid var(--fx-glass-border);
+  border-radius: var(--fx-radius-lg);
+  background: var(--fx-glass-bg);
+}
+
+.gauge__dial {
+  position: relative;
+  width: 84px;
+  height: 84px;
+}
+
+.gauge__dial svg {
+  display: block;
+}
+
+.gauge__track {
+  fill: none;
+  stroke: var(--fx-glass-border);
+  stroke-width: 7;
+}
+
+.gauge__value {
+  fill: none;
+  stroke: var(--fx-accent);
+  stroke-width: 7;
+  stroke-linecap: round;
+  transition: stroke-dasharray 500ms ease;
+}
+
+.gauge--warn .gauge__value {
+  stroke: #f0a53c;
+}
+
+.gauge--high .gauge__value {
+  stroke: #e5484d;
+}
+
+.gauge__num {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.gauge__label {
+  color: var(--fx-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.gauge__detail {
+  color: var(--fx-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.disk-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 10px;
+}
+
+.disk {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 12px 14px;
+  border: 1px solid var(--fx-glass-border);
+  border-radius: var(--fx-radius-lg);
+  background: var(--fx-glass-bg);
+  color: var(--fx-fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.disk:hover {
+  background: var(--fx-glass-bg-strong);
+}
+
+.disk__top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.disk__name {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.disk__percent {
+  color: var(--fx-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.disk__bar {
+  display: block;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--fx-border);
+  overflow: hidden;
+}
+
+.disk__fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--fx-accent);
+  transition: width 300ms ease;
+}
+
+.disk__fill--full {
+  background: #e5484d;
+}
+
+.disk__info {
+  color: var(--fx-muted);
+  font-size: 12px;
+}
+
+.home__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.home__link {
+  padding: 6px 12px;
+  border: 1px solid var(--fx-glass-border);
+  border-radius: var(--fx-radius);
+  background: var(--fx-glass-bg);
+  color: var(--fx-fg);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.home__link:hover {
+  background: var(--fx-glass-bg-strong);
 }
 
 /* A pane wraps one FileList; a tab holds one normally, two while split. */
@@ -1218,7 +1427,8 @@ body,
 
 [data-theme^="glass"] .pane,
 [data-theme^="glass"] .preview,
-[data-theme^="glass"] .sidebar {
+[data-theme^="glass"] .sidebar,
+[data-theme^="glass"] .home {
   background: var(--fx-glass-bg);
   backdrop-filter: var(--fx-glass-filter);
   -webkit-backdrop-filter: var(--fx-glass-filter);
@@ -1265,6 +1475,11 @@ body,
   border-color: var(--fx-glass-border);
   border-bottom-color: transparent;
   box-shadow: inset 0 1px 0 var(--fx-glass-highlight);
+}
+
+[data-theme^="glass"] .tab--new {
+  border-color: transparent;
+  border-radius: 8px;
 }
 
 [data-theme^="glass"] .toolbar {
