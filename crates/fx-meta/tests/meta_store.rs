@@ -221,6 +221,75 @@ fn get_many_returns_every_requested_path_with_defaults_for_unknown_ones() {
 }
 
 #[test]
+fn path_keys_match_regardless_of_case_and_trailing_separators() {
+    let db = TempDb::new();
+    let store = MetaStore::open(db.path()).unwrap();
+
+    // Written through two different spellings of the same path.
+    store
+        .set_note("C:\\Dir\\File.txt", Some("n".to_owned()))
+        .unwrap();
+    store
+        .set_color("c:/dir/file.txt/", Some("red".to_owned()))
+        .unwrap();
+
+    // Read back through a third spelling: case and trailing separators of
+    // either slash kind must not matter.
+    let meta = store.get("c:/DIR/file.txt\\").unwrap();
+    assert_eq!(meta.note.as_deref(), Some("n"));
+    assert_eq!(meta.color.as_deref(), Some("red"));
+}
+
+#[test]
+fn get_many_answers_with_the_keys_the_caller_sent() {
+    let db = TempDb::new();
+    let store = MetaStore::open(db.path()).unwrap();
+
+    store
+        .set_note("C:\\a\\one.txt", Some("one".to_owned()))
+        .unwrap();
+    store
+        .set_color("C:\\b\\two.txt", Some("blue".to_owned()))
+        .unwrap();
+
+    let bulk = store
+        .get_many(&["c:\\A\\One.txt".to_owned(), "C:\\B\\two.txt\\".to_owned()])
+        .unwrap();
+
+    // The storage lookup normalized, the answer keys are exactly as asked.
+    assert_eq!(bulk["c:\\A\\One.txt"].note.as_deref(), Some("one"));
+    assert_eq!(bulk["C:\\B\\two.txt\\"].color.as_deref(), Some("blue"));
+}
+
+#[test]
+fn spellings_of_one_path_share_a_single_storage_key() {
+    let db = TempDb::new();
+    let store = MetaStore::open(db.path()).unwrap();
+
+    store
+        .set_note("C:\\Dir\\File.txt", Some("n".to_owned()))
+        .unwrap();
+    store
+        .add_tag("c:\\dir\\file.txt", "work".to_owned())
+        .unwrap();
+    store
+        .set_color("C:\\DIR\\FILE.TXT", Some("blue".to_owned()))
+        .unwrap();
+
+    // One normalized key, not three rows pretending to be three paths.
+    let conn = rusqlite::Connection::open(db.path()).unwrap();
+    let rows: i64 = conn
+        .query_row("SELECT COUNT(*) FROM entry_meta", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(rows, 1);
+
+    let meta = store.get("c:\\dir\\file.txt").unwrap();
+    assert_eq!(meta.note.as_deref(), Some("n"));
+    assert_eq!(meta.color.as_deref(), Some("blue"));
+    assert_eq!(meta.tags, vec!["work".to_owned()]);
+}
+
+#[test]
 fn get_many_of_an_empty_list_is_an_empty_object() {
     let db = TempDb::new();
     let store = MetaStore::open(db.path()).unwrap();

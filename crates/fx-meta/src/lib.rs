@@ -3,9 +3,10 @@
 //! Pure library, no Tauri and no async runtime, like `fx-core`. The store keeps
 //! notes, folder colors and tags for filesystem entries in one SQLite file.
 //!
-//! The path is used as the key exactly as given: no normalization happens in
-//! schema v1, so `C:/a` and `C:\a` are two different keys. Callers (the Tauri
-//! shell and the UI) are responsible for passing consistent path strings.
+//! The path is used as a normalized storage key: trailing `\` and `/` are
+//! trimmed and the whole string is lowercased, so `C:/a`, `C:\a` and `c:/a/`
+//! are one key. Reads (`get`, `get_many`) answer with the keys exactly as the
+//! caller sent them; normalization only decides where the row is found.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -30,6 +31,16 @@ pub struct EntryMeta {
 
 /// Metadata keyed by path, serialized as a JSON object of `path -> EntryMeta`.
 pub type EntryMetaBulk = HashMap<String, EntryMeta>;
+
+/// The storage key of `path`: forward slashes become backslashes, trailing
+/// separators are trimmed and the spelling is lowercased. Windows paths are
+/// case-insensitive, so `C:\Dir\F.txt`, `C:/dir/f.txt/` and `c:\dir\f.txt`
+/// name the same entry and share one key.
+fn storage_key(path: &str) -> String {
+    path.replace('/', "\\")
+        .trim_end_matches('\\')
+        .to_lowercase()
+}
 
 /// Owner of the SQLite connection. Not a `Send` wrapper: one store per place.
 pub struct MetaStore {
@@ -61,7 +72,7 @@ impl MetaStore {
     /// Metadata of `path`. An entry without metadata yields the default:
     /// no note, no color, no tags.
     pub fn get(&self, path: &str) -> Result<EntryMeta, FsError> {
-        Self::get_on(&self.conn, path)
+        Self::get_on(&self.conn, &storage_key(path))
     }
 
     /// Metadata of many paths in one transaction, keyed by path as given.
@@ -76,7 +87,8 @@ impl MetaStore {
         // There is no concurrent writer on this connection either way.
         let tx = self.conn.unchecked_transaction().map_err(db_error)?;
         for path in paths {
-            bulk.insert(path.clone(), Self::get_on(&tx, path)?);
+            let meta = Self::get_on(&tx, &storage_key(path))?;
+            bulk.insert(path.clone(), meta);
         }
         tx.commit().map_err(db_error)?;
         Ok(bulk)
@@ -111,7 +123,7 @@ impl MetaStore {
             .execute(
                 "INSERT INTO entry_meta (path, note, color) VALUES (?1, ?2, NULL)
                  ON CONFLICT(path) DO UPDATE SET note = excluded.note",
-                rusqlite::params![path, note],
+                rusqlite::params![storage_key(path), note],
             )
             .map_err(db_error)?;
         Ok(())
@@ -129,7 +141,7 @@ impl MetaStore {
             .execute(
                 "INSERT INTO entry_meta (path, note, color) VALUES (?1, NULL, ?2)
                  ON CONFLICT(path) DO UPDATE SET color = excluded.color",
-                rusqlite::params![path, color],
+                rusqlite::params![storage_key(path), color],
             )
             .map_err(db_error)?;
         Ok(())
@@ -141,7 +153,7 @@ impl MetaStore {
         self.conn
             .execute(
                 "INSERT OR IGNORE INTO tags (path, tag) VALUES (?1, ?2)",
-                rusqlite::params![path, tag],
+                rusqlite::params![storage_key(path), tag],
             )
             .map_err(db_error)?;
         Ok(())
@@ -153,7 +165,7 @@ impl MetaStore {
         self.conn
             .execute(
                 "DELETE FROM tags WHERE path = ?1 AND tag = ?2",
-                rusqlite::params![path, tag],
+                rusqlite::params![storage_key(path), tag],
             )
             .map_err(db_error)?;
         Ok(())
