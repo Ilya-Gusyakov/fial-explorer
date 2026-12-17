@@ -12,6 +12,21 @@
   --fx-font-ui: "Segoe UI", system-ui, sans-serif;
   --fx-font-mono: "Cascadia Mono", Consolas, monospace;
 
+  /* Liquid glass surface tokens. The :root defaults keep the classic themes
+   * flat and opaque; the "glass*" themes override them with translucent
+   * layers, blur and larger radii. */
+  --fx-app-bg: var(--fx-bg);
+  --fx-accent-fg: #ffffff;
+  --fx-radius-lg: var(--fx-radius);
+  --fx-radius-xl: var(--fx-radius);
+  --fx-glass-gap: 0px;
+  --fx-glass-bg: var(--fx-bg);
+  --fx-glass-bg-strong: var(--fx-bg);
+  --fx-glass-border: var(--fx-border);
+  --fx-glass-highlight: transparent;
+  --fx-glass-filter: none;
+  --fx-glass-shadow: 0 8px 30px rgb(0 0 0 / 35%);
+
   /* Folder color preset (ui/src/meta/meta.ts, validated by fx-meta). Mid-bright
    * values so the dots stay visible on both dark and light themes. */
   --fx-color-red: #e5484d;
@@ -38,7 +53,7 @@ body,
   display: flex;
   flex-direction: column;
   height: 100%;
-  background: var(--fx-bg);
+  background: var(--fx-app-bg);
   color: var(--fx-fg);
   font-family: var(--fx-font-ui);
   font-size: 13px;
@@ -50,7 +65,10 @@ body,
   align-items: center;
   gap: 8px;
   padding: 6px 10px;
-  border-bottom: 1px solid var(--fx-border);
+  border-bottom: 1px solid var(--fx-glass-border);
+  background: var(--fx-glass-bg);
+  backdrop-filter: var(--fx-glass-filter);
+  -webkit-backdrop-filter: var(--fx-glass-filter);
   min-width: 0;
 }
 
@@ -97,7 +115,10 @@ body,
   display: flex;
   gap: 2px;
   padding: 4px 6px 0;
-  border-bottom: 1px solid var(--fx-border);
+  border-bottom: 1px solid var(--fx-glass-border);
+  background: var(--fx-glass-bg);
+  backdrop-filter: var(--fx-glass-filter);
+  -webkit-backdrop-filter: var(--fx-glass-filter);
   overflow-x: auto;
 }
 
@@ -369,7 +390,10 @@ body,
   gap: 10px;
   min-height: 24px;
   padding: 3px 10px;
-  border-top: 1px solid var(--fx-border);
+  border-top: 1px solid var(--fx-glass-border);
+  background: var(--fx-glass-bg);
+  backdrop-filter: var(--fx-glass-filter);
+  -webkit-backdrop-filter: var(--fx-glass-filter);
   color: var(--fx-muted);
   font-size: 12px;
   white-space: nowrap;
@@ -427,10 +451,12 @@ body,
 
 .dialog {
   width: min(420px, 80vw);
-  background: var(--fx-bg);
-  border: 1px solid var(--fx-border);
-  border-radius: var(--fx-radius);
-  box-shadow: 0 8px 30px rgb(0 0 0 / 35%);
+  background: var(--fx-glass-bg-strong);
+  backdrop-filter: var(--fx-glass-filter);
+  -webkit-backdrop-filter: var(--fx-glass-filter);
+  border: 1px solid var(--fx-glass-border);
+  border-radius: var(--fx-radius-xl);
+  box-shadow: var(--fx-glass-shadow), inset 0 1px 0 var(--fx-glass-highlight);
   overflow: hidden;
 }
 
@@ -562,10 +588,12 @@ body,
   left: 50%;
   transform: translateX(-50%);
   width: min(480px, 80vw);
-  background: var(--fx-bg);
-  border: 1px solid var(--fx-border);
-  border-radius: var(--fx-radius);
-  box-shadow: 0 8px 30px rgb(0 0 0 / 35%);
+  background: var(--fx-glass-bg-strong);
+  backdrop-filter: var(--fx-glass-filter);
+  -webkit-backdrop-filter: var(--fx-glass-filter);
+  border: 1px solid var(--fx-glass-border);
+  border-radius: var(--fx-radius-xl);
+  box-shadow: var(--fx-glass-shadow), inset 0 1px 0 var(--fx-glass-highlight);
   overflow: hidden;
   z-index: 10;
 }
@@ -637,10 +665,12 @@ body,
   flex-direction: column;
   width: min(560px, 90vw);
   max-height: 70vh;
-  background: var(--fx-bg);
-  border: 1px solid var(--fx-border);
-  border-radius: var(--fx-radius);
-  box-shadow: 0 8px 30px rgb(0 0 0 / 35%);
+  background: var(--fx-glass-bg-strong);
+  backdrop-filter: var(--fx-glass-filter);
+  -webkit-backdrop-filter: var(--fx-glass-filter);
+  border: 1px solid var(--fx-glass-border);
+  border-radius: var(--fx-radius-xl);
+  box-shadow: var(--fx-glass-shadow), inset 0 1px 0 var(--fx-glass-highlight);
   overflow: hidden;
 }
 
@@ -735,10 +765,12 @@ body,
 
 .plugin-review {
   width: min(420px, 80vw);
-  background: var(--fx-bg);
-  border: 1px solid var(--fx-border);
-  border-radius: var(--fx-radius);
-  box-shadow: 0 8px 30px rgb(0 0 0 / 35%);
+  background: var(--fx-glass-bg-strong);
+  backdrop-filter: var(--fx-glass-filter);
+  -webkit-backdrop-filter: var(--fx-glass-filter);
+  border: 1px solid var(--fx-glass-border);
+  border-radius: var(--fx-radius-xl);
+  box-shadow: var(--fx-glass-shadow), inset 0 1px 0 var(--fx-glass-highlight);
   overflow: hidden;
 }
 
@@ -783,4 +815,203 @@ body,
   gap: 6px;
   padding: 8px 10px;
   border-top: 1px solid var(--fx-border);
+}
+
+/* Liquid glass themes ("glass", "glass-light").
+ *
+ * Scoped by the data-theme attribute on <html> (set in applyTheme), so the
+ * classic midnight/paper themes keep their flat, opaque look. Panels become
+ * floating frosted cards, controls become pills, the app background is a
+ * multi-layer colour wash supplied by the theme's --fx-app-bg. */
+[data-theme^="glass"] .workspace {
+  gap: var(--fx-glass-gap);
+  padding: var(--fx-glass-gap);
+}
+
+[data-theme^="glass"] .pane,
+[data-theme^="glass"] .preview,
+[data-theme^="glass"] .bookmarks {
+  background: var(--fx-glass-bg);
+  backdrop-filter: var(--fx-glass-filter);
+  -webkit-backdrop-filter: var(--fx-glass-filter);
+  border: 1px solid var(--fx-glass-border);
+  border-radius: var(--fx-radius-lg);
+  box-shadow: var(--fx-glass-shadow), inset 0 1px 0 var(--fx-glass-highlight);
+  overflow: hidden;
+}
+
+[data-theme^="glass"] .preview {
+  width: var(--fx-preview-w);
+}
+
+[data-theme^="glass"] .workspace.split .pane + .pane {
+  border-left: 1px solid var(--fx-glass-border);
+}
+
+[data-theme^="glass"] .workspace.split .pane.active {
+  box-shadow: var(--fx-glass-shadow), inset 0 0 0 2px var(--fx-accent);
+}
+
+[data-theme^="glass"] .tabs {
+  gap: 6px;
+  padding: 8px 10px 0;
+  border-bottom: none;
+}
+
+[data-theme^="glass"] .tab {
+  border: 1px solid transparent;
+  border-radius: 999px;
+  padding: 4px 12px;
+}
+
+[data-theme^="glass"] .tab.active {
+  background: var(--fx-glass-bg-strong);
+  border-color: var(--fx-glass-border);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 18%), inset 0 1px 0 var(--fx-glass-highlight);
+}
+
+[data-theme^="glass"] .pathbar {
+  padding: 8px 12px;
+  border-bottom: none;
+}
+
+[data-theme^="glass"] .drives__btn {
+  padding: 2px 10px;
+  border-radius: 999px;
+  border-color: var(--fx-glass-border);
+  background: var(--fx-glass-bg);
+  font-size: 12px;
+}
+
+[data-theme^="glass"] .drives__btn:hover {
+  background: var(--fx-glass-bg-strong);
+}
+
+[data-theme^="glass"] .drives__btn.active {
+  background: var(--fx-accent);
+  border-color: transparent;
+  color: var(--fx-accent-fg);
+}
+
+[data-theme^="glass"] .file-list__head {
+  border-bottom: 1px solid var(--fx-glass-border);
+}
+
+[data-theme^="glass"] .row {
+  border-radius: 10px;
+}
+
+[data-theme^="glass"] .row:hover {
+  background: var(--fx-glass-bg-strong);
+}
+
+[data-theme^="glass"] .row.selected {
+  background: var(--fx-selection);
+  box-shadow: inset 0 0 0 1px var(--fx-glass-border);
+}
+
+[data-theme^="glass"] .palette__item {
+  margin: 0 6px;
+  padding: 6px 10px;
+  border-radius: 10px;
+}
+
+[data-theme^="glass"] .palette__item.active {
+  background: var(--fx-selection);
+}
+
+[data-theme^="glass"] .dialog__button,
+[data-theme^="glass"] .statusbar__cancel {
+  border-radius: 999px;
+  border-color: var(--fx-glass-border);
+  padding: 4px 14px;
+}
+
+[data-theme^="glass"] .dialog__button:hover,
+[data-theme^="glass"] .statusbar__cancel:hover {
+  background: var(--fx-glass-bg-strong);
+}
+
+[data-theme^="glass"] .dialog__button--primary {
+  background: var(--fx-accent);
+  border-color: transparent;
+  color: var(--fx-accent-fg);
+}
+
+[data-theme^="glass"] .dialog__button--primary:hover {
+  background: var(--fx-accent);
+  filter: brightness(1.08);
+}
+
+[data-theme^="glass"] .toast {
+  border-radius: 999px;
+  border-color: var(--fx-glass-border);
+  background: var(--fx-glass-bg-strong);
+  box-shadow: var(--fx-glass-shadow);
+}
+
+[data-theme^="glass"] .meta__note,
+[data-theme^="glass"] .dialog__input {
+  background: var(--fx-glass-bg);
+  border-radius: 12px;
+  border-color: var(--fx-glass-border);
+}
+
+[data-theme^="glass"] .meta__tag-input {
+  border: 1px solid var(--fx-glass-border);
+  border-radius: 999px;
+  padding: 3px 10px;
+  background: var(--fx-glass-bg);
+}
+
+[data-theme^="glass"] .meta__tag-input:focus {
+  border-color: var(--fx-accent);
+}
+
+[data-theme^="glass"] .meta__tag {
+  background: var(--fx-glass-bg);
+  border-color: var(--fx-glass-border);
+}
+
+[data-theme^="glass"] .settings__row {
+  padding: 5px 12px;
+}
+
+[data-theme^="glass"] .settings__row.conflict {
+  border-radius: 10px;
+}
+
+[data-theme^="glass"] .bookmarks {
+  border-right: none;
+}
+
+[data-theme^="glass"] .preview__name,
+[data-theme^="glass"] .meta {
+  border-color: var(--fx-glass-border);
+}
+
+[data-theme^="glass"] .statusbar {
+  padding: 5px 12px;
+  border-top: none;
+}
+
+[data-theme^="glass"] ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+[data-theme^="glass"] ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+[data-theme^="glass"] ::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: var(--fx-glass-border);
+  background-clip: padding-box;
+}
+
+[data-theme^="glass"] ::-webkit-scrollbar-thumb:hover {
+  background: var(--fx-muted);
+  background-clip: padding-box;
 }

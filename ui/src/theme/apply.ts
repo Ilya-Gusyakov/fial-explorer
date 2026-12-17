@@ -25,4 +25,7 @@ export function applyTheme(theme: Theme): void {
   for (const [name, value] of Object.entries(theme.tokens)) {
     style.setProperty(name, value);
   }
+  // Lets stylesheet rules target one theme (e.g. a glass layout variant)
+  // without baking conditional logic into every component.
+  document.documentElement.dataset.theme = theme.name;
 }

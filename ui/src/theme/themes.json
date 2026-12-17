@@ -30,5 +30,59 @@
       "--fx-font-ui": "\"Segoe UI\", system-ui, sans-serif",
       "--fx-font-mono": "\"Cascadia Mono\", Consolas, monospace"
     }
+  },
+  {
+    "name": "glass",
+    "base": "dark",
+    "tokens": {
+      "--fx-bg": "#0b1a1f",
+      "--fx-fg": "#e8f3f1",
+      "--fx-muted": "#8aa7a5",
+      "--fx-border": "rgba(255, 255, 255, 0.12)",
+      "--fx-accent": "#5eead4",
+      "--fx-accent-fg": "#04211d",
+      "--fx-selection": "rgba(94, 234, 212, 0.20)",
+      "--fx-row-h": "32px",
+      "--fx-radius": "10px",
+      "--fx-radius-lg": "18px",
+      "--fx-radius-xl": "22px",
+      "--fx-glass-gap": "10px",
+      "--fx-glass-bg": "rgba(255, 255, 255, 0.06)",
+      "--fx-glass-bg-strong": "rgba(16, 32, 38, 0.72)",
+      "--fx-glass-border": "rgba(255, 255, 255, 0.16)",
+      "--fx-glass-highlight": "rgba(255, 255, 255, 0.22)",
+      "--fx-glass-filter": "blur(24px) saturate(160%)",
+      "--fx-glass-shadow": "0 18px 45px rgba(0, 0, 0, 0.45)",
+      "--fx-app-bg": "radial-gradient(900px 600px at 12% 0%, rgba(45, 212, 191, 0.28), transparent 60%), radial-gradient(800px 500px at 88% 10%, rgba(129, 140, 248, 0.28), transparent 60%), radial-gradient(700px 600px at 70% 100%, rgba(251, 146, 60, 0.18), transparent 60%), radial-gradient(600px 400px at 10% 90%, rgba(236, 72, 153, 0.16), transparent 60%), #0b1a1f",
+      "--fx-font-ui": "\"Segoe UI Variable\", \"Segoe UI\", system-ui, sans-serif",
+      "--fx-font-mono": "\"Cascadia Mono\", Consolas, monospace"
+    }
+  },
+  {
+    "name": "glass-light",
+    "base": "light",
+    "tokens": {
+      "--fx-bg": "#f4f1ea",
+      "--fx-fg": "#1d2733",
+      "--fx-muted": "#6a7686",
+      "--fx-border": "rgba(20, 35, 45, 0.14)",
+      "--fx-accent": "#0f9d8a",
+      "--fx-accent-fg": "#ffffff",
+      "--fx-selection": "rgba(15, 157, 138, 0.16)",
+      "--fx-row-h": "32px",
+      "--fx-radius": "10px",
+      "--fx-radius-lg": "18px",
+      "--fx-radius-xl": "22px",
+      "--fx-glass-gap": "10px",
+      "--fx-glass-bg": "rgba(255, 255, 255, 0.55)",
+      "--fx-glass-bg-strong": "rgba(255, 255, 255, 0.82)",
+      "--fx-glass-border": "rgba(255, 255, 255, 0.85)",
+      "--fx-glass-highlight": "rgba(255, 255, 255, 0.95)",
+      "--fx-glass-filter": "blur(24px) saturate(140%)",
+      "--fx-glass-shadow": "0 18px 45px rgba(48, 60, 80, 0.18)",
+      "--fx-app-bg": "radial-gradient(900px 600px at 15% 0%, rgba(94, 234, 212, 0.35), transparent 60%), radial-gradient(800px 500px at 90% 5%, rgba(165, 180, 252, 0.40), transparent 60%), radial-gradient(700px 500px at 75% 100%, rgba(253, 186, 116, 0.35), transparent 60%), #f4f1ea",
+      "--fx-font-ui": "\"Segoe UI Variable\", \"Segoe UI\", system-ui, sans-serif",
+      "--fx-font-mono": "\"Cascadia Mono\", Consolas, monospace"
+    }
   }
 ]

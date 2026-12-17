@@ -51,4 +51,11 @@ describe("applyTheme", () => {
     expect(token("--fx-fg")).toBe("");
     expect(token("--fx-accent")).toBe("");
   });
+
+  it("stamps the theme name on the root element for stylesheet scoping", () => {
+    applyTheme(midnight);
+    expect(document.documentElement.dataset.theme).toBe("midnight");
+    applyTheme(paper);
+    expect(document.documentElement.dataset.theme).toBe("paper");
+  });
 });

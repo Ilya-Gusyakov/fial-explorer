@@ -86,8 +86,11 @@ export function currentThemeName(): string {
   return currentTheme?.name ?? "midnight";
 }
 
+/** Cycles through all themes in the order of themes.json. */
 function toggleTheme(): void {
-  const next = currentThemeName() === "paper" ? "midnight" : "paper";
+  const current = currentThemeName();
+  const index = THEMES.findIndex((candidate) => candidate.name === current);
+  const next = THEMES[(index + 1) % THEMES.length]?.name ?? "midnight";
   applyThemeByName(next);
   persistConfig(() => snapshotConfig(next));
 }
@@ -97,6 +100,26 @@ register({
   title: "Переключить тему",
   run: toggleTheme,
 });
+
+/** Human names for the theme picker commands. */
+const THEME_TITLES: Record<string, string> = {
+  midnight: "Тема: Ночь",
+  paper: "Тема: Бумага",
+  glass: "Тема: Стекло (ночь)",
+  "glass-light": "Тема: Стекло (день)",
+};
+
+for (const theme of THEMES) {
+  register({
+    id: `theme.set.${theme.name}`,
+    title: THEME_TITLES[theme.name] ?? `Тема: ${theme.name}`,
+    run: () => {
+      if (applyThemeByName(theme.name)) {
+        persistConfig(() => snapshotConfig(theme.name));
+      }
+    },
+  });
+}
 
 register({
   id: "tab.close",

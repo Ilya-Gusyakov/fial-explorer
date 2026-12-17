@@ -173,7 +173,7 @@ export default function App() {
       setBookmarks(config.bookmarks);
       if (!applyThemeByName(config.theme)) {
         // Unknown name in the config: silently stay on the default theme.
-        applyThemeByName("midnight");
+        applyThemeByName("glass");
       }
       setConfigKeymap(keymapOverrides);
 
