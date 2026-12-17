@@ -24,7 +24,8 @@ import {
   snapshotConfig,
 } from "./config/config";
 import { addBookmark, removeBookmark } from "./bookmarks/bookmarks";
-import { BookmarksPanel } from "./components/BookmarksPanel";
+import { Sidebar } from "./components/Sidebar";
+import { Toolbar } from "./components/Toolbar";
 import { startupOverrides, serializeIni } from "./hotkeys/ini";
 import { previewKind } from "./preview/kind";
 import { FileList } from "./components/FileList";
@@ -54,6 +55,7 @@ import { acceptPlugin, registerRescanCommand, rescanPlugins, setReviewBridge, st
 import type { PluginRescanInfo } from "./plugins/bridge";
 import { ACTION_DEFAULTS, resolveChords } from "./settings/actions";
 import {
+  parentOf,
   selectActivePane,
   selectEntries,
   selectError,
@@ -78,24 +80,6 @@ function opProgressText(op: ActiveOp): string {
   return `${done} из ${total} — ${op.current}`;
 }
 
-/** Tooltip for a drive button; `null` sizes mean the volume is not ready. */
-function driveTooltip(drive: Drive): string | null {
-  if (drive.freeBytes === null || drive.totalBytes === null) {
-    return null;
-  }
-  const free = formatSize(drive.freeBytes, "file");
-  const total = formatSize(drive.totalBytes, "file");
-  return `Свободно ${free} из ${total}`;
-}
-
-/** True when `activePath` is the drive root or lies inside it. */
-function isActiveDriveRoot(activePath: string, drive: Drive): boolean {
-  return (
-    activePath.length >= drive.path.length &&
-    activePath.slice(0, drive.path.length).toUpperCase() === drive.path.toUpperCase()
-  );
-}
-
 const COMMAND_RUNNERS: Record<string, () => void> = {
   "theme.toggle": () => {
     run("theme.toggle");
@@ -115,7 +99,8 @@ const COMMAND_RUNNERS: Record<string, () => void> = {
 const TOAST_HIDE_MS = 5000;
 
 export default function App() {
-  const tabs = useStore((state) => state.tabs);  const activeId = useStore((state) => state.activeId);
+  const tabs = useStore((state) => state.tabs);
+  const activeId = useStore((state) => state.activeId);
   const activePane = useStore(selectActivePane);
   const entries = useStore(selectEntries);
   const selection = useStore(selectSelection);
@@ -148,6 +133,7 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [hasMetaContent, setHasMetaContent] = useState(false);
   const [forcePreviewOpen, setForcePreviewOpen] = useState(false);
+  const [homePath, setHomePath] = useState<string | null>(null);
 
   // The path bar and search work on the pane navigation acts on.
   const activePath = activePane?.path ?? "";
@@ -204,14 +190,21 @@ export default function App() {
         await openTab(path);
       }
 
+      let home: string | null = null;
+      try {
+        home = await invoke<string>("fx_home_dir");
+        setHomePath(home);
+      } catch (err) {
+        console.error("fx_home_dir failed", err);
+      }
+
       const state = useStore.getState();
       if (state.tabs.length === 0) {
         // Fresh config without tabs: fall back to the home folder.
-        try {
-          const home = await invoke<string>("fx_home_dir");
+        if (home !== null) {
           await openTab(home);
-        } catch (err) {
-          useStore.getState().setError(String(err));
+        } else {
+          useStore.getState().setError("Не удалось определить домашнюю папку");
         }
       } else {
         const index = Math.min(
@@ -532,33 +525,26 @@ export default function App() {
   return (
     <div className="app">
       <TitleBar />
-      <div className="pathbar">
-        <div className="drives">
-          {drives.map((drive) => (
-            <button
-              key={drive.path}
-              type="button"
-              className={isActiveDriveRoot(activePath, drive) ? "drives__btn active" : "drives__btn"}
-              title={driveTooltip(drive) ?? undefined}
-              onClick={() => void useStore.getState().loadDir(drive.path)}
-            >
-              {drive.label}
-            </button>
-          ))}
-        </div>
-        <span className="pathbar__path" title={activePath}>
-          {activePath || "—"}
-        </span>
-      </div>
       <Tabs tabs={tabs} activeId={activeId} onActivate={activateTab} onClose={closeTab} />
+      <Toolbar
+        path={activePath}
+        onNavigate={(path) => void useStore.getState().loadDir(path)}
+        onUp={() => void useStore.getState().goUp()}
+        canUp={activePath !== "" && parentOf(activePath) !== null}
+        onRefresh={() => void useStore.getState().loadDir(activePath)}
+        onSearch={() => setSearchOpen(true)}
+      />
       {error !== null && <div className="error" role="alert">{error}</div>}
       {loading && <div className="loading">Читаю папку…</div>}
       <div className={panes.length > 1 ? "workspace split" : "workspace"}>
-        <BookmarksPanel
+        <Sidebar
+          drives={drives}
+          homePath={homePath}
+          activePath={activePath}
           bookmarks={bookmarks}
-          activePath={activePath ?? null}
           onOpen={(path) => void useStore.getState().loadDir(path)}
-          onRemove={removeCurrentBookmark}
+          onAddBookmark={() => addCurrentBookmark(activePath)}
+          onRemoveBookmark={removeCurrentBookmark}
         />
         {panes.map((pane, index) => (
           // A pane gains focus with the mouse only; the row click that follows
