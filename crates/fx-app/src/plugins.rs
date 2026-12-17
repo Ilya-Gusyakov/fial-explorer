@@ -235,6 +235,42 @@ pub fn accept_plugin(
     Ok(())
 }
 
+/// Removes `plugin_id` from the config's `acceptedPlugins`, preserving every
+/// other field. The plugin must exist in the scan; unknown id is `NotFound`.
+/// An absent record still succeeds — revoking twice stays harmless.
+pub fn remove_accepted(
+    plugins_dir: &Path,
+    config_path: &Path,
+    plugin_id: &str,
+) -> Result<(), FsError> {
+    find_manifest(plugins_dir, plugin_id)?;
+
+    let raw = match fs::read_to_string(config_path) {
+        Ok(json) => json,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => "{}".to_owned(),
+        Err(err) => {
+            return Err(FsError::Io(format!("cannot read config: {err}")));
+        }
+    };
+    let mut config: serde_json::Value = serde_json::from_str(&raw)
+        .map_err(|err| FsError::Io(format!("config is broken: {err}")))?;
+    if let Some(section) = config
+        .as_object_mut()
+        .ok_or_else(|| FsError::Io("config is not a JSON object".to_owned()))?
+        .get_mut("acceptedPlugins")
+        .and_then(|value| value.as_object_mut())
+    {
+        section.remove(plugin_id);
+    }
+
+    fs::write(
+        config_path,
+        serde_json::to_string_pretty(&config).map_err(|err| FsError::Io(err.to_string()))?,
+    )
+    .map_err(|err| FsError::Io(format!("cannot write config: {err}")))?;
+    Ok(())
+}
+
 /// One row of the `fx_plugins_rescan` reply.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -280,9 +316,18 @@ pub const PLUGIN_RUN_EVENT: &str = "fx://plugin-run";
 /// Sandbox -> host: the commands a plugin registered at load time.
 #[allow(dead_code)]
 pub const PLUGIN_COMMANDS_EVENT: &str = "fx://plugin-commands";
+/// Host -> sandbox: drop one plugin's code and registered commands.
+pub const PLUGIN_UNLOAD_EVENT: &str = "fx://plugin-unload";
 /// Sandbox -> host: the string result of a finished command.
 #[allow(dead_code)]
 pub const PLUGIN_RESULT_EVENT: &str = "fx://plugin-result";
+
+/// Host -> sandbox unload payload: the id of the plugin to forget.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginUnloadPayload {
+    pub id: String,
+}
 
 /// Host -> sandbox load payload: the validated manifest plus the code the
 /// sandbox executes with `new Function("fx", entryCode)`.
@@ -672,6 +717,60 @@ mod tests {
     }
 
     #[test]
+    fn remove_accepted_deletes_one_entry_and_keeps_the_others() {
+        let (_parent, root) = scan_root();
+        write_plugin(
+            &root,
+            "alpha",
+            VALID_MANIFEST.replace("example", "alpha").as_str(),
+            Some(b""),
+        );
+        write_plugin(
+            &root,
+            "beta",
+            VALID_MANIFEST.replace("example", "beta").as_str(),
+            Some(b""),
+        );
+        let config_path = root.parent().unwrap().join("config.json");
+        accept_plugin(&root, &config_path, "alpha").unwrap();
+        accept_plugin(&root, &config_path, "beta").unwrap();
+
+        remove_accepted(&root, &config_path, "alpha").unwrap();
+
+        let saved: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&config_path).unwrap()).unwrap();
+        assert!(saved["acceptedPlugins"].get("alpha").is_none());
+        assert_eq!(saved["acceptedPlugins"]["beta"]["version"], "0.1.0");
+    }
+
+    #[test]
+    fn remove_accepted_of_the_only_entry_leaves_no_accepted_plugins() {
+        let (_parent, root) = scan_root();
+        write_plugin(&root, "example", VALID_MANIFEST, Some(b""));
+        let config_path = root.parent().unwrap().join("config.json");
+        fs::write(&config_path, r#"{"theme":"paper"}"#).unwrap();
+        accept_plugin(&root, &config_path, "example").unwrap();
+
+        remove_accepted(&root, &config_path, "example").unwrap();
+
+        let saved: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&config_path).unwrap()).unwrap();
+        assert!(saved["acceptedPlugins"].as_object().unwrap().is_empty());
+        // The rest of the config survives the removal.
+        assert_eq!(saved["theme"], "paper");
+    }
+
+    #[test]
+    fn removing_an_unknown_plugin_is_not_found() {
+        let (_parent, root) = scan_root();
+        let config_path = root.parent().unwrap().join("config.json");
+        assert!(matches!(
+            remove_accepted(&root, &config_path, "ghost"),
+            Err(FsError::NotFound(_))
+        ));
+    }
+
+    #[test]
     fn rescan_reports_the_accepted_flag_from_the_config() {
         let (_parent, root) = scan_root();
         write_plugin(
@@ -968,7 +1067,17 @@ mod load_payload_tests {
         assert_eq!(PLUGIN_RUN_EVENT, "fx://plugin-run");
         assert_eq!(PLUGIN_COMMANDS_EVENT, "fx://plugin-commands");
         assert_eq!(PLUGIN_RESULT_EVENT, "fx://plugin-result");
+        assert_eq!(PLUGIN_UNLOAD_EVENT, "fx://plugin-unload");
         assert_eq!(SANDBOX_WINDOW_LABEL, "plugin-sandbox");
+    }
+
+    #[test]
+    fn the_unload_payload_serializes_the_plugin_id() {
+        let value = serde_json::to_value(PluginUnloadPayload {
+            id: "example".to_owned(),
+        })
+        .unwrap();
+        assert_eq!(value["id"], "example");
     }
 
     #[test]

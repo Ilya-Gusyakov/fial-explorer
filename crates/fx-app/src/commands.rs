@@ -586,6 +586,26 @@ pub fn fx_plugins_accept(app: AppHandle, plugin_id: String) -> Result<(), FsErro
     Ok(())
 }
 
+/// Drops the accepted record and tells the sandbox to forget the plugin.
+#[tauri::command(rename_all = "camelCase")]
+pub fn fx_plugins_revoke(app: AppHandle, plugin_id: String) -> Result<(), FsError> {
+    let plugins_dir = plugins_folder(&app)?;
+    let config_path = app_config_path(&app)?;
+    plugins::remove_accepted(&plugins_dir, &config_path, &plugin_id)?;
+    // The sandbox drops the plugin's handlers and answers nothing; a missed
+    // event only leaves dead handlers that no palette command can reach.
+    if let Err(err) = app.emit_to(
+        plugins::SANDBOX_WINDOW_LABEL,
+        plugins::PLUGIN_UNLOAD_EVENT,
+        plugins::PluginUnloadPayload {
+            id: plugin_id.clone(),
+        },
+    ) {
+        eprintln!("fx-app: cannot send plugin-unload for {plugin_id}: {err}");
+    }
+    Ok(())
+}
+
 /// The single entry point of a plugin into the world: one permission-guarded
 /// API call, the reply being a JSON string.
 #[tauri::command(rename_all = "camelCase")]
