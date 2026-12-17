@@ -700,6 +700,15 @@ body,
   border-top: 1px solid var(--fx-border);
 }
 
+.settings__filehint {
+  padding: 6px 10px 8px;
+  color: var(--fx-muted);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* Permission review dialog shown before a plugin is accepted. */
 .plugin-review__overlay {
   position: fixed;

@@ -13,15 +13,18 @@ import {
   fuzzySearch,
   getEntryMeta,
   getEntryMetaBulk,
+  hotkeysPath,
   listDir,
   listDrives,
   loadConfig,
+  loadHotkeys,
   metaSearch,
   movePath,
   readPreview,
   removeTag,
   renamePath,
   saveConfig,
+  saveHotkeys,
   searchDir,
   setColor,
   setNote,
@@ -311,5 +314,28 @@ describe("config", () => {
     expect(invokeMock).toHaveBeenNthCalledWith(2, "fx_save_config", {
       json: '{"version":1}',
     });
+  });
+});
+
+describe("hotkeys file", () => {
+  it("loads raw ini text and saves it verbatim", async () => {
+    invokeMock.mockResolvedValueOnce("[hotkeys]\nnav.down=Ctrl+Shift+Down\n");
+    await expect(loadHotkeys()).resolves.toBe(
+      "[hotkeys]\nnav.down=Ctrl+Shift+Down\n",
+    );
+    await saveHotkeys("[hotkeys]\nclip.copy=Ctrl+X\n");
+
+    expect(invokeMock).toHaveBeenNthCalledWith(1, "fx_load_hotkeys");
+    expect(invokeMock).toHaveBeenNthCalledWith(2, "fx_save_hotkeys", {
+      text: "[hotkeys]\nclip.copy=Ctrl+X\n",
+    });
+  });
+
+  it("reports the ini file path for the dialog hint", async () => {
+    invokeMock.mockResolvedValueOnce("C:\\Users\\me\\AppData\\hotkeys.ini");
+    await expect(hotkeysPath()).resolves.toBe(
+      "C:\\Users\\me\\AppData\\hotkeys.ini",
+    );
+    expect(invokeMock).toHaveBeenCalledExactlyOnceWith("fx_hotkeys_path");
   });
 });

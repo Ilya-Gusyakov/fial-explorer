@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 
+import { hotkeysPath } from "../fs/api";
 import { chordFromEvent } from "../keyboard/keymap";
 import { useKeymap } from "../keyboard/useKeymap";
 import {
@@ -25,6 +26,13 @@ interface SettingsDialogProps {
  */
 export function SettingsDialog({ keymap, onChange, onClose }: SettingsDialogProps) {
   const [capturing, setCapturing] = useState<string | null>(null);
+  const [iniPath, setIniPath] = useState<string | null>(null);
+
+  useEffect(() => {
+    void hotkeysPath()
+      .then(setIniPath)
+      .catch(() => {});
+  }, []);
 
   const resolved = useMemo(
     () => resolveChords(ACTION_DEFAULTS, keymap),
@@ -143,6 +151,10 @@ export function SettingsDialog({ keymap, onChange, onClose }: SettingsDialogProp
           <button type="button" className="dialog__button" onClick={onClose}>
             Закрыть
           </button>
+        </div>
+        <div className="settings__filehint" title={iniPath ?? undefined}>
+          Правки сохраняются в {iniPath ?? "hotkeys.ini"} — его же можно править
+          руками, изменения подхватятся на следующем запуске
         </div>
       </div>
     </div>

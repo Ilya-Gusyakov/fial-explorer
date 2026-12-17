@@ -24,11 +24,21 @@ import {
 } from "./config/config";
 import { addBookmark, removeBookmark } from "./bookmarks/bookmarks";
 import { BookmarksPanel } from "./components/BookmarksPanel";
+import { startupOverrides, serializeIni } from "./hotkeys/ini";
 import { FileList } from "./components/FileList";
 import { PreviewPane } from "./components/PreviewPane";
 import { SearchOverlay } from "./components/SearchOverlay";
 import { Tabs } from "./components/Tabs";
-import { cancelOp, listDrives, OP_DONE_EVENT, OP_ERROR_EVENT, OP_PROGRESS_EVENT, type Drive } from "./fs/api";
+import {
+  cancelOp,
+  listDrives,
+  loadHotkeys,
+  OP_DONE_EVENT,
+  OP_ERROR_EVENT,
+  OP_PROGRESS_EVENT,
+  saveHotkeys,
+  type Drive,
+} from "./fs/api";
 import {
   deleteEntries,
   type OpDoneEvent,
@@ -143,7 +153,19 @@ export default function App() {
   useEffect(() => {
     void (async () => {
       const config = await loadAppConfig();
-      rememberKeymap(config.keymap);
+      // hotkeys.ini is the source of truth for keymap deviations; a missing
+      // file seeds itself once from the legacy config.keymap.
+      const iniText = await loadHotkeys().catch(() => "");
+      const { overrides: keymapOverrides, seedNeeded } = startupOverrides(
+        config.keymap,
+        iniText,
+      );
+      if (seedNeeded) {
+        void saveHotkeys(serializeIni(keymapOverrides)).catch((err) => {
+          console.error("hotkeys seed failed", err);
+        });
+      }
+      rememberKeymap(keymapOverrides);
       rememberBookmarks(config.bookmarks);
       rememberAcceptedPlugins(config.acceptedPlugins);
       setBookmarks(config.bookmarks);
@@ -151,7 +173,7 @@ export default function App() {
         // Unknown name in the config: silently stay on the default theme.
         applyThemeByName("midnight");
       }
-      setConfigKeymap(config.keymap);
+      setConfigKeymap(keymapOverrides);
 
       for (const path of config.tabs) {
         await openTab(path);
@@ -471,10 +493,14 @@ export default function App() {
     }
   }
 
-  /** Applies a settings-dialog edit to the live bindings and the config. */
+  /** Applies a settings-dialog edit: hotkeys.ini is rewritten (source of
+   * truth), the config keymap follows as a backup for migration. */
   function applyKeymap(next: Record<string, string>): void {
     setConfigKeymap(next);
     rememberKeymap(next);
+    void saveHotkeys(serializeIni(next)).catch((err) => {
+      console.error("hotkeys save failed", err);
+    });
     persistConfig(() => snapshotConfig(currentThemeName()));
   }
 

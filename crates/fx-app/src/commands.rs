@@ -521,6 +521,48 @@ pub fn fx_save_config(app: AppHandle, json: String) -> Result<(), String> {
     fs::write(&file, json).map_err(|err| format!("{}: {err}", file.display()))
 }
 
+const HOTKEYS_FILE: &str = "hotkeys.ini";
+
+/// Absolute path of the user-editable hotkeys file, for the settings hint.
+#[tauri::command]
+pub fn fx_hotkeys_path(app: AppHandle) -> Result<String, String> {
+    let dir = app.path().app_config_dir().map_err(|err| err.to_string())?;
+    Ok(dir.join(HOTKEYS_FILE).to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+pub fn fx_load_hotkeys(app: AppHandle) -> String {
+    let Ok(dir) = app.path().app_config_dir() else {
+        return String::new();
+    };
+    read_hotkeys_text(&dir)
+}
+
+#[tauri::command]
+pub fn fx_save_hotkeys(app: AppHandle, text: String) -> Result<(), String> {
+    let dir = app.path().app_config_dir().map_err(|err| err.to_string())?;
+    write_hotkeys_text(&dir, &text)
+}
+
+/// Raw `hotkeys.ini` text; empty when absent or unreadable (unreadable is
+/// logged: a broken user edit must not silently look like "no overrides").
+fn read_hotkeys_text(dir: &Path) -> String {
+    match fs::read_to_string(dir.join(HOTKEYS_FILE)) {
+        Ok(text) => text,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(err) => {
+            eprintln!("fx-app: cannot read hotkeys: {err}");
+            String::new()
+        }
+    }
+}
+
+fn write_hotkeys_text(dir: &Path, text: &str) -> Result<(), String> {
+    fs::create_dir_all(dir).map_err(|err| format!("{}: {err}", dir.display()))?;
+    let file = dir.join(HOTKEYS_FILE);
+    fs::write(&file, text).map_err(|err| format!("{}: {err}", file.display()))
+}
+
 // --- Plugins (see `plugins.rs` for the manifest, permissions and guard). ---
 
 /// The config file path, as the plugin commands see it.
@@ -728,6 +770,36 @@ pub(crate) mod test_support {
         let dir = std::env::temp_dir().join(format!("fx-app-test-{}-{n}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         TempDir(dir)
+    }
+}
+
+#[cfg(test)]
+mod hotkeys_file_tests {
+    use super::*;
+    use test_support::tempdir;
+
+    #[test]
+    fn missing_file_reads_as_empty() {
+        let dir = tempdir();
+        assert_eq!(read_hotkeys_text(&dir.0), "");
+    }
+
+    #[test]
+    fn write_then_read_round_trips() {
+        let dir = tempdir();
+        write_hotkeys_text(&dir.0, "[hotkeys]\nnav.down=Ctrl+Shift+Down\n").unwrap();
+        assert_eq!(
+            read_hotkeys_text(&dir.0),
+            "[hotkeys]\nnav.down=Ctrl+Shift+Down\n"
+        );
+    }
+
+    #[test]
+    fn write_creates_the_directory_tree() {
+        let dir = tempdir();
+        let nested = dir.0.join("sub").join("dir");
+        write_hotkeys_text(&nested, "[hotkeys]\n").unwrap();
+        assert!(nested.join(HOTKEYS_FILE).exists());
     }
 }
 

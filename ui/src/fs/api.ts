@@ -159,6 +159,20 @@ export function loadConfig(): Promise<string> {
   return invoke<string>("fx_load_config");
 }
 
+/** Raw hotkeys.ini text; `""` when the file does not exist yet. */
+export function loadHotkeys(): Promise<string> {
+  return invoke<string>("fx_load_hotkeys");
+}
+
+export function saveHotkeys(text: string): Promise<void> {
+  return invoke<void>("fx_save_hotkeys", { text });
+}
+
+/** Absolute path of hotkeys.ini, for the settings dialog hint. */
+export function hotkeysPath(): Promise<string> {
+  return invoke<string>("fx_hotkeys_path");
+}
+
 /**
  * Preview text for a path. The backend only reads regular files up to 256 KiB
  * and decodes bytes lossy, so binary content never throws on the JS side.
