@@ -36,6 +36,7 @@
     "base": "dark",
     "tokens": {
       "--fx-bg": "#0b1a1f",
+      "--fx-preview-w": "420px",
       "--fx-fg": "#e8f3f1",
       "--fx-muted": "#8aa7a5",
       "--fx-border": "rgba(255, 255, 255, 0.12)",
@@ -63,6 +64,7 @@
     "base": "light",
     "tokens": {
       "--fx-bg": "#f4f1ea",
+      "--fx-preview-w": "420px",
       "--fx-fg": "#1d2733",
       "--fx-muted": "#6a7686",
       "--fx-border": "rgba(20, 35, 45, 0.14)",

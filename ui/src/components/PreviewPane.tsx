@@ -360,7 +360,7 @@ export function PreviewPane({
     return (
       <div className="preview">
         <div className="preview__name">{entry.name}</div>
-        <div className="preview__body">
+        <div className="preview__body preview__body--image">
           <img
             className="preview__image"
             src={convertFileSrc(entry.path)}
