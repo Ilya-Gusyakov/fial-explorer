@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { fileIcons, sysMetrics, type Drive, type SysMetrics } from "../fs/api";
 import { formatSize } from "../format";
 import { splitPath } from "../path/breadcrumbs";
+import { smoothPath } from "../sparkline/smoothPath";
 
 interface HomeViewProps {
   drives: Drive[];
@@ -13,9 +14,9 @@ interface HomeViewProps {
 }
 
 /** How often the CPU/RAM/GPU meters poll the backend. */
-const METRICS_POLL_MS = 500;
-/** Samples kept for the sparklines (~1 minute of history at 500 ms). */
-const HISTORY_LEN = 120;
+const METRICS_POLL_MS = 200;
+/** Samples kept for the sparklines (~1 minute of history at 200 ms). */
+const HISTORY_LEN = 300;
 
 interface History {
   cpu: (number | null)[];
@@ -278,9 +279,7 @@ function Sparkline({
     coords.push({ x: Math.max(0, x), y, value: v });
   }
 
-  const line = coords
-    .map((point, index) => `${index === 0 ? "M" : "L"}${point.x.toFixed(1)} ${point.y.toFixed(1)}`)
-    .join(" ");
+  const line = smoothPath(coords);
   const area =
     coords.length > 1
       ? `${line} L${coords[coords.length - 1]!.x.toFixed(1)} ${height} L${coords[0]!.x.toFixed(1)} ${height} Z`
