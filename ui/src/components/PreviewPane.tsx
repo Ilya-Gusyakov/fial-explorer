@@ -57,10 +57,21 @@ function errorMessage(err: unknown): string {
 }
 
 /** Notes and tags for one entry; reloads whenever the entry path changes. */
+type NoteStatus = "idle" | "dirty" | "saving" | "saved" | "error";
+
+const NOTE_STATUS_TEXT: Record<NoteStatus, string> = {
+  idle: "",
+  dirty: "Изменено…",
+  saving: "Сохраняю…",
+  saved: "Сохранено",
+  error: "Не удалось сохранить",
+};
+
 function MetaSection({ path }: { path: string }) {
   const [meta, setMeta] = useState<EntryMeta>(EMPTY_META);
   const [noteDraft, setNoteDraft] = useState("");
   const [tagDraft, setTagDraft] = useState("");
+  const [noteStatus, setNoteStatus] = useState<NoteStatus>("idle");
   // Mirrors of the state for the flush effect, which must run on the OLD
   // values when the path (or the whole section) goes away.
   const noteDraftRef = useRef("");
@@ -99,6 +110,7 @@ function MetaSection({ path }: { path: string }) {
           setMeta(EMPTY_META);
           setNoteDraft("");
           setTagDraft("");
+          setNoteStatus("idle");
         }
       });
     return () => {
@@ -113,15 +125,29 @@ function MetaSection({ path }: { path: string }) {
     if (noteDraft === (meta.note ?? "")) {
       return;
     }
+    setNoteStatus("dirty");
     const timer = setTimeout(() => {
-      void saveNote(noteDraft);
+      setNoteStatus("saving");
+      void saveNote(noteDraft).then(() => {
+        setNoteStatus("saved");
+      });
     }, NOTE_DEBOUNCE_MS);
     return () => {
       clearTimeout(timer);
     };
     // saveNote closes over the current path and setters.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [noteDraft, meta.note, path]);
+
+  /** Immediate save (Ctrl+Enter or blur): the user asked for it right now. */
+  const saveNoteNow = (): void => {
+    if (noteDraftRef.current === (savedNoteRef.current ?? "")) {
+      return;
+    }
+    setNoteStatus("saving");
+    void saveNote(noteDraftRef.current).then(() => {
+      setNoteStatus("saved");
+    });
+  };
 
   // A selection switch (or closing the pane) must not swallow the typed note:
   // the debounced timer is cleared by the effect above, so the flush here
@@ -183,12 +209,31 @@ function MetaSection({ path }: { path: string }) {
 
   return (
     <div className="meta">
-      <div className="meta__title">Заметки и теги</div>
+      <div className="meta__title">
+        <span>Заметки и теги</span>
+        {noteStatus !== "idle" && (
+          <span
+            className={
+              "meta__status" +
+              (noteStatus === "error" ? " meta__status--error" : "")
+            }
+          >
+            {NOTE_STATUS_TEXT[noteStatus]}
+          </span>
+        )}
+      </div>
       <textarea
         className="meta__note"
         value={noteDraft}
         placeholder="Заметка (сохраняется автоматически)"
         onChange={(event) => setNoteDraft(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+            event.preventDefault();
+            saveNoteNow();
+          }
+        }}
+        onBlur={saveNoteNow}
       />
       <div className="meta__tags">
         {meta.tags.map((tag) => (
