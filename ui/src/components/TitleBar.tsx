@@ -45,7 +45,7 @@ export function TitleBar() {
           type="button"
           className="titlebar__btn"
           aria-label="Свернуть"
-          title="Свернуть"
+          data-tip="Свернуть"
           onClick={() => void appWindow.minimize()}
         >
           <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
@@ -56,7 +56,7 @@ export function TitleBar() {
           type="button"
           className="titlebar__btn"
           aria-label={maximized ? "Восстановить" : "Развернуть"}
-          title={maximized ? "Восстановить" : "Развернуть"}
+          data-tip={maximized ? "Восстановить" : "Развернуть"}
           onClick={() => void appWindow.toggleMaximize()}
         >
           {maximized ? (
@@ -74,7 +74,7 @@ export function TitleBar() {
           type="button"
           className="titlebar__btn titlebar__btn--close"
           aria-label="Закрыть"
-          title="Закрыть"
+          data-tip="Закрыть"
           onClick={() => void appWindow.close()}
         >
           <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">

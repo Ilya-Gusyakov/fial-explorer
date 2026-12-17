@@ -227,7 +227,7 @@ export function SearchOverlay({ open, root, onClose }: SearchOverlayProps) {
     <li
       key={hit.path}
       className={index === active ? "palette__item active" : "palette__item"}
-      title={hit.path}
+      data-tip={hit.path}
       onMouseDown={(event) => {
         event.preventDefault();
         commit(index);

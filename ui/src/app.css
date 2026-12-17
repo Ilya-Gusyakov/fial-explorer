@@ -1682,3 +1682,40 @@ body,
   background: var(--fx-muted);
   background-clip: padding-box;
 }
+
+/* Global data-tip tooltip layer (TooltipLayer.tsx): a frosted pill above the
+ * hovered element (below when there is no room), matching the app chrome. */
+.tip {
+  position: fixed;
+  z-index: 100;
+  transform: translate(-50%, -100%);
+  max-width: 320px;
+  padding: 4px 9px;
+  border: 1px solid var(--fx-glass-border);
+  border-radius: 6px;
+  background: var(--fx-glass-bg-strong);
+  color: var(--fx-fg);
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  box-shadow: var(--fx-glass-shadow);
+  backdrop-filter: var(--fx-glass-filter);
+  -webkit-backdrop-filter: var(--fx-glass-filter);
+  animation: tip-in 120ms ease;
+}
+
+.tip--below {
+  transform: translate(-50%, 0);
+}
+
+@keyframes tip-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

@@ -128,7 +128,7 @@ export function SettingsDialog({ keymap, onChange, onClose }: SettingsDialogProp
               <li
                 key={id}
                 className={isConflicting ? "settings__row conflict" : "settings__row"}
-                title={id}
+                data-tip={id}
               >
                 <span className="settings__name">{ACTION_LABELS[id]}</span>
                 <span
@@ -170,7 +170,7 @@ export function SettingsDialog({ keymap, onChange, onClose }: SettingsDialogProp
             Закрыть
           </button>
         </div>
-        <div className="settings__filehint" title={iniPath ?? undefined}>
+        <div className="settings__filehint" data-tip={iniPath ?? undefined}>
           Правки сохраняются в {iniPath ?? "hotkeys.ini"} — его же можно править
           руками, изменения подхватятся на следующем запуске
         </div>

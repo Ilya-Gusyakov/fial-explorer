@@ -69,7 +69,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
           <li
             key={command.id}
             className={index === active ? "palette__item active" : "palette__item"}
-            title={command.id}
+            data-tip={command.id}
             onMouseDown={(event) => {
               event.preventDefault();
               commit(index);

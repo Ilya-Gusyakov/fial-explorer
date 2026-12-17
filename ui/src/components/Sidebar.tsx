@@ -62,7 +62,7 @@ export function Sidebar({
         <button
           type="button"
           className={isHomeView ? "sidebar__item active" : "sidebar__item"}
-          title="Домашний экран"
+          data-tip="Домашний экран"
           onClick={onHome}
         >
           <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
@@ -83,7 +83,7 @@ export function Sidebar({
             className={
               activePath === homePath ? "sidebar__item active" : "sidebar__item"
             }
-            title={homePath}
+            data-tip={homePath}
             onClick={() => onOpen(homePath)}
           >
             <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
@@ -112,7 +112,7 @@ export function Sidebar({
                 ? "sidebar__item active"
                 : "sidebar__item"
             }
-            title={driveTooltip(drive) ?? undefined}
+            data-tip={driveTooltip(drive) ?? undefined}
             onClick={() => onOpen(drive.path)}
           >
             <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
@@ -146,7 +146,7 @@ export function Sidebar({
           <button
             type="button"
             className="sidebar__add"
-            title="Добавить текущую папку в закладки (Ctrl+D)"
+            data-tip="Добавить текущую папку в закладки (Ctrl+D)"
             aria-label="Добавить текущую папку в закладки"
             onClick={onAddBookmark}
           >
@@ -168,7 +168,7 @@ export function Sidebar({
             <button
               type="button"
               className="sidebar__item sidebar__bookmark-open"
-              title={path}
+              data-tip={path}
               onClick={() => onOpen(path)}
             >
               <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
@@ -185,7 +185,7 @@ export function Sidebar({
             <button
               type="button"
               className="sidebar__remove"
-              title="Убрать закладку"
+              data-tip="Убрать закладку"
               aria-label={`Убрать закладку ${path}`}
               onClick={() => onRemoveBookmark(path)}
             >

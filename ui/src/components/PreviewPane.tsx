@@ -288,7 +288,7 @@ function MetaSection({
               "meta__swatch" + (meta.color === color ? " meta__swatch--active" : "")
             }
             style={{ background: colorToken(color) }}
-            title={color}
+            data-tip={color}
             aria-label={`Цвет ${color}`}
             onClick={() => pickColor(color)}
           />
@@ -299,7 +299,7 @@ function MetaSection({
             "meta__swatch meta__swatch--none" +
             (meta.color === null ? " meta__swatch--active" : "")
           }
-          title="Без цвета"
+          data-tip="Без цвета"
           aria-label="Убрать цвет"
           onClick={() => pickColor(null)}
         />

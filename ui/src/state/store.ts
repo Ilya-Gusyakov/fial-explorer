@@ -277,10 +277,14 @@ export const useStore = create<ExplorerState>()((set, get) => {
     },
 
     loadDir: async (path, paneIndex) => {
-      const tab = selectActiveTab(get());
-      if (tab === null) {
+      const activeTab = selectActiveTab(get());
+      if (activeTab === null) {
+        // All tabs closed: navigating somewhere (a drive in the sidebar, the
+        // home row) opens a tab for that path; openTab lists it itself.
+        await get().openTab(path);
         return;
       }
+      const tab = activeTab;
       const target = paneIndex ?? tab.activePaneIndex;
 
       if (path === "") {

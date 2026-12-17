@@ -30,7 +30,7 @@ export function Tabs({ tabs, activeId, onActivate, onClose, onNew }: TabsProps) 
           role="tab"
           aria-selected={tab.id === activeId}
           className={tab.id === activeId ? "tab active" : "tab"}
-          title={tabPath(tab) || "Домой"}
+          data-tip={tabPath(tab) || "Домой"}
           onClick={() => onActivate(tab.id)}
         >
           <span className="tab__title">{title(tabPath(tab))}</span>
@@ -50,7 +50,7 @@ export function Tabs({ tabs, activeId, onActivate, onClose, onNew }: TabsProps) 
       <button
         type="button"
         className="tab tab--new"
-        title="Новая вкладка — домашний экран"
+        data-tip="Новая вкладка — домашний экран"
         aria-label="Новая вкладка"
         onClick={onNew}
       >

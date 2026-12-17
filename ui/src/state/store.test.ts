@@ -574,3 +574,32 @@ describe("home tab reuse", () => {
     expect(tabPath(useStore.getState().tabs[0]!)).toBe("C:\\");
   });
 });
+
+describe("navigating with no tabs", () => {
+  it("loadDir opens a tab for the path when every tab was closed", async () => {
+    useStore.setState({ tabs: [], activeId: null });
+    listDir.mockClear();
+    listDir.mockResolvedValueOnce([entry("C:\\x.txt")]);
+
+    await useStore.getState().loadDir("C:\\");
+
+    expect(listDir).toHaveBeenCalledExactlyOnceWith("C:\\");
+    const state = useStore.getState();
+    expect(state.tabs).toHaveLength(1);
+    expect(tabPath(state.tabs[0]!)).toBe("C:\\");
+    expect(selectEntries(state)).toHaveLength(1);
+    expect(state.activeId).toBe(state.tabs[0]!.id);
+  });
+
+  it("loadDir('') with no tabs opens the home tab", async () => {
+    useStore.setState({ tabs: [], activeId: null });
+    listDir.mockClear();
+
+    await useStore.getState().loadDir("");
+
+    expect(listDir).not.toHaveBeenCalled();
+    const state = useStore.getState();
+    expect(state.tabs).toHaveLength(1);
+    expect(tabPath(state.tabs[0]!)).toBe("");
+  });
+});

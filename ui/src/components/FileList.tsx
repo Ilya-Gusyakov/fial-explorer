@@ -150,7 +150,7 @@ export function FileList({ entries, selection, onActivate, onSelectionChange }: 
                 onClick={() => onSelectionChange(entry.path)}
                 onDoubleClick={() => onActivate(entry)}
               >
-                <span className="col-name" title={entry.path}>
+                <span className="col-name" data-tip={entry.path}>
                   {color != null && isFolderColor(color) ? (
                     <span
                       className="row-dot"

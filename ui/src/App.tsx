@@ -34,6 +34,7 @@ import { PreviewPane } from "./components/PreviewPane";
 import { SearchOverlay } from "./components/SearchOverlay";
 import { Tabs } from "./components/Tabs";
 import { TitleBar } from "./components/TitleBar";
+import { TooltipLayer } from "./components/TooltipLayer";
 import {
   cancelOp,
   listDrives,
@@ -596,7 +597,7 @@ export default function App() {
       </div>
       <div className="statusbar">
         {toast !== null && (
-          <span className="toast" role="status" title={toast}>
+          <span className="toast" role="status" data-tip={toast}>
             {toast}
           </span>
         )}
@@ -608,7 +609,7 @@ export default function App() {
           </span>
         ) : (
           <>
-            <span className="statusbar__op" title={activeOp.current}>
+            <span className="statusbar__op" data-tip={activeOp.current}>
               {opProgressText(activeOp)}
             </span>
             <button
@@ -621,6 +622,7 @@ export default function App() {
           </>
         )}
       </div>
+      <TooltipLayer />
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
       {settingsOpen && (
         <SettingsDialog

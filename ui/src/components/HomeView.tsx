@@ -119,7 +119,7 @@ export function HomeView({ drives, homePath, bookmarks, onOpen }: HomeViewProps)
                     key={drive.path}
                     type="button"
                     className="disk"
-                    title={`Открыть ${drive.path}`}
+                    data-tip={`Открыть ${drive.path}`}
                     onClick={() => onOpen(drive.path)}
                   >
                     <span className="disk__icon" aria-hidden="true">
@@ -170,7 +170,7 @@ export function HomeView({ drives, homePath, bookmarks, onOpen }: HomeViewProps)
                 <button
                   type="button"
                   className="home__link"
-                  title={homePath}
+                  data-tip={homePath}
                   onClick={() => onOpen(homePath)}
                 >
                   Домашняя папка
@@ -181,7 +181,7 @@ export function HomeView({ drives, homePath, bookmarks, onOpen }: HomeViewProps)
                   key={path}
                   type="button"
                   className="home__link"
-                  title={path}
+                  data-tip={path}
                   onClick={() => onOpen(path)}
                 >
                   {splitPath(path).at(-1)?.label ?? path}

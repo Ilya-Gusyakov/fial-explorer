@@ -31,7 +31,7 @@ export function Toolbar({
         <button
           type="button"
           className="tool-btn"
-          title="Вверх (Backspace)"
+          data-tip="Вверх (Backspace)"
           aria-label="Вверх"
           disabled={!canUp}
           onClick={onUp}
@@ -50,7 +50,7 @@ export function Toolbar({
         <button
           type="button"
           className="tool-btn"
-          title="Обновить"
+          data-tip="Обновить"
           aria-label="Обновить"
           onClick={onRefresh}
         >
@@ -91,7 +91,7 @@ export function Toolbar({
                     ? "crumbs__btn crumbs__btn--current"
                     : "crumbs__btn"
                 }
-                title={crumb.path}
+                data-tip={crumb.path}
                 onClick={() => onNavigate(crumb.path)}
               >
                 {crumb.label}
@@ -104,7 +104,7 @@ export function Toolbar({
         <button
           type="button"
           className="tool-btn"
-          title="Поиск (Ctrl+P)"
+          data-tip="Поиск (Ctrl+P)"
           aria-label="Поиск"
           onClick={onSearch}
         >
