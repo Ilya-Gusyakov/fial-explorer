@@ -13,9 +13,9 @@ interface HomeViewProps {
 }
 
 /** How often the CPU/RAM/GPU meters poll the backend. */
-const METRICS_POLL_MS = 1500;
-/** Samples kept for the sparklines (~1 minute of history). */
-const HISTORY_LEN = 40;
+const METRICS_POLL_MS = 500;
+/** Samples kept for the sparklines (~1 minute of history at 500 ms). */
+const HISTORY_LEN = 120;
 
 interface History {
   cpu: (number | null)[];
@@ -247,7 +247,7 @@ function DriveGlyph() {
 }
 
 /**
- * Compact load meter: label, current percent and a 40-sample sparkline.
+ * Compact load meter: label, current percent and a 120-sample sparkline.
  * Deliberately quiet — lives under the drives, not competing with them.
  */
 function Sparkline({
