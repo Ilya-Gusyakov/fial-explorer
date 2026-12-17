@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { formatDate, formatSize } from "../format";
 import { getEntryMetaBulk, type Entry } from "../fs/api";
 import { colorToken, isFolderColor } from "../meta/meta";
+import { useStore } from "../state/store";
 
 interface FileListProps {
   entries: Entry[];
@@ -43,6 +44,9 @@ export function FileList({ entries, selection, onActivate, onSelectionChange }: 
   // are console-only — the dots are decoration, the list must not break when
   // the meta backend is absent.
   const [colors, setColors] = useState<Record<string, string | null>>({});
+  // A meta write (color, note, tags) elsewhere bumps this nonce; the effect
+  // below re-queries the visible rows so the dots update without a rescroll.
+  const metaVersion = useStore((state) => state.metaVersion);
 
   const visiblePaths: string[] = [];
   const seen = new Set<string>();
@@ -78,7 +82,7 @@ export function FileList({ entries, selection, onActivate, onSelectionChange }: 
     return () => {
       cancelled = true;
     };
-  }, [visibleKey]);
+  }, [visibleKey, metaVersion]);
 
   return (
     <div className="file-list" role="listbox" aria-label="Файлы">

@@ -99,6 +99,7 @@ beforeEach(() => {
     activeId: null,
     clipboard: null,
     activeOp: null,
+    metaVersion: 0,
   });
 });
 
@@ -414,6 +415,19 @@ describe("setError", () => {
     useStore.getState().setError("boom");
 
     expect(selectError(useStore.getState())).toBeNull();
+  });
+});
+
+describe("metaVersion", () => {
+  it("starts at zero", () => {
+    expect(useStore.getState().metaVersion).toBe(0);
+  });
+
+  it("increments on every bumpMetaVersion call", () => {
+    useStore.getState().bumpMetaVersion();
+    useStore.getState().bumpMetaVersion();
+
+    expect(useStore.getState().metaVersion).toBe(2);
   });
 });
 

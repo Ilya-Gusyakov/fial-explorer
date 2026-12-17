@@ -22,9 +22,16 @@ import {
 } from "../fs/api";
 import { colorToken, FOLDER_COLORS } from "../meta/meta";
 import { previewKind } from "../preview/kind";
+import { useStore } from "../state/store";
 
 /** Must match `PREVIEW_MAX_BYTES` on the Rust side. */
 export const PREVIEW_MAX_BYTES = 262_144;
+
+/** Bumps the store's meta nonce after a successful meta write, so live views
+ * (the list's color dots) re-query without a rescroll. */
+function notifyMetaChanged(): void {
+  useStore.getState().bumpMetaVersion();
+}
 
 /** Delay between the last keystroke and the note hitting `fx_meta_set_note`. */
 const NOTE_DEBOUNCE_MS = 500;
@@ -94,6 +101,7 @@ function MetaSection({ path }: { path: string }) {
             ...current,
             note: noteDraft === "" ? null : noteDraft,
           }));
+          notifyMetaChanged();
         })
         .catch((err) => {
           console.error("fx_meta_set_note failed", err);
@@ -113,6 +121,7 @@ function MetaSection({ path }: { path: string }) {
     addTag(path, tag)
       .then(() => {
         setMeta((current) => ({ ...current, tags: [...current.tags, tag] }));
+        notifyMetaChanged();
       })
       .catch((err) => {
         console.error("fx_meta_add_tag failed", err);
@@ -126,6 +135,7 @@ function MetaSection({ path }: { path: string }) {
           ...current,
           tags: current.tags.filter((item) => item !== tag),
         }));
+        notifyMetaChanged();
       })
       .catch((err) => {
         console.error("fx_meta_remove_tag failed", err);
@@ -136,6 +146,7 @@ function MetaSection({ path }: { path: string }) {
     setColor(path, color)
       .then(() => {
         setMeta((current) => ({ ...current, color }));
+        notifyMetaChanged();
       })
       .catch((err) => {
         console.error("fx_meta_set_color failed", err);
