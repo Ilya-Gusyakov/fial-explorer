@@ -114,3 +114,18 @@ export function buildAcceptCommands(
       title: `Принять плагин ${plugin.name}`,
     }));
 }
+
+/** Russian labels of the manifest permissions for the review dialog. */
+const PERMISSION_LABELS: Record<string, string> = {
+  "fs.read": "чтение файлов",
+  "fs.list": "листинг папок",
+  "ui.command": "свои команды в палитре",
+};
+
+/** Human-readable permission names for the review dialog; unknown names are
+ * shown as-is instead of hiding a permission the user must judge. */
+export function humanizePermissions(permissions: string[]): string[] {
+  return permissions.map(
+    (permission) => PERMISSION_LABELS[permission] ?? permission,
+  );
+}

@@ -25,6 +25,18 @@ import {
 /** Currently registered palette ids per plugin, for clean re-registration. */
 const registeredByPlugin = new Map<string, string[]>();
 
+/** Facts of the plugins the last rescan saw, keyed by id; the review dialog
+ * reads them when an accept command fires. */
+const pluginInfos = new Map<string, PluginRescanInfo>();
+
+/** App-side opener of the permission review dialog; null until App mounts. */
+type ReviewBridge = ((plugin: PluginRescanInfo) => void) | null;
+let reviewBridge: ReviewBridge = null;
+
+export function setReviewBridge(bridge: ReviewBridge): void {
+  reviewBridge = bridge;
+}
+
 function activePanePath(): string {
   const { tabs, activeId } = useStore.getState();
   const tab = tabs.find((item) => item.id === activeId);
@@ -32,7 +44,7 @@ function activePanePath(): string {
 }
 
 /** Accepts one plugin, then re-reads the config the backend has rewritten. */
-async function acceptPlugin(pluginId: string): Promise<void> {
+export async function acceptPlugin(pluginId: string): Promise<void> {
   try {
     await invoke("fx_plugins_accept", { pluginId });
     // The backend wrote acceptedPlugins into config.json; refresh the
@@ -80,12 +92,21 @@ export async function rescanPlugins(): Promise<void> {
     useStore.getState().setError(String(err));
     return;
   }
+  pluginInfos.clear();
+  for (const info of infos) {
+    pluginInfos.set(info.id, info);
+  }
   for (const command of buildAcceptCommands(infos)) {
     register({
       id: command.id,
       title: command.title,
       run: () => {
-        void acceptPlugin(command.pluginId);
+        // The palette command only opens the review dialog; the config is
+        // written when the user confirms there.
+        const info = pluginInfos.get(command.pluginId);
+        if (info !== undefined) {
+          reviewBridge?.(info);
+        }
       },
     });
   }

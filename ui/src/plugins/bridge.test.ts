@@ -8,6 +8,7 @@ import {
   acceptCommandId,
   buildAcceptCommands,
   buildPluginCommands,
+  humanizePermissions,
   pluginCommandId,
   type PluginCommandsPayload,
 } from "./bridge";
@@ -121,5 +122,23 @@ describe("buildAcceptCommands", () => {
         title: "Принять плагин Example",
       },
     ]);
+  });
+});
+
+describe("humanizePermissions", () => {
+  it("renders the three known permissions in Russian, in order", () => {
+    expect(humanizePermissions(["fs.read", "fs.list", "ui.command"])).toEqual([
+      "чтение файлов",
+      "листинг папок",
+      "свои команды в палитре",
+    ]);
+  });
+
+  it("passes unknown permission names through untranslated", () => {
+    expect(humanizePermissions(["future.thing"])).toEqual(["future.thing"]);
+  });
+
+  it("keeps the empty list empty", () => {
+    expect(humanizePermissions([])).toEqual([]);
   });
 });

@@ -15,8 +15,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
 import { register, unregister } from "../commands/registry";
 import { selectError, useStore, type Tab } from "../state/store";
-import { PLUGIN_RUN_EVENT } from "./bridge";
-import { applyPluginCommands, rescanPlugins } from "./host";
+import { PLUGIN_RUN_EVENT, type PluginRescanInfo } from "./bridge";
+import { applyPluginCommands, rescanPlugins, setReviewBridge } from "./host";
 
 const invokeMock = vi.mocked(invoke);
 const registerMock = vi.mocked(register);
@@ -78,6 +78,40 @@ describe("rescanPlugins", () => {
 
     await expect(rescanPlugins()).resolves.toBeUndefined();
     expect(selectError(useStore.getState())).not.toBeNull();
+  });
+
+  it("the accept command opens the review dialog instead of accepting", async () => {
+    invokeMock.mockResolvedValueOnce([
+      {
+        id: "example",
+        name: "Example",
+        version: "0.1.0",
+        permissions: ["fs.read"],
+        accepted: false,
+      },
+    ]);
+    const opened: PluginRescanInfo[] = [];
+    setReviewBridge((plugin) => opened.push(plugin));
+    try {
+      await rescanPlugins();
+
+      const command = registerMock.mock.calls.find(
+        (call) => call[0].id === "plugins.accept.example",
+      )?.[0];
+      command?.run();
+
+      expect(opened).toEqual([
+        {
+          id: "example",
+          name: "Example",
+          version: "0.1.0",
+          permissions: ["fs.read"],
+          accepted: false,
+        },
+      ]);
+    } finally {
+      setReviewBridge(null);
+    }
   });
 });
 
