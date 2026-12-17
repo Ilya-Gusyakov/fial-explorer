@@ -109,6 +109,7 @@ body,
 #root {
   height: 100%;
   margin: 0;
+  background: transparent;
 }
 
 .app {
@@ -1478,10 +1479,10 @@ body,
     linear-gradient(var(--fx-glass-bg), var(--fx-glass-bg)) padding-box,
     linear-gradient(
         145deg,
-        var(--fx-glass-edge-hi),
-        var(--fx-glass-edge) 34%,
-        var(--fx-glass-edge-lo) 62%,
-        var(--fx-glass-edge-hi2)
+        var(--fx-glass-edge-hi) 0%,
+        var(--fx-glass-edge) 14%,
+        var(--fx-glass-edge-lo) 52%,
+        var(--fx-glass-edge-hi2) 100%
       )
       border-box;
   backdrop-filter: var(--fx-glass-filter);
@@ -1504,7 +1505,9 @@ body,
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.045), transparent 18%);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.10), transparent 20%),
+    linear-gradient(115deg, transparent 14%, rgba(255, 255, 255, 0.07) 21%, transparent 29%);
   pointer-events: none;
 }
 
@@ -1517,10 +1520,10 @@ body,
     linear-gradient(var(--fx-glass-bg-strong), var(--fx-glass-bg-strong)) padding-box,
     linear-gradient(
         145deg,
-        var(--fx-glass-edge-hi),
-        var(--fx-glass-edge) 34%,
-        var(--fx-glass-edge-lo) 62%,
-        var(--fx-glass-edge-hi2)
+        var(--fx-glass-edge-hi) 0%,
+        var(--fx-glass-edge) 14%,
+        var(--fx-glass-edge-lo) 52%,
+        var(--fx-glass-edge-hi2) 100%
       )
       border-box;
   clip-path: inset(0 round var(--fx-radius-xl));

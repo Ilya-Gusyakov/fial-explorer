@@ -15,7 +15,8 @@
         "width": 1280,
         "height": 800,
         "browserAcceleratorKeys": false,
-        "decorations": false
+        "decorations": false,
+        "transparent": true
       }
     ],
     "security": {
