@@ -14,7 +14,8 @@
         "title": "Fial Explorer",
         "width": 1280,
         "height": 800,
-        "browserAcceleratorKeys": false
+        "browserAcceleratorKeys": false,
+        "decorations": false
       }
     ],
     "security": {

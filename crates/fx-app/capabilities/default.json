@@ -2,5 +2,11 @@
   "identifier": "default",
   "description": "Capability of the main window and the hidden plugin sandbox.",
   "windows": ["main", "plugin-sandbox"],
-  "permissions": ["core:default"]
+  "permissions": [
+    "core:default",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-close",
+    "core:window:allow-start-dragging"
+  ]
 }

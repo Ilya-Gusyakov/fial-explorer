@@ -12,7 +12,7 @@
       "--fx-row-h": "28px",
       "--fx-radius": "6px",
       "--fx-font-ui": "\"Segoe UI\", system-ui, sans-serif",
-      "--fx-font-mono": "\"Cascadia Mono\", Consolas, monospace"
+      "--fx-font-mono": "\"JetBrains Mono\", \"Cascadia Mono\", Consolas, monospace"
     }
   },
   {
@@ -28,7 +28,7 @@
       "--fx-row-h": "28px",
       "--fx-radius": "6px",
       "--fx-font-ui": "\"Segoe UI\", system-ui, sans-serif",
-      "--fx-font-mono": "\"Cascadia Mono\", Consolas, monospace"
+      "--fx-font-mono": "\"JetBrains Mono\", \"Cascadia Mono\", Consolas, monospace"
     }
   },
   {
@@ -54,8 +54,8 @@
       "--fx-glass-filter": "blur(24px) saturate(160%)",
       "--fx-glass-shadow": "0 18px 45px rgba(0, 0, 0, 0.45)",
       "--fx-app-bg": "radial-gradient(900px 600px at 12% 0%, rgba(45, 212, 191, 0.28), transparent 60%), radial-gradient(800px 500px at 88% 10%, rgba(129, 140, 248, 0.28), transparent 60%), radial-gradient(700px 600px at 70% 100%, rgba(251, 146, 60, 0.18), transparent 60%), radial-gradient(600px 400px at 10% 90%, rgba(236, 72, 153, 0.16), transparent 60%), #0b1a1f",
-      "--fx-font-ui": "\"Segoe UI Variable\", \"Segoe UI\", system-ui, sans-serif",
-      "--fx-font-mono": "\"Cascadia Mono\", Consolas, monospace"
+      "--fx-font-ui": "\"Manrope\", \"Segoe UI Variable\", \"Segoe UI\", system-ui, sans-serif",
+      "--fx-font-mono": "\"JetBrains Mono\", \"Cascadia Mono\", Consolas, monospace"
     }
   },
   {
@@ -81,8 +81,8 @@
       "--fx-glass-filter": "blur(24px) saturate(140%)",
       "--fx-glass-shadow": "0 18px 45px rgba(48, 60, 80, 0.18)",
       "--fx-app-bg": "radial-gradient(900px 600px at 15% 0%, rgba(94, 234, 212, 0.35), transparent 60%), radial-gradient(800px 500px at 90% 5%, rgba(165, 180, 252, 0.40), transparent 60%), radial-gradient(700px 500px at 75% 100%, rgba(253, 186, 116, 0.35), transparent 60%), #f4f1ea",
-      "--fx-font-ui": "\"Segoe UI Variable\", \"Segoe UI\", system-ui, sans-serif",
-      "--fx-font-mono": "\"Cascadia Mono\", Consolas, monospace"
+      "--fx-font-ui": "\"Manrope\", \"Segoe UI Variable\", \"Segoe UI\", system-ui, sans-serif",
+      "--fx-font-mono": "\"JetBrains Mono\", \"Cascadia Mono\", Consolas, monospace"
     }
   }
 ]

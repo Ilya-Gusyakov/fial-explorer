@@ -29,6 +29,7 @@ import { FileList } from "./components/FileList";
 import { PreviewPane } from "./components/PreviewPane";
 import { SearchOverlay } from "./components/SearchOverlay";
 import { Tabs } from "./components/Tabs";
+import { TitleBar } from "./components/TitleBar";
 import {
   cancelOp,
   listDrives,
@@ -508,6 +509,7 @@ export default function App() {
 
   return (
     <div className="app">
+      <TitleBar />
       <div className="pathbar">
         <div className="drives">
           {drives.map((drive) => (
