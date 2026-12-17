@@ -552,7 +552,7 @@ export default function App() {
           activePath={activePath}
           bookmarks={bookmarks}
           isHomeView={isHome}
-          onHome={() => void openTab("")}
+          onHome={() => void useStore.getState().loadDir("")}
           onOpen={(path) => void useStore.getState().loadDir(path)}
           onAddBookmark={() => addCurrentBookmark(activePath)}
           onRemoveBookmark={removeCurrentBookmark}

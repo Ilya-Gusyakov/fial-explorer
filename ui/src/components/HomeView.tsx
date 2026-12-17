@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { sysMetrics, type Drive, type SysMetrics } from "../fs/api";
+import { fileIcons, sysMetrics, type Drive, type SysMetrics } from "../fs/api";
 import { formatSize } from "../format";
 import { splitPath } from "../path/breadcrumbs";
 
@@ -12,8 +12,18 @@ interface HomeViewProps {
   onOpen: (path: string) => void;
 }
 
-/** How often the CPU/RAM/GPU gauges poll the backend. */
+/** How often the CPU/RAM/GPU meters poll the backend. */
 const METRICS_POLL_MS = 1500;
+/** Samples kept for the sparklines (~1 minute of history). */
+const HISTORY_LEN = 40;
+
+interface History {
+  cpu: (number | null)[];
+  mem: (number | null)[];
+  gpu: (number | null)[];
+}
+
+const EMPTY_HISTORY: History = { cpu: [], mem: [], gpu: [] };
 
 function percentOf(used: number, total: number | null): number {
   if (total === null || total <= 0) {
@@ -22,22 +32,35 @@ function percentOf(used: number, total: number | null): number {
   return Math.min(100, Math.max(0, (used / total) * 100));
 }
 
+function pushSample(list: (number | null)[], value: number | null): (number | null)[] {
+  const next = [...list, value];
+  return next.length > HISTORY_LEN ? next.slice(next.length - HISTORY_LEN) : next;
+}
+
 /**
- * Home dashboard: live CPU/RAM/GPU gauges, drives with fill bars (click to
- * open) and quick links to the home folder and bookmarks. Shown when the
- * active pane has the empty home path.
+ * Home dashboard: drive cards with fill bars and icons first, quick links
+ * next, and the CPU/RAM/GPU load demoted to a quiet sparkline strip at the
+ * bottom. Shown when the active pane has the empty home path.
  */
 export function HomeView({ drives, homePath, bookmarks, onOpen }: HomeViewProps) {
   const [metrics, setMetrics] = useState<SysMetrics | null>(null);
+  const [history, setHistory] = useState<History>(EMPTY_HISTORY);
+  const [diskIcons, setDiskIcons] = useState<Record<string, string | null>>({});
 
   useEffect(() => {
     let cancelled = false;
     const poll = () => {
       sysMetrics()
         .then((next) => {
-          if (!cancelled) {
-            setMetrics(next);
+          if (cancelled) {
+            return;
           }
+          setMetrics(next);
+          setHistory((previous) => ({
+            cpu: pushSample(previous.cpu, next.cpuPercent),
+            mem: pushSample(previous.mem, next.memPercent),
+            gpu: pushSample(previous.gpu, next.gpuPercent),
+          }));
         })
         .catch((err) => {
           console.error("fx_sys_metrics failed", err);
@@ -51,26 +74,31 @@ export function HomeView({ drives, homePath, bookmarks, onOpen }: HomeViewProps)
     };
   }, []);
 
+  // Drive roots get their shell icon (the same one Explorer shows); the
+  // vector drive glyph stays as a fallback while loading or when absent.
+  const driveKey = drives.map((drive) => drive.path).join("\u0000");
+  useEffect(() => {
+    if (driveKey === "") {
+      return;
+    }
+    let cancelled = false;
+    fileIcons(driveKey.split("\u0000"))
+      .then((map) => {
+        if (!cancelled) {
+          setDiskIcons(map);
+        }
+      })
+      .catch((err) => {
+        console.error("fx_file_icons (drives) failed", err);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [driveKey]);
+
   return (
     <div className="home">
       <div className="home__inner">
-        <section className="home__section">
-          <h2 className="home__heading">Система</h2>
-          <div className="gauges">
-            <Gauge label="CPU" value={metrics?.cpuPercent ?? null} />
-            <Gauge
-              label="RAM"
-              value={metrics?.memPercent ?? null}
-              detail={
-                metrics === null
-                  ? undefined
-                  : `${formatSize(metrics.memUsedBytes, "file")} из ${formatSize(metrics.memTotalBytes, "file")}`
-              }
-            />
-            <Gauge label="GPU" value={metrics?.gpuPercent ?? null} />
-          </div>
-        </section>
-
         <section className="home__section">
           <h2 className="home__heading">Диски</h2>
           {drives.length === 0 ? (
@@ -84,6 +112,7 @@ export function HomeView({ drives, homePath, bookmarks, onOpen }: HomeViewProps)
                   ? drive.totalBytes! - drive.freeBytes!
                   : 0;
                 const used = percentOf(usedBytes, drive.totalBytes);
+                const icon = diskIcons[drive.path];
                 return (
                   <button
                     key={drive.path}
@@ -92,24 +121,38 @@ export function HomeView({ drives, homePath, bookmarks, onOpen }: HomeViewProps)
                     title={`Открыть ${drive.path}`}
                     onClick={() => onOpen(drive.path)}
                   >
-                    <span className="disk__top">
-                      <span className="disk__name">{drive.label}</span>
-                      <span className="disk__percent">
-                        {ready ? `${Math.round(used)}%` : "—"}
+                    <span className="disk__icon" aria-hidden="true">
+                      {icon ? (
+                        <img
+                          className="disk__img"
+                          src={icon}
+                          alt=""
+                          draggable={false}
+                        />
+                      ) : (
+                        <DriveGlyph />
+                      )}
+                    </span>
+                    <span className="disk__main">
+                      <span className="disk__top">
+                        <span className="disk__name">{drive.label}</span>
+                        <span className="disk__percent">
+                          {ready ? `${Math.round(used)}%` : "—"}
+                        </span>
                       </span>
-                    </span>
-                    <span className="disk__bar" aria-hidden="true">
-                      <span
-                        className={
-                          used >= 90 ? "disk__fill disk__fill--full" : "disk__fill"
-                        }
-                        style={{ width: `${used}%` }}
-                      />
-                    </span>
-                    <span className="disk__info">
-                      {ready
-                        ? `Свободно ${formatSize(drive.freeBytes!, "file")} из ${formatSize(drive.totalBytes!, "file")}`
-                        : "Носитель не готов"}
+                      <span className="disk__bar" aria-hidden="true">
+                        <span
+                          className={
+                            used >= 90 ? "disk__fill disk__fill--full" : "disk__fill"
+                          }
+                          style={{ width: `${used}%` }}
+                        />
+                      </span>
+                      <span className="disk__info">
+                        {ready
+                          ? `Свободно ${formatSize(drive.freeBytes!, "file")} из ${formatSize(drive.totalBytes!, "file")}`
+                          : "Носитель не готов"}
+                      </span>
                     </span>
                   </button>
                 );
@@ -146,48 +189,124 @@ export function HomeView({ drives, homePath, bookmarks, onOpen }: HomeViewProps)
             </div>
           </section>
         )}
+
+        <section className="home__section home__section--sys">
+          <h2 className="home__heading">Система</h2>
+          <div className="sys-row">
+            <Sparkline
+              label="CPU"
+              value={metrics?.cpuPercent ?? null}
+              points={history.cpu}
+            />
+            <Sparkline
+              label="RAM"
+              value={metrics?.memPercent ?? null}
+              points={history.mem}
+              detail={
+                metrics === null
+                  ? undefined
+                  : `${formatSize(metrics.memUsedBytes, "file")} из ${formatSize(metrics.memTotalBytes, "file")}`
+              }
+            />
+            <Sparkline
+              label="GPU"
+              value={metrics?.gpuPercent ?? null}
+              points={history.gpu}
+            />
+          </div>
+        </section>
       </div>
     </div>
   );
 }
 
-/** Ring gauge for one load metric; null renders as a dash (no data). */
-function Gauge({
+/** Fallback vector drive glyph while the shell icon is loading or absent. */
+function DriveGlyph() {
+  return (
+    <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
+      <rect
+        x="2.5"
+        y="6"
+        width="23"
+        height="16"
+        rx="3"
+        fill="none"
+        stroke="var(--fx-muted)"
+        strokeWidth="1.8"
+      />
+      <path
+        d="M6.5 18h8"
+        fill="none"
+        stroke="var(--fx-muted)"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+      <circle cx="20.5" cy="18" r="1.4" fill="var(--fx-muted)" />
+    </svg>
+  );
+}
+
+/**
+ * Compact load meter: label, current percent and a 40-sample sparkline.
+ * Deliberately quiet — lives under the drives, not competing with them.
+ */
+function Sparkline({
   label,
   value,
+  points,
   detail,
 }: {
   label: string;
   value: number | null;
+  points: (number | null)[];
   detail?: string;
 }) {
-  const radius = 34;
-  const circumference = 2 * Math.PI * radius;
-  const clamped = value === null ? 0 : Math.min(100, Math.max(0, value));
-  const dash = (clamped / 100) * circumference;
+  const width = 120;
+  const height = 28;
+  const values = points.map((point) => (point === null ? null : Math.min(100, Math.max(0, point))));
+
+  // Walk the samples from the right edge so a fresh meter grows leftwards.
+  const coords: Array<{ x: number; y: number; value: number }> = [];
+  const n = values.length;
+  for (let i = 0; i < n; i += 1) {
+    const v = values[i] ?? null;
+    if (v === null) {
+      continue;
+    }
+    const x = width - ((n - 1 - i) / Math.max(1, HISTORY_LEN - 1)) * width;
+    const y = height - 1 - (v / 100) * (height - 2);
+    coords.push({ x: Math.max(0, x), y, value: v });
+  }
+
+  const line = coords
+    .map((point, index) => `${index === 0 ? "M" : "L"}${point.x.toFixed(1)} ${point.y.toFixed(1)}`)
+    .join(" ");
+  const area =
+    coords.length > 1
+      ? `${line} L${coords[coords.length - 1]!.x.toFixed(1)} ${height} L${coords[0]!.x.toFixed(1)} ${height} Z`
+      : "";
+
   const level =
-    value === null ? "" : value >= 90 ? " gauge--high" : value >= 75 ? " gauge--warn" : "";
+    value === null ? "" : value >= 90 ? " sys-meter--high" : value >= 75 ? " sys-meter--warn" : "";
 
   return (
-    <div className={`gauge${level}`}>
-      <div className="gauge__dial">
-        <svg viewBox="0 0 84 84" width="84" height="84" aria-hidden="true">
-          <circle className="gauge__track" cx="42" cy="42" r={radius} />
-          <circle
-            className="gauge__value"
-            cx="42"
-            cy="42"
-            r={radius}
-            strokeDasharray={`${dash} ${circumference - dash}`}
-            transform="rotate(-90 42 42)"
-          />
-        </svg>
-        <span className="gauge__num">
+    <div className={`sys-meter${level}`}>
+      <div className="sys-meter__head">
+        <span className="sys-meter__label">{label}</span>
+        <span className="sys-meter__value">
           {value === null ? "—" : `${Math.round(value)}%`}
         </span>
       </div>
-      <div className="gauge__label">{label}</div>
-      {detail !== undefined && <div className="gauge__detail">{detail}</div>}
+      <svg
+        className="spark"
+        viewBox={`0 0 ${width} ${height}`}
+        preserveAspectRatio="none"
+        aria-hidden="true"
+      >
+        {area !== "" && <path className="spark__area" d={area} />}
+        {line !== "" && <path className="spark__line" d={line} />}
+      </svg>
+      {detail !== undefined && <div className="sys-meter__detail">{detail}</div>}
     </div>
   );
 }

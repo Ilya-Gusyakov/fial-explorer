@@ -86,6 +86,36 @@ fn encode_png(width: u32, height: u32, rgba: &[u8]) -> Result<Vec<u8>, String> {
 
 #[cfg(windows)]
 fn shell_icon_rgba(path: &str) -> Option<RgbaIcon> {
+    use windows_sys::Win32::System::Com::{
+        COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoUninitialize,
+    };
+
+    // The shell icon lookup goes through COM and is not meant to run on two
+    // threads at once: serialize the calls and initialise COM for the thread.
+    static SHELL_LOCK: Mutex<()> = Mutex::new(());
+    let _guard = SHELL_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let init = unsafe {
+        CoInitializeEx(
+            std::ptr::null(),
+            (COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) as u32,
+        )
+    };
+    // S_OK (0) and S_FALSE (1) both mean this thread must balance with
+    // CoUninitialize; any failure (already initialised in another mode) skips it.
+    let owns_com = init == 0 || init == 1;
+    let result = shell_icon_locked(path);
+    if owns_com {
+        unsafe {
+            CoUninitialize();
+        }
+    }
+    result
+}
+
+#[cfg(windows)]
+fn shell_icon_locked(path: &str) -> Option<RgbaIcon> {
     use std::ffi::OsStr;
     use std::mem::{size_of, zeroed};
     use std::os::windows::ffi::OsStrExt;
@@ -324,6 +354,15 @@ mod tests {
             &url[..url.len().min(40)]
         );
         assert!(url.len() > 100);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn drive_root_has_a_shell_icon() {
+        let drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".to_owned());
+        let root = format!("{drive}\\");
+        let url = app_icon_data_url(&root).expect("shell icon for the system drive");
+        assert!(url.starts_with("data:image/png;base64,"));
     }
 
     #[test]

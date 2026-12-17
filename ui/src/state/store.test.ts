@@ -556,3 +556,21 @@ describe("home tab", () => {
     expect(selectEntries(useStore.getState())).toEqual([]);
   });
 });
+
+describe("home tab reuse", () => {
+  it("repeated openTab('') keeps a single home tab", async () => {
+    useStore.setState({ tabs: [], activeId: null });
+    await useStore.getState().openTab("");
+    await useStore.getState().openTab("");
+    expect(useStore.getState().tabs).toHaveLength(1);
+  });
+
+  it("navigating a home tab to a drive turns it into that folder", async () => {
+    useStore.setState({ tabs: [], activeId: null });
+    listDir.mockResolvedValueOnce([]);
+    await useStore.getState().openTab("");
+    await useStore.getState().loadDir("C:\\");
+    expect(useStore.getState().tabs).toHaveLength(1);
+    expect(tabPath(useStore.getState().tabs[0]!)).toBe("C:\\");
+  });
+});
