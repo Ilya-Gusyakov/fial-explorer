@@ -10,6 +10,7 @@ fn main() {
         .manage(CancelRegistry::default())
         .manage(commands::FuzzyIndexCache::default())
         .manage(MetaState::default())
+        .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             commands::fx_list_dir,
             commands::fx_list_drives,
@@ -23,6 +24,7 @@ fn main() {
             commands::fx_search,
             commands::fx_fuzzy_search,
             commands::fx_read_preview,
+            commands::fx_open_path,
             commands::fx_load_config,
             commands::fx_save_config,
             commands::fx_hotkeys_path,

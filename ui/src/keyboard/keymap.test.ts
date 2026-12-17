@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+﻿import { describe, expect, it } from "vitest";
 
 import { chordFromEvent, matchChord, type ChordEvent } from "./keymap";
 
@@ -45,8 +45,8 @@ describe("matchChord", () => {
   });
 
   it("matches through a non-latin layout via e.code", () => {
-    // On a Russian layout Ctrl+W arrives as e.key = "ц".
-    expect(matchChord(ev("ц", { ctrlKey: true }, "KeyW"), "Ctrl+W")).toBe(true);
+    // On a Russian layout Ctrl+W arrives as e.key = "С†".
+    expect(matchChord(ev("С†", { ctrlKey: true }, "KeyW"), "Ctrl+W")).toBe(true);
   });
 
   it("matches digits via e.code", () => {
@@ -96,3 +96,5 @@ describe("chordFromEvent", () => {
     expect(matchChord(event, chord as string)).toBe(true);
   });
 });
+
+

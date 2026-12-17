@@ -20,6 +20,7 @@ import {
   loadHotkeys,
   metaSearch,
   movePath,
+  openEntry,
   readPreview,
   removeTag,
   renamePath,
@@ -177,6 +178,7 @@ describe("mutating commands", () => {
     await copyPath("C:\\a", "C:\\b", 7);
     await movePath("C:\\a", "C:\\b", 8);
     await cancelOp(7);
+    await openEntry("C:\\tmp\\report.txt");
 
     expect(invokeMock).toHaveBeenNthCalledWith(1, "fx_create_dir", {
       parent: "C:\\tmp",
@@ -197,6 +199,9 @@ describe("mutating commands", () => {
       opId: 8,
     });
     expect(invokeMock).toHaveBeenNthCalledWith(5, "fx_cancel_op", { opId: 7 });
+    expect(invokeMock).toHaveBeenNthCalledWith(6, "fx_open_path", {
+      path: "C:\\tmp\\report.txt",
+    });
   });
 });
 

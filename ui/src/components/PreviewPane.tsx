@@ -8,7 +8,7 @@
 // keep working without them.
 
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   addTag,
@@ -61,6 +61,25 @@ function MetaSection({ path }: { path: string }) {
   const [meta, setMeta] = useState<EntryMeta>(EMPTY_META);
   const [noteDraft, setNoteDraft] = useState("");
   const [tagDraft, setTagDraft] = useState("");
+  // Mirrors of the state for the flush effect, which must run on the OLD
+  // values when the path (or the whole section) goes away.
+  const noteDraftRef = useRef("");
+  const savedNoteRef = useRef<string | null>(null);
+  noteDraftRef.current = noteDraft;
+  savedNoteRef.current = meta.note;
+
+  const saveNote = (text: string): Promise<void> =>
+    setNote(path, text)
+      .then(() => {
+        setMeta((current) => ({
+          ...current,
+          note: text === "" ? null : text,
+        }));
+        notifyMetaChanged();
+      })
+      .catch((err) => {
+        console.error("fx_meta_set_note failed", err);
+      });
 
   // Re-read on selection change; a failure leaves the section functional but
   // empty (saves still go out and may succeed on the next attempt).
@@ -95,22 +114,31 @@ function MetaSection({ path }: { path: string }) {
       return;
     }
     const timer = setTimeout(() => {
-      setNote(path, noteDraft)
-        .then(() => {
-          setMeta((current) => ({
-            ...current,
-            note: noteDraft === "" ? null : noteDraft,
-          }));
-          notifyMetaChanged();
-        })
-        .catch((err) => {
-          console.error("fx_meta_set_note failed", err);
-        });
+      void saveNote(noteDraft);
     }, NOTE_DEBOUNCE_MS);
     return () => {
       clearTimeout(timer);
     };
+    // saveNote closes over the current path and setters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [noteDraft, meta.note, path]);
+
+  // A selection switch (or closing the pane) must not swallow the typed note:
+  // the debounced timer is cleared by the effect above, so the flush here
+  // saves whatever differs from the stored value, using the OLD path.
+  useEffect(() => {
+    return () => {
+      const draft = noteDraftRef.current;
+      const saved = savedNoteRef.current ?? "";
+      if (draft !== saved) {
+        void setNote(path, draft)
+          .then(notifyMetaChanged)
+          .catch((err) => {
+            console.error("fx_meta_set_note (flush) failed", err);
+          });
+      }
+    };
+  }, [path]);
 
   const submitTag = () => {
     const tag = tagDraft.trim();
@@ -245,10 +273,20 @@ export function PreviewPane({ entry }: { entry: Entry | null }) {
     };
   }, [path]);
 
-  if (entry === null || kind === "none") {
+  if (entry === null) {
     return (
       <div className="preview">
         <div className="preview__empty">Нет превью</div>
+      </div>
+    );
+  }
+
+  if (kind === "none") {
+    return (
+      <div className="preview">
+        <div className="preview__name">{entry.name}</div>
+        <div className="preview__empty">Нет превью</div>
+        <MetaSection path={entry.path} />
       </div>
     );
   }

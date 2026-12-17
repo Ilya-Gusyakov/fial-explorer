@@ -12,6 +12,7 @@ fx-meta = { path = "../fx-meta" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri = { version = "2", features = ["protocol-asset"] }
+tauri-plugin-opener = "2"
 
 # The tauri CLI enables this for `tauri build`; with plain cargo it must be
 # passed explicitly (`cargo build --release --features custom-protocol`),

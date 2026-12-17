@@ -2,7 +2,6 @@
 //
 // Matching must work through non-latin keyboard layouts, so a chord key is
 // compared against both `event.key` and `event.code` (KeyW → "w", Digit1 → "1").
-
 export interface ChordEvent {
   key: string;
   code: string;
@@ -79,6 +78,38 @@ function pressedKeys(event: ChordEvent): string[] {
     pressed.push(code.slice(5));
   }
   return pressed;
+}
+
+/** Is the keyboard focus inside a text-editing element?
+ *
+ * Global chords (Backspace, Enter, arrows, Delete) must not fire while the
+ * user types in a note textarea or a tag input: the keys belong to the text.
+ * Modifier chords are skipped too — Ctrl+C inside an input must copy text,
+ * not file paths. */
+export function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) {
+    return false;
+  }
+  if (target.isContentEditable || target.hasAttribute("contenteditable")) {
+    return true;
+  }
+  const tag = target.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+}
+
+/** Serializes a mouse button press into the chord notation.
+ *
+ * Only the browser-side extra buttons are bindable: button 3 is "Back"
+ * (XButton1), button 4 is "Forward" (XButton2). Everything else is a primary
+ * click or an unnumbered side button — `null`. */
+export function mouseChordFromEvent(event: { button: number }): string | null {
+  if (event.button === 3) {
+    return "Mouse4";
+  }
+  if (event.button === 4) {
+    return "Mouse5";
+  }
+  return null;
 }
 
 const CHORD_MODIFIERS = [

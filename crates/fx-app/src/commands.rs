@@ -18,6 +18,7 @@ use fx_core::{
 use fx_meta::{EntryMeta, EntryMetaBulk, MetaHit, MetaStore};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
+use tauri_plugin_opener::OpenerExt;
 
 use crate::plugins::{self, PluginInfo};
 
@@ -494,6 +495,15 @@ pub fn fx_meta_search(
     max_results: usize,
 ) -> Result<Vec<MetaHit>, FsError> {
     with_meta(&state, &app, |store| store.search(&query, max_results))
+}
+
+#[tauri::command]
+pub fn fx_open_path(app: AppHandle, path: String) -> Result<(), FsError> {
+    // Opens with the system default handler: Notepad for .txt, Explorer for
+    // .exe/.lnk and so on. Rust-side call, no capability needed.
+    app.opener()
+        .open_path(path, None::<&str>)
+        .map_err(|err| FsError::Io(err.to_string()))
 }
 
 #[tauri::command]

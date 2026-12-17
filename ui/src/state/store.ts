@@ -7,7 +7,7 @@
 
 import { create } from "zustand";
 
-import { listDir, type Entry } from "../fs/api";
+import { listDir, openEntry, type Entry } from "../fs/api";
 import { renameEntry, runOps } from "../fs/ops";
 
 /** One half of a split listing inside a tab. */
@@ -310,6 +310,9 @@ export const useStore = create<ExplorerState>()((set, get) => {
 
     activateEntry: async (entry) => {
       if (entry.kind === "file") {
+        // Launch with the system default handler: the explorer shows
+        // directories, files open in their apps.
+        await openEntry(entry.path);
         return;
       }
       // A symlink may lead anywhere; `list_dir` rejects the file targets and the

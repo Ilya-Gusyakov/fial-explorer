@@ -133,6 +133,11 @@ export function deletePath(path: string, permanent: boolean): Promise<void> {
   return invoke<void>("fx_delete", { path, permanent });
 }
 
+/** Launches `path` with the system default handler (open file from the list). */
+export function openEntry(path: string): Promise<void> {
+  return invoke<void>("fx_open_path", { path });
+}
+
 /** Copy/move return as soon as the worker thread starts; progress arrives as events. */
 export function copyPath(
   src: string,

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 
 import { hotkeysPath } from "../fs/api";
-import { chordFromEvent } from "../keyboard/keymap";
+import { chordFromEvent, mouseChordFromEvent } from "../keyboard/keymap";
 import { useKeymap } from "../keyboard/useKeymap";
 import {
   ACTION_DEFAULTS,
@@ -52,11 +52,18 @@ export function SettingsDialog({ keymap, onChange, onClose }: SettingsDialogProp
     return map;
   }, [conflictsByChord]);
 
-  // While capturing, the next keydown becomes the new chord; Escape cancels.
+  // While capturing, the next keydown (or a side mouse button) becomes the new
+  // chord; Escape cancels.
   useEffect(() => {
     if (capturing === null) {
       return;
     }
+    const finish = (chord: string): void => {
+      onChange(
+        pruneDefaults(ACTION_DEFAULTS, { ...keymap, [capturing]: chord }),
+      );
+      setCapturing(null);
+    };
     const onKeyDown = (event: KeyboardEvent): void => {
       event.preventDefault();
       const chord = chordFromEvent(event);
@@ -67,14 +74,25 @@ export function SettingsDialog({ keymap, onChange, onClose }: SettingsDialogProp
         setCapturing(null);
         return;
       }
-      onChange(
-        pruneDefaults(ACTION_DEFAULTS, { ...keymap, [capturing]: chord }),
-      );
-      setCapturing(null);
+      finish(chord);
+    };
+    // Side mouse buttons are bindable chords; the capture must swallow them
+    // before the webview turns XButton1 into "history back".
+    const onMouseDown = (event: MouseEvent): void => {
+      const chord = mouseChordFromEvent(event);
+      if (chord !== null) {
+        event.preventDefault();
+        event.stopPropagation();
+        finish(chord);
+      }
     };
 
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("mousedown", onMouseDown, true);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("mousedown", onMouseDown, true);
+    };
   }, [capturing, keymap, onChange]);
 
   // While capturing every key belongs to the capture, not to the dialog.

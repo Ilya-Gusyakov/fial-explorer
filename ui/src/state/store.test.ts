@@ -13,6 +13,7 @@ import type { Entry } from "../fs/api";
 
 vi.mock("../fs/api", () => ({
   listDir: vi.fn(),
+  openEntry: vi.fn(),
 }));
 
 vi.mock("../fs/ops", () => ({
@@ -21,7 +22,7 @@ vi.mock("../fs/ops", () => ({
   renameEntry: vi.fn(),
 }));
 
-const { listDir } = vi.mocked(await import("../fs/api"));
+const { listDir, openEntry } = vi.mocked(await import("../fs/api"));
 const { runOps, renameEntry } = vi.mocked(await import("../fs/ops"));
 
 function entry(path: string, kind: Entry["kind"] = "file"): Entry {
@@ -208,13 +209,14 @@ describe("navigation", () => {
     expect(tabPath(onlyTab())).toBe("C:\\a\\sub");
   });
 
-  it("activateEntry ignores plain files", async () => {
+  it("activateEntry opens plain files with the system handler", async () => {
     await useStore.getState().openTab("C:\\a");
     const calls = listDir.mock.calls.length;
 
     await useStore.getState().activateEntry(entry("C:\\a\\x.txt", "file"));
 
     expect(listDir.mock.calls.length).toBe(calls);
+    expect(openEntry).toHaveBeenCalledWith("C:\\a\\x.txt");
   });
 
   it("goUp walks to the parent directory", async () => {
