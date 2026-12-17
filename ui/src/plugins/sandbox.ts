@@ -12,10 +12,12 @@ import {
   PLUGIN_LOAD_EVENT,
   PLUGIN_RESULT_EVENT,
   PLUGIN_RUN_EVENT,
+  PLUGIN_UNLOAD_EVENT,
   type PluginCommandsPayload,
   type PluginManifestInfo,
   type PluginResultPayload,
   type PluginRunPayload,
+  type PluginUnloadPayload,
 } from "./bridge";
 
 interface LoadPayload {
@@ -99,6 +101,20 @@ async function loadPlugin(payload: LoadPayload): Promise<void> {
 
 void getCurrentWebviewWindow().listen<LoadPayload>(PLUGIN_LOAD_EVENT, (event) => {
   void loadPlugin(event.payload);
+});
+
+/** Forgets one plugin's registered handlers after fx://plugin-unload; a
+ * revoked plugin must not stay callable from the sandbox. */
+function dropPluginHandlers(pluginId: string): void {
+  for (const key of handlers.keys()) {
+    if (key.startsWith(`${pluginId}\n`)) {
+      handlers.delete(key);
+    }
+  }
+}
+
+void getCurrentWebviewWindow().listen<PluginUnloadPayload>(PLUGIN_UNLOAD_EVENT, (event) => {
+  dropPluginHandlers(event.payload.id);
 });
 
 void getCurrentWebviewWindow().listen<PluginRunPayload>(PLUGIN_RUN_EVENT, (event) => {

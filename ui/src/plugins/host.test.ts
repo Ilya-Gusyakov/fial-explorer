@@ -16,7 +16,7 @@ import { emit } from "@tauri-apps/api/event";
 import { register, unregister } from "../commands/registry";
 import { selectError, useStore, type Tab } from "../state/store";
 import { PLUGIN_RUN_EVENT, type PluginRescanInfo } from "./bridge";
-import { applyPluginCommands, rescanPlugins, setReviewBridge } from "./host";
+import { applyPluginCommands, rescanPlugins, revokePlugin, setReviewBridge } from "./host";
 
 const invokeMock = vi.mocked(invoke);
 const registerMock = vi.mocked(register);
@@ -112,6 +112,62 @@ describe("rescanPlugins", () => {
     } finally {
       setReviewBridge(null);
     }
+  });
+});
+
+describe("revokePlugin", () => {
+  it("calls the backend, cleans the palette and re-registers the accept command", async () => {
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === "fx_plugins_revoke") {
+        return undefined;
+      }
+      if (command === "fx_plugins_rescan") {
+        return [
+          {
+            id: "example",
+            name: "Example",
+            version: "0.1.0",
+            permissions: [],
+            accepted: false,
+          },
+        ];
+      }
+      return { acceptedPlugins: {} };
+    });
+    applyPluginCommands({
+      pluginId: "example",
+      name: "Example",
+      commands: [{ id: "count-files", title: "Пример" }],
+    });
+    registerMock.mockClear();
+
+    await revokePlugin("example");
+
+    expect(invokeMock).toHaveBeenCalledWith("fx_plugins_revoke", { pluginId: "example" });
+    expect(unregisterMock).toHaveBeenCalledWith("plugin.example.count-files");
+    // The plugin is no longer accepted, so its accept command is back.
+    const ids = registerMock.mock.calls.map((call) => call[0].id);
+    expect(ids).toContain("plugins.accept.example");
+    expect(ids).not.toContain("plugin.example.count-files");
+  });
+
+  it("registers a revoke command for every accepted plugin on rescan", async () => {
+    invokeMock.mockResolvedValueOnce([
+      {
+        id: "known",
+        name: "Known",
+        version: "0.1.0",
+        permissions: [],
+        accepted: true,
+      },
+    ]);
+
+    await rescanPlugins();
+
+    const command = registerMock.mock.calls.find(
+      (call) => call[0].id === "plugins.revoke.known",
+    )?.[0];
+    expect(command?.title).toBe("Отозвать плагин Known");
   });
 });
 

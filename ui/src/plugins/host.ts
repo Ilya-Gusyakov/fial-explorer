@@ -16,14 +16,25 @@ import {
   PLUGIN_RESULT_EVENT,
   buildAcceptCommands,
   buildPluginCommands,
+  buildRevokeCommands,
+  dropPluginCommands,
   pluginCommandId,
+  type PluginCommandRef,
   type PluginCommandsPayload,
   type PluginResultPayload,
   type PluginRescanInfo,
 } from "./bridge";
 
-/** Currently registered palette ids per plugin, for clean re-registration. */
-const registeredByPlugin = new Map<string, string[]>();
+/** Palette commands registered from plugin-commands payloads, keyed by plugin
+ * for clean re-registration and revoke. */
+const registeredCommands: PluginCommandRef[] = [];
+
+/** Unregisters the palette ids of the given plugin commands. */
+function unregisterPaletteIds(commands: PluginCommandRef[]): void {
+  for (const command of commands) {
+    unregister(pluginCommandId(command.pluginId, command.commandId));
+  }
+}
 
 /** Facts of the plugins the last rescan saw, keyed by id; the review dialog
  * reads them when an accept command fires. */
@@ -43,33 +54,52 @@ function activePanePath(): string {
   return tab === undefined ? "" : tabPath(tab);
 }
 
+/** Re-reads the config after the backend rewrote it (accept or revoke). */
+async function refreshAcceptedConfig(): Promise<void> {
+  const config = await loadAppConfig();
+  rememberAcceptedPlugins(config.acceptedPlugins);
+}
+
 /** Accepts one plugin, then re-reads the config the backend has rewritten. */
 export async function acceptPlugin(pluginId: string): Promise<void> {
   try {
     await invoke("fx_plugins_accept", { pluginId });
-    // The backend wrote acceptedPlugins into config.json; refresh the
-    // remembered copy so the next debounced save cannot drop it.
-    const config = await loadAppConfig();
-    rememberAcceptedPlugins(config.acceptedPlugins);
+    refreshAcceptedConfig().catch(() => {});
   } catch (err) {
     useStore.getState().setError(String(err));
   }
   await rescanPlugins();
 }
 
+/**
+ * Revokes one accepted plugin: the backend drops the config record and sends
+ * fx://plugin-unload into the sandbox, the palette loses the plugin's
+ * commands and the accept command is offered again.
+ */
+export async function revokePlugin(pluginId: string): Promise<void> {
+  try {
+    await invoke("fx_plugins_revoke", { pluginId });
+    refreshAcceptedConfig().catch(() => {});
+  } catch (err) {
+    useStore.getState().setError(String(err));
+  }
+  revokePluginCommands(pluginId);
+  await rescanPlugins();
+}
+
 /** Re-registers the palette commands of one plugin-commands payload. */
 export function applyPluginCommands(payload: PluginCommandsPayload): void {
-  const previous = registeredByPlugin.get(payload.pluginId) ?? [];
-  for (const id of previous) {
-    unregister(id);
-  }
+  // The plugin's stale entries leave the list and the palette; the fresh
+  // registration replaces them.
+  const kept = dropPluginCommands(registeredCommands, payload.pluginId);
+  unregisterPaletteIds(
+    registeredCommands.filter((command) => command.pluginId === payload.pluginId),
+  );
 
-  const ids: string[] = [];
-  for (const command of buildPluginCommands([payload])) {
-    const paletteId = pluginCommandId(command.pluginId, command.commandId);
-    ids.push(paletteId);
+  const fresh = buildPluginCommands([payload]);
+  for (const command of fresh) {
     register({
-      id: paletteId,
+      id: pluginCommandId(command.pluginId, command.commandId),
       title: command.title,
       run: () => {
         void emit(PLUGIN_RUN_EVENT, {
@@ -80,7 +110,18 @@ export function applyPluginCommands(payload: PluginCommandsPayload): void {
       },
     });
   }
-  registeredByPlugin.set(payload.pluginId, ids);
+  registeredCommands.length = 0;
+  registeredCommands.push(...kept, ...fresh);
+}
+
+/** Removes every palette command of one plugin (a revoked plugin). */
+export function revokePluginCommands(pluginId: string): void {
+  unregisterPaletteIds(
+    registeredCommands.filter((command) => command.pluginId === pluginId),
+  );
+  const kept = dropPluginCommands(registeredCommands, pluginId);
+  registeredCommands.length = 0;
+  registeredCommands.push(...kept);
 }
 
 /** Scans the plugins folder and registers accept commands for new plugins. */
@@ -107,6 +148,15 @@ export async function rescanPlugins(): Promise<void> {
         if (info !== undefined) {
           reviewBridge?.(info);
         }
+      },
+    });
+  }
+  for (const command of buildRevokeCommands(infos)) {
+    register({
+      id: command.id,
+      title: command.title,
+      run: () => {
+        void revokePlugin(command.pluginId);
       },
     });
   }
