@@ -160,7 +160,9 @@ export default function App() {
         config.keymap,
         iniText,
       );
-      if (seedNeeded) {
+      if (seedNeeded || iniText.trim() === "") {
+        // Seed the file (or create an empty one) so hand edits have a home
+        // from the first launch onward.
         void saveHotkeys(serializeIni(keymapOverrides)).catch((err) => {
           console.error("hotkeys seed failed", err);
         });
