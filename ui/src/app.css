@@ -309,10 +309,10 @@ body,
   min-height: 0;
 }
 
-/* Split view: two panes side by side, preview keeps its fixed column. */
+/* Split view: two panes side by side, the preview dock takes its own width. */
 .workspace.split {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) var(--fx-preview-w);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
 }
 
 .workspace.split .pane + .pane {
@@ -321,6 +321,48 @@ body,
 
 .workspace.split .pane.active {
   box-shadow: inset 0 0 0 1px var(--fx-accent);
+}
+
+/* Preview dock: collapses to zero width and slides in like a droplet when
+ * the selected record has something to show (a preview or meta). Closed, it
+ * also compensates the workspace gap so no empty strip is left behind. */
+.preview-dock {
+  flex-shrink: 0;
+  width: 0;
+  min-height: 0;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  margin-left: calc(-1 * var(--fx-glass-gap));
+  transition:
+    width 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    margin-left 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 160ms ease;
+}
+
+.preview-dock.open {
+  width: var(--fx-preview-w);
+  margin-left: 0;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.preview-dock__inner {
+  display: flex;
+  width: var(--fx-preview-w);
+  height: 100%;
+  transform-origin: right center;
+  transform: translateX(28px) scale(0.94);
+  transition: transform 320ms cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+.preview-dock.open .preview-dock__inner {
+  transform: translateX(0) scale(1);
+}
+
+.preview-dock__inner .preview {
+  width: 100%;
+  height: 100%;
 }
 
 .preview {
@@ -368,12 +410,6 @@ body,
 
 .preview__empty {
   color: var(--fx-muted);
-}
-
-/* Standalone empty state ("Нет превью") sits directly on the panel surface
- * (which is rounded in glass themes), so it needs its own insets. */
-.preview__empty--block {
-  padding: 12px 14px;
 }
 
 .preview__error {
@@ -970,10 +1006,6 @@ body,
   overflow: hidden;
 }
 
-[data-theme^="glass"] .preview {
-  width: var(--fx-preview-w);
-}
-
 [data-theme^="glass"] .workspace.split .pane + .pane {
   border-left: 1px solid var(--fx-glass-border);
 }
@@ -1122,10 +1154,6 @@ body,
 
 [data-theme^="glass"] .preview__text {
   padding: 12px 14px;
-}
-
-[data-theme^="glass"] .preview__empty--block {
-  padding: 14px;
 }
 
 [data-theme^="glass"] .meta {

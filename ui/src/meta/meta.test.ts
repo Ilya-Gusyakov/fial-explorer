@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { colorToken, FOLDER_COLORS, isFolderColor } from "./meta";
+import { colorToken, FOLDER_COLORS, hasMetaContent, isFolderColor } from "./meta";
 
 describe("FOLDER_COLORS", () => {
   it("holds exactly the seven preset values fx-meta accepts", () => {
@@ -34,5 +34,18 @@ describe("isFolderColor", () => {
     expect(isFolderColor("pink")).toBe(false);
     expect(isFolderColor("")).toBe(false);
     expect(isFolderColor("RED")).toBe(false);
+  });
+});
+
+describe("hasMetaContent", () => {
+  it("is false for an empty record", () => {
+    expect(hasMetaContent({ note: null, color: null, tags: [] })).toBe(false);
+    expect(hasMetaContent({ note: "", color: null, tags: [] })).toBe(false);
+  });
+
+  it("is true when a note, a color or a tag is present", () => {
+    expect(hasMetaContent({ note: "hello", color: null, tags: [] })).toBe(true);
+    expect(hasMetaContent({ note: null, color: "red", tags: [] })).toBe(true);
+    expect(hasMetaContent({ note: null, color: null, tags: ["work"] })).toBe(true);
   });
 });

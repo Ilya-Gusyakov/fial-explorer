@@ -20,7 +20,7 @@ import {
   type Entry,
   type EntryMeta,
 } from "../fs/api";
-import { colorToken, FOLDER_COLORS } from "../meta/meta";
+import { colorToken, FOLDER_COLORS, hasMetaContent } from "../meta/meta";
 import { previewKind } from "../preview/kind";
 import { useStore } from "../state/store";
 
@@ -67,11 +67,23 @@ const NOTE_STATUS_TEXT: Record<NoteStatus, string> = {
   error: "Не удалось сохранить",
 };
 
-function MetaSection({ path }: { path: string }) {
+function MetaSection({
+  path,
+  onMetaChange,
+}: {
+  path: string;
+  onMetaChange?: (has: boolean) => void;
+}) {
   const [meta, setMeta] = useState<EntryMeta>(EMPTY_META);
   const [noteDraft, setNoteDraft] = useState("");
   const [tagDraft, setTagDraft] = useState("");
   const [noteStatus, setNoteStatus] = useState<NoteStatus>("idle");
+
+  // Tell the host whether the record has anything to show (note/tags/color):
+  // the preview panel stays collapsed for records without preview and meta.
+  useEffect(() => {
+    onMetaChange?.(hasMetaContent(meta));
+  }, [meta, onMetaChange]);
   // Mirrors of the state for the flush effect, which must run on the OLD
   // values when the path (or the whole section) goes away.
   const noteDraftRef = useRef("");
@@ -96,6 +108,11 @@ function MetaSection({ path }: { path: string }) {
   // empty (saves still go out and may succeed on the next attempt).
   useEffect(() => {
     let cancelled = false;
+    // Do not show the previous entry's meta while the new one is loading.
+    setMeta(EMPTY_META);
+    setNoteDraft("");
+    setTagDraft("");
+    setNoteStatus("idle");
     getEntryMeta(path)
       .then((loaded) => {
         if (!cancelled) {
@@ -291,7 +308,13 @@ function MetaSection({ path }: { path: string }) {
   );
 }
 
-export function PreviewPane({ entry }: { entry: Entry | null }) {
+export function PreviewPane({
+  entry,
+  onMetaContentChange,
+}: {
+  entry: Entry | null;
+  onMetaContentChange?: (has: boolean) => void;
+}) {
   const kind = entry === null ? "none" : previewKind(entry);
   const [text, setText] = useState<TextState>({ state: "idle" });
 
@@ -319,19 +342,16 @@ export function PreviewPane({ entry }: { entry: Entry | null }) {
   }, [path]);
 
   if (entry === null) {
-    return (
-      <div className="preview">
-        <div className="preview__empty preview__empty--block">Нет превью</div>
-      </div>
-    );
+    return null;
   }
 
   if (kind === "none") {
+    // No preview: the panel is only shown when the record has meta or the
+    // user opened it explicitly (palette command); then it is just the meta.
     return (
       <div className="preview">
         <div className="preview__name">{entry.name}</div>
-        <div className="preview__empty preview__empty--block">Нет превью</div>
-        <MetaSection path={entry.path} />
+        <MetaSection path={entry.path} onMetaChange={onMetaContentChange} />
       </div>
     );
   }
@@ -347,7 +367,7 @@ export function PreviewPane({ entry }: { entry: Entry | null }) {
             alt={entry.name}
           />
         </div>
-        <MetaSection path={entry.path} />
+        <MetaSection path={entry.path} onMetaChange={onMetaContentChange} />
       </div>
     );
   }
@@ -367,7 +387,7 @@ export function PreviewPane({ entry }: { entry: Entry | null }) {
           text.content
         )}
       </div>
-      <MetaSection path={entry.path} />
+      <MetaSection path={entry.path} onMetaChange={onMetaContentChange} />
     </div>
   );
 }

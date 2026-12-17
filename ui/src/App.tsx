@@ -11,6 +11,7 @@ import {
   register,
   run,
   setBookmarksBridge,
+  setMetaPanelBridge,
   unregister,
 } from "./commands/registry";
 import { CommandPalette } from "./commands/CommandPalette";
@@ -25,6 +26,7 @@ import {
 import { addBookmark, removeBookmark } from "./bookmarks/bookmarks";
 import { BookmarksPanel } from "./components/BookmarksPanel";
 import { startupOverrides, serializeIni } from "./hotkeys/ini";
+import { previewKind } from "./preview/kind";
 import { FileList } from "./components/FileList";
 import { PreviewPane } from "./components/PreviewPane";
 import { SearchOverlay } from "./components/SearchOverlay";
@@ -144,12 +146,32 @@ export default function App() {
   const [bookmarks, setBookmarks] = useState<string[]>([]);
   const [drives, setDrives] = useState<Drive[]>([]);
   const [toast, setToast] = useState<string | null>(null);
+  const [hasMetaContent, setHasMetaContent] = useState(false);
+  const [forcePreviewOpen, setForcePreviewOpen] = useState(false);
 
   // The path bar and search work on the pane navigation acts on.
   const activePath = activePane?.path ?? "";
   const selectedEntry = entries.find((entry) => entry.path === selection) ?? null;
   const activeTab = tabs.find((tab) => tab.id === activeId) ?? null;
   const panes = activeTab?.panes ?? [];
+  // The preview dock slides in only when there is something to show: a
+  // previewable entry (image/text), a record with meta (note/tags/color) or
+  // an explicit "Заметки и теги" command from the palette.
+  const previewVisible =
+    selectedEntry !== null &&
+    (previewKind(selectedEntry) !== "none" || hasMetaContent || forcePreviewOpen);
+
+  useEffect(() => {
+    // A different selection starts collapsed again; the meta flag is re-sent
+    // by PreviewPane once the new record's meta is loaded.
+    setForcePreviewOpen(false);
+    setHasMetaContent(false);
+  }, [selection]);
+
+  useEffect(() => {
+    setMetaPanelBridge({ open: () => setForcePreviewOpen(true) });
+    return () => setMetaPanelBridge(null);
+  }, []);
 
   useEffect(() => {
     void (async () => {
@@ -554,7 +576,17 @@ export default function App() {
             />
           </div>
         ))}
-        <PreviewPane entry={selectedEntry} />
+        <div
+          className={previewVisible ? "preview-dock open" : "preview-dock"}
+          aria-hidden={!previewVisible}
+        >
+          <div className="preview-dock__inner">
+            <PreviewPane
+              entry={selectedEntry}
+              onMetaContentChange={setHasMetaContent}
+            />
+          </div>
+        </div>
       </div>
       <div className="statusbar">
         {toast !== null && (

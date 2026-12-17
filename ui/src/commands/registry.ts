@@ -169,6 +169,25 @@ function activeTabPath(): string | null {
   return tab === undefined ? null : tabPath(tab);
 }
 
+// A panel open is another host reachable from the palette outside React.
+export interface MetaPanelBridge {
+  open(): void;
+}
+
+let metaPanelBridge: MetaPanelBridge | null = null;
+
+export function setMetaPanelBridge(bridge: MetaPanelBridge | null): void {
+  metaPanelBridge = bridge;
+}
+
+register({
+  id: "meta.edit",
+  title: "Заметки и теги для выбранного",
+  run: () => {
+    metaPanelBridge?.open();
+  },
+});
+
 register({
   id: "bookmarks.add",
   title: "Добавить текущую папку в закладки",

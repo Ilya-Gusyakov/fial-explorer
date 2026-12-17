@@ -24,3 +24,16 @@ export function colorToken(color: string): string {
 export function isFolderColor(color: string): color is FolderColor {
   return (FOLDER_COLORS as readonly string[]).includes(color);
 }
+
+/** True when the record has anything worth showing in the preview panel. */
+export function hasMetaContent(meta: {
+  note: string | null;
+  color: string | null;
+  tags: string[];
+}): boolean {
+  return (
+    (meta.note !== null && meta.note !== "") ||
+    meta.color !== null ||
+    meta.tags.length > 0
+  );
+}
