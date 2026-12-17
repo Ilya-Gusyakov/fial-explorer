@@ -321,7 +321,7 @@ export function PreviewPane({ entry }: { entry: Entry | null }) {
   if (entry === null) {
     return (
       <div className="preview">
-        <div className="preview__empty">Нет превью</div>
+        <div className="preview__empty preview__empty--block">Нет превью</div>
       </div>
     );
   }
@@ -330,7 +330,7 @@ export function PreviewPane({ entry }: { entry: Entry | null }) {
     return (
       <div className="preview">
         <div className="preview__name">{entry.name}</div>
-        <div className="preview__empty">Нет превью</div>
+        <div className="preview__empty preview__empty--block">Нет превью</div>
         <MetaSection path={entry.path} />
       </div>
     );

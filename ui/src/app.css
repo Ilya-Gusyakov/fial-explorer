@@ -370,6 +370,12 @@ body,
   color: var(--fx-muted);
 }
 
+/* Standalone empty state ("Нет превью") sits directly on the panel surface
+ * (which is rounded in glass themes), so it needs its own insets. */
+.preview__empty--block {
+  padding: 12px 14px;
+}
+
 .preview__error {
   padding: 8px 10px;
   color: #ff8f8f;
@@ -1109,9 +1115,30 @@ body,
   border-right: none;
 }
 
-[data-theme^="glass"] .preview__name,
-[data-theme^="glass"] .meta {
+[data-theme^="glass"] .preview__name {
+  padding: 9px 14px;
   border-color: var(--fx-glass-border);
+}
+
+[data-theme^="glass"] .preview__text {
+  padding: 12px 14px;
+}
+
+[data-theme^="glass"] .preview__empty--block {
+  padding: 14px;
+}
+
+[data-theme^="glass"] .meta {
+  padding: 10px 14px;
+  border-color: var(--fx-glass-border);
+}
+
+[data-theme^="glass"] .bookmarks {
+  padding: 6px;
+}
+
+[data-theme^="glass"] .bookmarks__item {
+  border-radius: 10px;
 }
 
 [data-theme^="glass"] .statusbar {
@@ -1121,6 +1148,30 @@ body,
 
 [data-theme^="glass"] .file-list {
   --fx-list-pad-x: 12px;
+}
+
+[data-theme^="glass"] .palette__input {
+  padding: 10px 14px;
+}
+
+[data-theme^="glass"] .dialog__title,
+[data-theme^="glass"] .settings__title,
+[data-theme^="glass"] .plugin-review__title {
+  padding: 9px 14px;
+}
+
+[data-theme^="glass"] .dialog__description,
+[data-theme^="glass"] .plugin-review__body {
+  padding: 12px 14px;
+}
+
+[data-theme^="glass"] .dialog__buttons,
+[data-theme^="glass"] .plugin-review__buttons {
+  padding: 10px 14px;
+}
+
+[data-theme^="glass"] .settings__footer {
+  padding: 10px 14px;
 }
 
 /* Slim scrollbars everywhere; the 10px width matches --fx-scrollbar-w, which
