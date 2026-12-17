@@ -1,37 +1,5 @@
 [
   {
-    "name": "midnight",
-    "base": "dark",
-    "tokens": {
-      "--fx-bg": "#16181d",
-      "--fx-fg": "#e6e6e6",
-      "--fx-muted": "#8a9099",
-      "--fx-border": "#2a2e36",
-      "--fx-accent": "#7a5cff",
-      "--fx-selection": "#2c3240",
-      "--fx-row-h": "28px",
-      "--fx-radius": "6px",
-      "--fx-font-ui": "\"Segoe UI\", system-ui, sans-serif",
-      "--fx-font-mono": "\"JetBrains Mono\", \"Cascadia Mono\", Consolas, monospace"
-    }
-  },
-  {
-    "name": "paper",
-    "base": "light",
-    "tokens": {
-      "--fx-bg": "#f6f5f1",
-      "--fx-fg": "#22242a",
-      "--fx-muted": "#6b7078",
-      "--fx-border": "#d8d5cd",
-      "--fx-accent": "#5b3df5",
-      "--fx-selection": "#e3e0d8",
-      "--fx-row-h": "28px",
-      "--fx-radius": "6px",
-      "--fx-font-ui": "\"Segoe UI\", system-ui, sans-serif",
-      "--fx-font-mono": "\"JetBrains Mono\", \"Cascadia Mono\", Consolas, monospace"
-    }
-  },
-  {
     "name": "glass",
     "base": "dark",
     "tokens": {
@@ -55,6 +23,12 @@
       "--fx-glass-filter": "blur(24px) saturate(160%)",
       "--fx-glass-shadow": "0 18px 45px rgba(0, 0, 0, 0.45)",
       "--fx-app-bg": "radial-gradient(900px 600px at 12% 0%, rgba(45, 212, 191, 0.28), transparent 60%), radial-gradient(800px 500px at 88% 10%, rgba(129, 140, 248, 0.28), transparent 60%), radial-gradient(700px 600px at 70% 100%, rgba(251, 146, 60, 0.18), transparent 60%), radial-gradient(600px 400px at 10% 90%, rgba(236, 72, 153, 0.16), transparent 60%), #0b1a1f",
+      "--fx-icon-folder": "#4fd6c4",
+      "--fx-icon-exe": "#7aa8ff",
+      "--fx-icon-lib": "#b49cff",
+      "--fx-icon-installer": "#e8a25c",
+      "--fx-icon-shortcut": "#6ec6e6",
+      "--fx-icon-file": "#8aa7a5",
       "--fx-font-ui": "\"Manrope\", \"Segoe UI Variable\", \"Segoe UI\", system-ui, sans-serif",
       "--fx-font-mono": "\"JetBrains Mono\", \"Cascadia Mono\", Consolas, monospace"
     }
@@ -63,26 +37,32 @@
     "name": "glass-light",
     "base": "light",
     "tokens": {
-      "--fx-bg": "#f4f1ea",
+      "--fx-bg": "#eceff3",
       "--fx-preview-w": "420px",
-      "--fx-fg": "#1d2733",
-      "--fx-muted": "#6a7686",
-      "--fx-border": "rgba(20, 35, 45, 0.14)",
-      "--fx-accent": "#0f9d8a",
+      "--fx-fg": "#1c2430",
+      "--fx-muted": "#5f6b7a",
+      "--fx-border": "rgba(20, 35, 45, 0.12)",
+      "--fx-accent": "#14857b",
       "--fx-accent-fg": "#ffffff",
-      "--fx-selection": "rgba(15, 157, 138, 0.16)",
+      "--fx-selection": "rgba(20, 133, 123, 0.14)",
       "--fx-row-h": "32px",
       "--fx-radius": "10px",
       "--fx-radius-lg": "18px",
       "--fx-radius-xl": "22px",
       "--fx-glass-gap": "10px",
       "--fx-glass-bg": "rgba(255, 255, 255, 0.55)",
-      "--fx-glass-bg-strong": "rgba(255, 255, 255, 0.82)",
-      "--fx-glass-border": "rgba(255, 255, 255, 0.85)",
-      "--fx-glass-highlight": "rgba(255, 255, 255, 0.95)",
-      "--fx-glass-filter": "blur(24px) saturate(140%)",
-      "--fx-glass-shadow": "0 18px 45px rgba(48, 60, 80, 0.18)",
-      "--fx-app-bg": "radial-gradient(900px 600px at 15% 0%, rgba(94, 234, 212, 0.35), transparent 60%), radial-gradient(800px 500px at 90% 5%, rgba(165, 180, 252, 0.40), transparent 60%), radial-gradient(700px 500px at 75% 100%, rgba(253, 186, 116, 0.35), transparent 60%), #f4f1ea",
+      "--fx-glass-bg-strong": "rgba(255, 255, 255, 0.86)",
+      "--fx-glass-border": "rgba(255, 255, 255, 0.9)",
+      "--fx-glass-highlight": "rgba(255, 255, 255, 0.9)",
+      "--fx-glass-filter": "blur(22px) saturate(120%)",
+      "--fx-glass-shadow": "0 16px 40px rgba(48, 60, 80, 0.14)",
+      "--fx-app-bg": "radial-gradient(900px 600px at 15% 0%, rgba(94, 234, 212, 0.16), transparent 60%), radial-gradient(800px 500px at 90% 5%, rgba(165, 180, 252, 0.18), transparent 60%), radial-gradient(700px 500px at 75% 100%, rgba(253, 186, 116, 0.14), transparent 60%), #eceff3",
+      "--fx-icon-folder": "#2f9d8f",
+      "--fx-icon-exe": "#3f7fd6",
+      "--fx-icon-lib": "#7a63d8",
+      "--fx-icon-installer": "#c97a34",
+      "--fx-icon-shortcut": "#2e91b8",
+      "--fx-icon-file": "#6a7686",
       "--fx-font-ui": "\"Manrope\", \"Segoe UI Variable\", \"Segoe UI\", system-ui, sans-serif",
       "--fx-font-mono": "\"JetBrains Mono\", \"Cascadia Mono\", Consolas, monospace"
     }

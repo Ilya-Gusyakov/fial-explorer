@@ -82,12 +82,13 @@
   --fx-color-purple: #a855f7;
   --fx-color-gray: #8a9099;
 
-  /* Vector file-list icon palette (FileIcon.tsx reads these with fallbacks). */
-  --fx-icon-folder: #e8b44c;
-  --fx-icon-exe: #4c9aff;
-  --fx-icon-lib: #b18cff;
-  --fx-icon-installer: #f08a3c;
-  --fx-icon-shortcut: #58c3ea;
+  /* Vector file-list icon palette (FileIcon.tsx reads these with fallbacks);
+   * both glass themes override them to sit in their own colour range. */
+  --fx-icon-folder: #4fd6c4;
+  --fx-icon-exe: #7aa8ff;
+  --fx-icon-lib: #b49cff;
+  --fx-icon-installer: #e8a25c;
+  --fx-icon-shortcut: #6ec6e6;
   --fx-icon-file: var(--fx-muted);
 }
 
