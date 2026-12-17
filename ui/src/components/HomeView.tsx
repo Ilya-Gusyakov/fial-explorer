@@ -263,20 +263,22 @@ function Sparkline({
   detail?: string;
 }) {
   const width = 120;
-  const height = 28;
+  const height = 52;
   const values = points.map((point) => (point === null ? null : Math.min(100, Math.max(0, point))));
 
-  // Walk the samples from the right edge so a fresh meter grows leftwards.
+  // The line fills the whole width with whatever samples exist so far, so the
+  // graph is readable from the first seconds instead of hugging the right edge.
   const coords: Array<{ x: number; y: number; value: number }> = [];
   const n = values.length;
+  const span = Math.max(1, n - 1);
   for (let i = 0; i < n; i += 1) {
     const v = values[i] ?? null;
     if (v === null) {
       continue;
     }
-    const x = width - ((n - 1 - i) / Math.max(1, HISTORY_LEN - 1)) * width;
+    const x = n === 1 ? width : (i / span) * width;
     const y = height - 1 - (v / 100) * (height - 2);
-    coords.push({ x: Math.max(0, x), y, value: v });
+    coords.push({ x, y, value: v });
   }
 
   const line = smoothPath(coords);
