@@ -15,7 +15,7 @@ use fx_core::{
     Drive, Entry, FsError, FuzzyOptions, ListOptions, NameIndex, OpProgress, SearchOptions,
     copy_path, create_dir, delete_path, list_dir, list_drives, move_path, rename_path, search_dir,
 };
-use fx_meta::{EntryMeta, EntryMetaBulk, MetaStore};
+use fx_meta::{EntryMeta, EntryMetaBulk, MetaHit, MetaStore};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -483,6 +483,17 @@ pub fn fx_meta_get_many(
     paths: Vec<String>,
 ) -> Result<EntryMetaBulk, FsError> {
     with_meta(&state, &app, |store| store.get_many(&paths))
+}
+
+/// Substring search over notes and tags, sorted by path.
+#[tauri::command(rename_all = "camelCase")]
+pub fn fx_meta_search(
+    state: State<'_, MetaState>,
+    app: AppHandle,
+    query: String,
+    max_results: usize,
+) -> Result<Vec<MetaHit>, FsError> {
+    with_meta(&state, &app, |store| store.search(&query, max_results))
 }
 
 #[tauri::command]
@@ -1016,6 +1027,27 @@ mod meta_state_tests {
         assert_eq!(bulk["C:/a"].note.as_deref(), Some("a note"));
         assert_eq!(bulk["C:/b"].color.as_deref(), Some("red"));
         assert_eq!(bulk["C:/c"], fx_meta::EntryMeta::default());
+    }
+
+    #[test]
+    fn search_runs_against_the_open_store() {
+        let dir = tempdir();
+        let db = dir.0.join("meta.db");
+        let state = MetaState::default();
+        state.ensure_open(&db).unwrap();
+
+        state
+            .run(|store| store.set_note("C:/a.txt", Some("hello world".to_owned())))
+            .unwrap();
+
+        let hits = state.run(|store| store.search("WORLD", 10)).unwrap();
+        assert_eq!(
+            hits,
+            vec![fx_meta::MetaHit {
+                path: "c:\\a.txt".to_owned(),
+                kind: fx_meta::MetaHitKind::Note,
+            }]
+        );
     }
 
     #[test]

@@ -16,6 +16,7 @@ import {
   listDir,
   listDrives,
   loadConfig,
+  metaSearch,
   movePath,
   readPreview,
   removeTag,
@@ -278,6 +279,23 @@ describe("entry metadata", () => {
     expect(invokeMock).toHaveBeenNthCalledWith(2, "fx_meta_remove_tag", {
       path: "C:\\tmp\\a.txt",
       tag: "work",
+    });
+  });
+});
+
+describe("metaSearch", () => {
+  it("invokes fx_meta_search with the query and maxResults", async () => {
+    const hits = [
+      { path: "c:\\a.txt", kind: { kind: "note" } },
+      { path: "c:\\b.txt", kind: { kind: "tag", tag: "work" } },
+    ];
+    invokeMock.mockResolvedValueOnce(hits);
+
+    await expect(metaSearch("hello", 20)).resolves.toBe(hits);
+
+    expect(invokeMock).toHaveBeenCalledExactlyOnceWith("fx_meta_search", {
+      query: "hello",
+      maxResults: 20,
     });
   });
 });

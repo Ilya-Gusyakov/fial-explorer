@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 
 use fx_core::FsError;
-use fx_meta::{EntryMeta, MetaStore};
+use fx_meta::{EntryMeta, MetaHit, MetaHitKind, MetaStore};
 
 struct TempDb(PathBuf);
 
@@ -287,6 +287,108 @@ fn spellings_of_one_path_share_a_single_storage_key() {
     assert_eq!(meta.note.as_deref(), Some("n"));
     assert_eq!(meta.color.as_deref(), Some("blue"));
     assert_eq!(meta.tags, vec!["work".to_owned()]);
+}
+
+#[test]
+fn search_matches_notes_and_tags_case_insensitively() {
+    let db = TempDb::new();
+    let store = MetaStore::open(db.path()).unwrap();
+
+    store
+        .set_note("C:\\work\\report.docx", Some("Quarterly REPORT".to_owned()))
+        .unwrap();
+    store
+        .set_note("C:\\work\\other.txt", Some("nothing alike".to_owned()))
+        .unwrap();
+    store
+        .add_tag("C:\\work\\todo.txt", "Project".to_owned())
+        .unwrap();
+    store
+        .add_tag("C:\\work\\misc.txt", "random".to_owned())
+        .unwrap();
+
+    // A note hit, matched despite the query being uppercase.
+    assert_eq!(
+        store.search("report", 10).unwrap(),
+        vec![MetaHit {
+            path: "c:\\work\\report.docx".to_owned(),
+            kind: MetaHitKind::Note,
+        }]
+    );
+
+    // A tag hit; the tag value rides in the kind.
+    assert_eq!(
+        store.search("PROJECT", 10).unwrap(),
+        vec![MetaHit {
+            path: "c:\\work\\todo.txt".to_owned(),
+            kind: MetaHitKind::Tag("Project".to_owned()),
+        }]
+    );
+}
+
+#[test]
+fn search_without_matches_returns_nothing() {
+    let db = TempDb::new();
+    let store = MetaStore::open(db.path()).unwrap();
+
+    store
+        .set_note("C:\\a.txt", Some("hello".to_owned()))
+        .unwrap();
+    store.add_tag("C:\\b.txt", "work".to_owned()).unwrap();
+
+    assert_eq!(store.search("missing", 10).unwrap(), Vec::<MetaHit>::new());
+}
+
+#[test]
+fn search_results_are_sorted_by_path_and_cut_to_the_limit() {
+    let db = TempDb::new();
+    let store = MetaStore::open(db.path()).unwrap();
+
+    for path in ["C:\\z.txt", "C:\\a.txt", "C:\\m.txt"] {
+        store.set_note(path, Some("findme".to_owned())).unwrap();
+    }
+
+    let hits = store.search("findme", 2).unwrap();
+    assert_eq!(
+        hits.iter().map(|hit| hit.path.as_str()).collect::<Vec<_>>(),
+        ["c:\\a.txt", "c:\\m.txt"],
+        "sorted by path and truncated to 2"
+    );
+}
+
+#[test]
+fn an_empty_query_is_not_a_match_everything() {
+    let db = TempDb::new();
+    let store = MetaStore::open(db.path()).unwrap();
+
+    store
+        .set_note("C:\\a.txt", Some("hello".to_owned()))
+        .unwrap();
+
+    assert_eq!(store.search("", 10).unwrap(), Vec::<MetaHit>::new());
+}
+
+#[test]
+fn meta_hits_serialize_with_a_lowercase_kind_and_the_tag_field() {
+    let note = serde_json::to_value(MetaHit {
+        path: "C:\\a.txt".to_owned(),
+        kind: MetaHitKind::Note,
+    })
+    .unwrap();
+    assert_eq!(
+        note,
+        serde_json::json!({ "path": "C:\\a.txt", "kind": "note" })
+    );
+
+    let tag = serde_json::to_value(MetaHit {
+        path: "C:\\b.txt".to_owned(),
+        kind: MetaHitKind::Tag("work".to_owned()),
+    })
+    .unwrap();
+    assert_eq!(
+        tag,
+        serde_json::json!({ "path": "C:\\b.txt", "kind": "tag", "tag": "work" })
+    );
 }
 
 #[test]

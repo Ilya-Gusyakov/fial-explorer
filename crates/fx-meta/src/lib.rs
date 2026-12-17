@@ -29,6 +29,26 @@ pub struct EntryMeta {
     pub tags: Vec<String>,
 }
 
+/// What matched in [`MetaStore::search`]: a note hit, or a tag hit carrying
+/// the tag value itself.
+#[derive(serde::Serialize, serde::Deserialize, PartialEq, Eq, Debug, Clone)]
+#[serde(tag = "kind", content = "tag", rename_all = "lowercase")]
+pub enum MetaHitKind {
+    Note,
+    Tag(String),
+}
+
+/// One search result: the stored path and whether its note or one of its tags
+/// matched the query. The kind serializes flat: `{"kind":"note"}` or
+/// `{"kind":"tag","tag":"work"}`.
+#[derive(serde::Serialize, serde::Deserialize, PartialEq, Eq, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct MetaHit {
+    pub path: String,
+    #[serde(flatten)]
+    pub kind: MetaHitKind,
+}
+
 /// Metadata keyed by path, serialized as a JSON object of `path -> EntryMeta`.
 pub type EntryMetaBulk = HashMap<String, EntryMeta>;
 
@@ -92,6 +112,61 @@ impl MetaStore {
         }
         tx.commit().map_err(db_error)?;
         Ok(bulk)
+    }
+
+    /// Searches notes and tags for a case-insensitive `query` substring.
+    ///
+    /// Hits are sorted by path and cut to `max_results`; an empty query
+    /// matches nothing (a substring search over everything is never what a
+    /// caller wants). Returned paths are the normalized storage keys.
+    pub fn search(&self, query: &str, max_results: usize) -> Result<Vec<MetaHit>, FsError> {
+        let needle = query.to_lowercase();
+        let mut hits = Vec::new();
+        if needle.is_empty() {
+            return Ok(hits);
+        }
+
+        let mut notes = self
+            .conn
+            .prepare("SELECT path, note FROM entry_meta WHERE note IS NOT NULL")
+            .map_err(db_error)?;
+        let note_rows = notes
+            .query_map([], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })
+            .map_err(db_error)?;
+        for row in note_rows {
+            let (path, note) = row.map_err(db_error)?;
+            if note.to_lowercase().contains(&needle) {
+                hits.push(MetaHit {
+                    path,
+                    kind: MetaHitKind::Note,
+                });
+            }
+        }
+
+        let mut tags = self
+            .conn
+            .prepare("SELECT path, tag FROM tags")
+            .map_err(db_error)?;
+        let tag_rows = tags
+            .query_map([], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })
+            .map_err(db_error)?;
+        for row in tag_rows {
+            let (path, tag) = row.map_err(db_error)?;
+            if tag.to_lowercase().contains(&needle) {
+                hits.push(MetaHit {
+                    path,
+                    kind: MetaHitKind::Tag(tag),
+                });
+            }
+        }
+
+        hits.sort_by(|a, b| a.path.cmp(&b.path));
+        hits.truncate(max_results);
+        Ok(hits)
     }
 
     /// The single-read implementation, usable both directly on the connection

@@ -31,6 +31,7 @@ fn main() {
             commands::fx_meta_add_tag,
             commands::fx_meta_remove_tag,
             commands::fx_meta_get_many,
+            commands::fx_meta_search,
             commands::fx_plugins_rescan,
             commands::fx_plugins_accept,
             commands::fx_plugin_api,

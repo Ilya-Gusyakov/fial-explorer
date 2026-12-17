@@ -602,6 +602,13 @@ body,
   color: var(--fx-muted);
 }
 
+/* Header of the `#tag` mode in the search palette. */
+.palette__tag {
+  padding: 8px 10px;
+  color: var(--fx-accent);
+  font-weight: 600;
+}
+
 /* Settings dialog for the built-in action chords. */
 .settings__overlay {
   position: fixed;

@@ -208,3 +208,17 @@ export function addTag(path: string, tag: string): Promise<void> {
 export function removeTag(path: string, tag: string): Promise<void> {
   return invoke<void>("fx_meta_remove_tag", { path, tag });
 }
+
+/** What matched a meta search: a note hit or a tag hit with its value. */
+export type MetaHitKind = { kind: "note" } | { kind: "tag"; tag: string };
+
+/** One meta search result; `path` is the normalized storage key. */
+export interface MetaHit {
+  path: string;
+  kind: MetaHitKind;
+}
+
+/** Substring search over notes and tags; the backend sorts hits by path. */
+export function metaSearch(query: string, maxResults: number): Promise<MetaHit[]> {
+  return invoke<MetaHit[]>("fx_meta_search", { query, maxResults });
+}

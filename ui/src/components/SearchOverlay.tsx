@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 
-import { fuzzySearch, type Entry } from "../fs/api";
+import {
+  fuzzySearch,
+  metaSearch,
+  type Entry,
+  type FileKind,
+  type MetaHit,
+} from "../fs/api";
 import { parentOf, useStore } from "../state/store";
 
 interface SearchOverlayProps {
@@ -11,15 +17,41 @@ interface SearchOverlayProps {
 }
 
 const MAX_RESULTS = 8;
+const MAX_META_RESULTS = 8;
 const DEBOUNCE_MS = 150;
 /** One follow-up ask after a `ready: false` reply; each not-ready reply
  * schedules the next one, so the overlay polls until the build finishes. */
 const RETRY_MS = 400;
 
-/** Ctrl+P overlay: fuzzy file search over the active tab's tree. */
+/** One renderable palette row. Meta hits carry no kind from the store: they
+ * are revealed through their parent instead of opened directly. */
+interface Hit {
+  path: string;
+  name: string;
+  kind: FileKind | null;
+}
+
+function hitOf(entry: Entry): Hit {
+  return { path: entry.path, name: entry.name, kind: entry.kind };
+}
+
+/** Base name of a stored path, used for rows that only have the path. */
+function nameOf(path: string): string {
+  const trimmed = path.replace(/[\\/]+$/, "");
+  const cut = Math.max(trimmed.lastIndexOf("\\"), trimmed.lastIndexOf("/"));
+  return cut === -1 ? trimmed : trimmed.slice(cut + 1);
+}
+
+function hitOfMeta(hit: MetaHit): Hit {
+  return { path: hit.path, name: nameOf(hit.path), kind: null };
+}
+
+/** Ctrl+P overlay: fuzzy file search over the active tab's tree, plus metadata.
+ * A query starting with `#` searches notes and tags for the rest of the word;
+ * an ordinary query appends meta hits after the fuzzy results. */
 export function SearchOverlay({ open, root, onClose }: SearchOverlayProps) {
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState<Entry[]>([]);
+  const [results, setResults] = useState<Hit[]>([]);
   const [active, setActive] = useState(0);
   const [failed, setFailed] = useState(false);
   /** True while the backend is still building the index for this tree. */
@@ -29,6 +61,11 @@ export function SearchOverlay({ open, root, onClose }: SearchOverlayProps) {
   const requestSeq = useRef(0);
   // The retry chain holds at most one pending timer at a time.
   const retryTimer = useRef<number | null>(null);
+
+  // `#tag` queries the metadata store; null means the ordinary fuzzy mode.
+  const needle = query.trim();
+  const tagQuery =
+    needle.startsWith("#") && needle.length > 1 ? needle.slice(1) : null;
 
   useEffect(() => {
     if (open) {
@@ -44,7 +81,6 @@ export function SearchOverlay({ open, root, onClose }: SearchOverlayProps) {
     if (!open || root === "") {
       return;
     }
-    const needle = query.trim();
     if (needle === "") {
       setResults([]);
       setFailed(false);
@@ -59,22 +95,70 @@ export function SearchOverlay({ open, root, onClose }: SearchOverlayProps) {
         retryTimer.current = null;
       }
     };
+    const fresh = (): boolean => requestSeq.current === id;
+
+    if (tagQuery !== null) {
+      window.setTimeout(() => {
+        if (!fresh()) {
+          return;
+        }
+        metaSearch(tagQuery, MAX_META_RESULTS)
+          .then((hits) => {
+            if (!fresh()) {
+              return;
+            }
+            setResults(hits.map(hitOfMeta));
+            setActive(0);
+            setFailed(false);
+            setIndexing(false);
+          })
+          .catch(() => {
+            if (!fresh()) {
+              return;
+            }
+            setResults([]);
+            setFailed(true);
+            setIndexing(false);
+          });
+      }, DEBOUNCE_MS);
+      return stopTimer;
+    }
 
     const ask = (delayMs: number): void => {
       retryTimer.current = window.setTimeout(() => {
-        if (requestSeq.current !== id) {
+        if (!fresh()) {
           return;
         }
         fuzzySearch(root, needle)
           .then((reply) => {
-            if (requestSeq.current !== id) {
+            if (!fresh()) {
               return;
             }
             if (reply.ready) {
-              setResults(reply.entries.slice(0, MAX_RESULTS));
+              setResults(reply.entries.slice(0, MAX_RESULTS).map(hitOf));
               setActive(0);
               setFailed(false);
               setIndexing(false);
+              // Meta hits join the list when they exist; a failure here only
+              // means fewer rows, the fuzzy results stay.
+              metaSearch(needle, MAX_META_RESULTS)
+                .then((hits) => {
+                  if (!fresh()) {
+                    return;
+                  }
+                  setResults((current) => {
+                    const seen = new Set(current.map((hit) => hit.path));
+                    return [
+                      ...current,
+                      ...hits
+                        .map(hitOfMeta)
+                        .filter((hit) => !seen.has(hit.path)),
+                    ];
+                  });
+                })
+                .catch(() => {
+                  // Meta is an addition, not a requirement.
+                });
             } else {
               // Index build in flight: show the busy note and ask again.
               setResults([]);
@@ -83,7 +167,7 @@ export function SearchOverlay({ open, root, onClose }: SearchOverlayProps) {
             }
           })
           .catch(() => {
-            if (requestSeq.current !== id) {
+            if (!fresh()) {
               return;
             }
             setResults([]);
@@ -95,31 +179,31 @@ export function SearchOverlay({ open, root, onClose }: SearchOverlayProps) {
 
     ask(DEBOUNCE_MS);
     return stopTimer;
-  }, [open, query, root]);
+  }, [open, needle, tagQuery, root]);
 
   if (!open) {
     return null;
   }
 
-  /** Dirs navigate into; files are revealed in their parent and selected. */
+  /** Dirs navigate into; files and meta hits are revealed in their parent. */
   function commit(index: number): void {
-    const entry = results[index];
-    if (entry === undefined) {
+    const hit = results[index];
+    if (hit === undefined) {
       return;
     }
     onClose();
 
     const store = useStore.getState();
-    if (entry.kind === "dir") {
-      void store.loadDir(entry.path);
+    if (hit.kind === "dir") {
+      void store.loadDir(hit.path);
       return;
     }
-    const parent = parentOf(entry.path);
+    const parent = parentOf(hit.path);
     if (parent === null) {
       return;
     }
     void store.loadDir(parent).then(() => {
-      store.select(entry.path);
+      store.select(hit.path);
     });
   }
 
@@ -139,39 +223,41 @@ export function SearchOverlay({ open, root, onClose }: SearchOverlayProps) {
     }
   }
 
+  const list = results.map((hit, index) => (
+    <li
+      key={hit.path}
+      className={index === active ? "palette__item active" : "palette__item"}
+      title={hit.path}
+      onMouseDown={(event) => {
+        event.preventDefault();
+        commit(index);
+      }}
+    >
+      {hit.name}
+      <span className="palette__item-path">{hit.path}</span>
+    </li>
+  ));
+
   return (
     <div className="palette" onKeyDown={onKeyDown}>
       <input
         className="palette__input"
         autoFocus
-        placeholder="Файл в этой папке…"
+        placeholder="Файл в этой папке… или #тег"
         value={query}
         onChange={(event) => {
           setQuery(event.target.value);
         }}
       />
       <ul className="palette__list">
-        {results.map((entry, index) => (
-          <li
-            key={entry.path}
-            className={index === active ? "palette__item active" : "palette__item"}
-            title={entry.path}
-            onMouseDown={(event) => {
-              event.preventDefault();
-              commit(index);
-            }}
-          >
-            {entry.name}
-            <span className="palette__item-path">{entry.path}</span>
-          </li>
-        ))}
-        {indexing && query.trim() !== "" && !failed && (
+        {tagQuery !== null && <li className="palette__tag">Тег: #{tagQuery}</li>}
+        {list}
+        {indexing && needle !== "" && !failed && (
           <li className="palette__empty">Индексирую…</li>
         )}
-        {query.trim() !== "" &&
-          results.length === 0 &&
-          !indexing &&
-          !failed && <li className="palette__empty">Ничего не найдено</li>}
+        {needle !== "" && results.length === 0 && !indexing && !failed && (
+          <li className="palette__empty">Ничего не найдено</li>
+        )}
         {failed && <li className="palette__empty">Поиск не удался</li>}
       </ul>
     </div>
