@@ -699,3 +699,67 @@ body,
   padding: 8px 10px;
   border-top: 1px solid var(--fx-border);
 }
+
+/* Permission review dialog shown before a plugin is accepted. */
+.plugin-review__overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 15%;
+  background: rgb(0 0 0 / 40%);
+  z-index: 40;
+}
+
+.plugin-review {
+  width: min(420px, 80vw);
+  background: var(--fx-bg);
+  border: 1px solid var(--fx-border);
+  border-radius: var(--fx-radius);
+  box-shadow: 0 8px 30px rgb(0 0 0 / 35%);
+  overflow: hidden;
+}
+
+.plugin-review__title {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--fx-border);
+  color: var(--fx-muted);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.plugin-review__body {
+  padding: 10px;
+}
+
+.plugin-review__name {
+  margin-bottom: 6px;
+  word-break: break-word;
+}
+
+.plugin-review__permissions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.plugin-review__permission {
+  padding: 2px 0 2px 14px;
+}
+
+.plugin-review__permission::before {
+  content: "\2014";
+  margin-left: -14px;
+  margin-right: 6px;
+  color: var(--fx-muted);
+}
+
+.plugin-review__buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--fx-border);
+}

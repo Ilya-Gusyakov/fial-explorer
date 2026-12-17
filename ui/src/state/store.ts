@@ -44,6 +44,12 @@ interface ExplorerState {
   clipboard: Clipboard | null;
   /** Progress of the transfer currently reported by the backend events. */
   activeOp: ActiveOp | null;
+  /**
+   * Nonce of entry-meta changes (note, color, tags). Any successful meta
+   * write increments it; live views of meta (the list's color dots) watch
+   * this number instead of polling.
+   */
+  metaVersion: number;
 
   /** Opens the path in a tab (reusing one that already shows it) and lists it. */
   openTab(path: string): Promise<void>;
@@ -68,6 +74,8 @@ interface ExplorerState {
   setOpProgress(op: ActiveOp | null): void;
   /** Surfaces an operation failure on the active pane for the UI to show. */
   setError(message: string): void;
+  /** Marks an entry-meta change (note, color, tags) for live meta views. */
+  bumpMetaVersion(): void;
 }
 
 let nextTabId = 0;
@@ -173,6 +181,7 @@ export const useStore = create<ExplorerState>()((set, get) => {
     activeId: null,
     clipboard: null,
     activeOp: null,
+    metaVersion: 0,
 
     openTab: async (path) => {
       const existing = get().tabs.find((tab) => tabPath(tab) === path);
@@ -421,6 +430,10 @@ export const useStore = create<ExplorerState>()((set, get) => {
 
     setError: (message) => {
       setPane({ error: message });
+    },
+
+    bumpMetaVersion: () => {
+      set((state) => ({ metaVersion: state.metaVersion + 1 }));
     },
   };
 });

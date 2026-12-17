@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { useEffect, useMemo, useState } from "react";
 
 import { PromptDialog } from "./components/PromptDialog";
+import { PluginReviewDialog } from "./components/PluginReviewDialog";
 import { SettingsDialog } from "./components/SettingsDialog";
 import {
   applyThemeByName,
@@ -36,7 +37,8 @@ import {
 } from "./fs/ops";
 import { useKeymap } from "./keyboard/useKeymap";
 import { formatSize } from "./format";
-import { registerRescanCommand, rescanPlugins, startPluginEvents } from "./plugins/host";
+import { acceptPlugin, registerRescanCommand, rescanPlugins, setReviewBridge, startPluginEvents } from "./plugins/host";
+import type { PluginRescanInfo } from "./plugins/bridge";
 import { ACTION_DEFAULTS, resolveChords } from "./settings/actions";
 import {
   selectActivePane,
@@ -127,6 +129,7 @@ export default function App() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [dialog, setDialog] = useState<Dialog>(null);
+  const [reviewPlugin, setReviewPlugin] = useState<PluginRescanInfo | null>(null);
   const [bookmarks, setBookmarks] = useState<string[]>([]);
   const [drives, setDrives] = useState<Drive[]>([]);
   const [toast, setToast] = useState<string | null>(null);
@@ -227,6 +230,13 @@ export default function App() {
   // The plugin rescan palette command; re-registered on remounts.
   useEffect(() => {
     return registerRescanCommand();
+  }, []);
+
+  // The palette's accept commands open the review dialog through this bridge;
+  // the config is only written when the user confirms in the dialog.
+  useEffect(() => {
+    setReviewBridge((plugin) => setReviewPlugin(plugin));
+    return () => setReviewBridge(null);
   }, []);
 
   // Sandbox replies: plugin-commands become palette commands (see host.ts),
@@ -412,9 +422,10 @@ export default function App() {
     tabs,
   ]);
 
-  // While the settings dialog, palette, search or a dialog is open, it owns
-  // the keyboard; global chords (Enter, arrows, Delete) must not double-fire
-  // behind it. While capturing in settings, every key belongs to the capture.
+  // While the settings dialog, palette, search, a dialog or the plugin review
+  // is open, it owns the keyboard; global chords (Enter, arrows, Delete) must
+  // not double-fire behind it. While capturing in settings, every key belongs
+  // to the capture.
   useKeymap(
     settingsOpen
       ? {}
@@ -424,7 +435,9 @@ export default function App() {
           ? { Escape: () => setSearchOpen(false) }
           : dialog !== null
             ? { Escape: () => setDialog(null) }
-            : bindings,
+            : reviewPlugin !== null
+              ? {}
+              : bindings,
   );
 
   /** Deletes the current selection, then refreshes the listing. */
@@ -573,6 +586,17 @@ export default function App() {
             void deleteSelection(true);
           }}
           onClose={() => setDialog(null)}
+        />
+      )}
+      {reviewPlugin !== null && (
+        <PluginReviewDialog
+          plugin={reviewPlugin}
+          onAccept={() => {
+            const pluginId = reviewPlugin.id;
+            setReviewPlugin(null);
+            void acceptPlugin(pluginId);
+          }}
+          onDecline={() => setReviewPlugin(null)}
         />
       )}
     </div>

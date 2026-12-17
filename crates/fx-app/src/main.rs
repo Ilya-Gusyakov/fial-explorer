@@ -34,6 +34,7 @@ fn main() {
             commands::fx_meta_search,
             commands::fx_plugins_rescan,
             commands::fx_plugins_accept,
+            commands::fx_plugins_revoke,
             commands::fx_plugin_api,
         ])
         .setup(|app| {

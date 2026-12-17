@@ -18,6 +18,15 @@ export const PLUGIN_COMMANDS_EVENT = "fx://plugin-commands";
 /** Sandbox -> host: the string result of a finished command. */
 export const PLUGIN_RESULT_EVENT = "fx://plugin-result";
 
+/** Host -> sandbox: drop one plugin's code and registered commands. */
+export const PLUGIN_UNLOAD_EVENT = "fx://plugin-unload";
+
+/** Host -> sandbox payload of fx://plugin-unload; `id` matches the plugin-load
+ * payload's plugin id. */
+export interface PluginUnloadPayload {
+  id: string;
+}
+
 /** Manifest facts the sandbox receives with each plugin-load payload. */
 export interface PluginManifestInfo {
   id: string;
@@ -113,4 +122,53 @@ export function buildAcceptCommands(
       pluginId: plugin.id,
       title: `Принять плагин ${plugin.name}`,
     }));
+}
+
+/** Palette command id that revokes one accepted plugin. */
+export function revokeCommandId(pluginId: string): string {
+  return `plugins.revoke.${pluginId}`;
+}
+
+/** Revoke command as it lands in the registry. */
+export interface RevokeCommandRef {
+  id: string;
+  pluginId: string;
+  title: string;
+}
+
+/** Palette entries for revoking plugins that are accepted. */
+export function buildRevokeCommands(
+  plugins: PluginRescanInfo[],
+): RevokeCommandRef[] {
+  return plugins
+    .filter((plugin) => plugin.accepted)
+    .map((plugin) => ({
+      id: revokeCommandId(plugin.id),
+      pluginId: plugin.id,
+      title: `Отозвать плагин ${plugin.name}`,
+    }));
+}
+
+/** Palette entries without the commands of one plugin (a revoke unregisters
+ * everything it registered). */
+export function dropPluginCommands(
+  commands: PluginCommandRef[],
+  pluginId: string,
+): PluginCommandRef[] {
+  return commands.filter((command) => command.pluginId !== pluginId);
+}
+
+/** Russian labels of the manifest permissions for the review dialog. */
+const PERMISSION_LABELS: Record<string, string> = {
+  "fs.read": "чтение файлов",
+  "fs.list": "листинг папок",
+  "ui.command": "свои команды в палитре",
+};
+
+/** Human-readable permission names for the review dialog; unknown names are
+ * shown as-is instead of hiding a permission the user must judge. */
+export function humanizePermissions(permissions: string[]): string[] {
+  return permissions.map(
+    (permission) => PERMISSION_LABELS[permission] ?? permission,
+  );
 }
