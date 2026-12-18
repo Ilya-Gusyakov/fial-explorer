@@ -37,6 +37,7 @@ pub struct OpProgress {
 /// happens up front.
 pub fn rename_path(src: &Path, new_name: &str) -> Result<PathBuf, FsError> {
     validate_name(new_name)?;
+    let src = &crate::path::plain_path(src);
     let parent = src
         .parent()
         .ok_or_else(|| FsError::Io(format!("{}: path has no parent directory", display(src))))?;
@@ -53,6 +54,7 @@ pub fn rename_path(src: &Path, new_name: &str) -> Result<PathBuf, FsError> {
 /// Creates `name` as a directory inside `parent` and returns its path.
 pub fn create_dir(parent: &Path, name: &str) -> Result<PathBuf, FsError> {
     validate_name(name)?;
+    let parent = &crate::path::plain_path(parent);
     let dst = parent.join(name);
 
     fs::create_dir(&dst).map_err(|err| map_op_error(err, parent, &dst))?;
@@ -72,6 +74,8 @@ pub fn copy_path(
     dst: &Path,
     on_progress: &mut dyn FnMut(OpProgress) -> ControlFlow<()>,
 ) -> Result<(), FsError> {
+    let src = &crate::path::plain_path(src);
+    let dst = &crate::path::plain_path(dst);
     if dst.exists() {
         return Err(FsError::DestinationExists(display(dst)));
     }
@@ -102,6 +106,8 @@ pub fn move_path(
     dst: &Path,
     on_progress: &mut dyn FnMut(OpProgress) -> ControlFlow<()>,
 ) -> Result<(), FsError> {
+    let src = &crate::path::plain_path(src);
+    let dst = &crate::path::plain_path(dst);
     if dst.exists() {
         return Err(FsError::DestinationExists(display(dst)));
     }
@@ -123,6 +129,7 @@ pub fn move_path(
 /// junctions are removed as links (`symlink_metadata` is never followed), so
 /// deleting a link can never take its target tree with it.
 pub fn delete_path(path: &Path, permanent: bool) -> Result<(), FsError> {
+    let path = &crate::path::plain_path(path);
     let metadata = fs::symlink_metadata(path).map_err(|err| map_delete_error(err, path))?;
 
     if !permanent {
@@ -130,7 +137,16 @@ pub fn delete_path(path: &Path, permanent: bool) -> Result<(), FsError> {
         // failing path, so wrapping it with the path again would be noise only
         // for the non-path variants. Keep the path prefix anyway: the UI shows
         // exactly one string and the path is the part the user recognises.
-        return trash::delete(path).map_err(|err| FsError::Io(format!("{}: {err}", display(path))));
+        return trash::delete(path).map_err(|err| {
+            if path.to_string_lossy().len() > 260 {
+                FsError::Io(format!(
+                    "{}: путь длиннее 260 символов не помещается в корзину — удалите навсегда (Shift+Delete) ({err})",
+                    display(path)
+                ))
+            } else {
+                FsError::Io(format!("{}: {err}", display(path)))
+            }
+        });
     }
 
     if metadata.is_dir() {

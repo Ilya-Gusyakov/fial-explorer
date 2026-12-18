@@ -52,6 +52,7 @@ pub fn search_dir(
         return Ok(Vec::new());
     }
 
+    let root = &crate::path::plain_path(root);
     let root_metadata = fs::metadata(root).map_err(|err| map_io_error(err, root))?;
     if !root_metadata.is_dir() {
         return Err(FsError::NotADirectory(display_path(root)));

@@ -112,11 +112,11 @@ fn decode_reg_sz(bytes: &[u8]) -> Option<String> {
         return None;
     }
     let (pairs, _) = bytes.as_chunks::<2>();
-    let units: Vec<u16> = pairs
+    let units: Vec<u16> = pairs.iter().map(|pair| u16::from_le_bytes(*pair)).collect();
+    let end = units
         .iter()
-        .map(|pair| u16::from_le_bytes(*pair))
-        .collect();
-    let end = units.iter().position(|&unit| unit == 0).unwrap_or(units.len());
+        .position(|&unit| unit == 0)
+        .unwrap_or(units.len());
     let text = String::from_utf16_lossy(&units[..end]);
     let text = text.trim().to_owned();
     if text.is_empty() { None } else { Some(text) }
@@ -187,7 +187,10 @@ fn wsl_drives() -> Vec<Drive> {
 
 /// Reads `DistributionName` of one `Lxss\{guid}` subkey.
 #[cfg(windows)]
-fn read_distribution_name(root: windows_sys::Win32::System::Registry::HKEY, guid: &str) -> Option<String> {
+fn read_distribution_name(
+    root: windows_sys::Win32::System::Registry::HKEY,
+    guid: &str,
+) -> Option<String> {
     use windows_sys::Win32::System::Registry::{
         HKEY, KEY_READ, KEY_WOW64_64KEY, REG_SZ, REG_VALUE_TYPE, RegCloseKey, RegOpenKeyExW,
         RegQueryValueExW,
@@ -196,7 +199,13 @@ fn read_distribution_name(root: windows_sys::Win32::System::Registry::HKEY, guid
     let subkey: Vec<u16> = guid.encode_utf16().chain(std::iter::once(0)).collect();
     let mut key: HKEY = std::ptr::null_mut();
     if unsafe {
-        RegOpenKeyExW(root, subkey.as_ptr(), 0, KEY_READ | KEY_WOW64_64KEY, &mut key)
+        RegOpenKeyExW(
+            root,
+            subkey.as_ptr(),
+            0,
+            KEY_READ | KEY_WOW64_64KEY,
+            &mut key,
+        )
     } != 0
     {
         return None;

@@ -125,8 +125,10 @@ fn shell_icon_locked(path: &str) -> Option<RgbaIcon> {
         BI_RGB, BITMAP, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, DIB_RGB_COLORS, DeleteDC,
         DeleteObject, GetDIBits, GetObjectW, HBITMAP, HDC, HGDIOBJ, SelectObject,
     };
-    use windows_sys::Win32::UI::Shell::{SHFILEINFOW, SHGFI_ICON, SHGFI_LARGEICON, SHGetFileInfoW};
-    use windows_sys::Win32::UI::WindowsAndMessaging::{DestroyIcon, GetIconInfo, ICONINFO};
+    use windows_sys::Win32::UI::Shell::{
+        SHFILEINFOW, SHGFI_ICON, SHGFI_LARGEICON, SHGFI_USEFILEATTRIBUTES, SHGetFileInfoW,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{DestroyIcon, GetIconInfo, HICON, ICONINFO};
 
     /// Frees the two bitmaps `GetIconInfo` hands ownership of.
     struct IconBitmaps {
@@ -158,24 +160,40 @@ fn shell_icon_locked(path: &str) -> Option<RgbaIcon> {
         }
     }
 
-    let wide: Vec<u16> = OsStr::new(path)
-        .encode_wide()
-        .chain(std::iter::once(0))
-        .collect();
-    let mut shfi: SHFILEINFOW = unsafe { zeroed() };
-    let ok = unsafe {
-        SHGetFileInfoW(
-            wide.as_ptr(),
-            0,
-            &mut shfi,
-            size_of::<SHFILEINFOW>() as u32,
-            SHGFI_ICON | SHGFI_LARGEICON,
-        )
+    let query = |name: &str, attributes: u32, flags: u32| -> Option<HICON> {
+        let wide: Vec<u16> = OsStr::new(name)
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect();
+        let mut shfi: SHFILEINFOW = unsafe { zeroed() };
+        let ok = unsafe {
+            SHGetFileInfoW(
+                wide.as_ptr(),
+                attributes,
+                &mut shfi,
+                size_of::<SHFILEINFOW>() as u32,
+                flags,
+            )
+        };
+        if ok == 0 || shfi.hIcon.is_null() {
+            None
+        } else {
+            Some(shfi.hIcon)
+        }
     };
-    if ok == 0 || shfi.hIcon.is_null() {
-        return None;
-    }
-    let hicon = shfi.hIcon;
+    let hicon = match query(path, 0, SHGFI_ICON | SHGFI_LARGEICON) {
+        Some(icon) => icon,
+        None => {
+            // The shell lookup is MAX_PATH-limited (and skips missing files):
+            // fall back to the icon of the file type, using a synthetic name.
+            let (name, attributes) = synthetic_icon_target(path);
+            query(
+                &name,
+                attributes,
+                SHGFI_ICON | SHGFI_LARGEICON | SHGFI_USEFILEATTRIBUTES,
+            )?
+        }
+    };
 
     let result = (|| {
         let mut info: ICONINFO = unsafe { zeroed() };
@@ -311,6 +329,26 @@ fn shell_icon_locked(path: &str) -> Option<RgbaIcon> {
     result
 }
 
+/// Synthetic name and attributes for a type-only shell icon lookup: a folder
+/// stays a folder, a file keeps its extension (`file.txt`).
+#[cfg(windows)]
+fn synthetic_icon_target(path: &str) -> (String, u32) {
+    if std::fs::metadata(path).map(|m| m.is_dir()).unwrap_or(false) {
+        return ("folder".to_owned(), 0x10); // FILE_ATTRIBUTE_DIRECTORY
+    }
+    let trimmed = path.trim_end_matches(['\\', '/']);
+    let name = trimmed.rsplit(['\\', '/']).next().unwrap_or("");
+    let ext = std::path::Path::new(name)
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .unwrap_or("");
+    if ext.is_empty() {
+        ("file".to_owned(), 0x80) // FILE_ATTRIBUTE_NORMAL
+    } else {
+        (format!("file.{ext}"), 0x80)
+    }
+}
+
 #[cfg(not(windows))]
 fn shell_icon_rgba(_path: &str) -> Option<RgbaIcon> {
     None
@@ -365,9 +403,29 @@ mod tests {
         assert!(url.starts_with("data:image/png;base64,"));
     }
 
+    #[cfg(windows)]
     #[test]
-    fn a_missing_path_has_no_shell_icon() {
-        assert!(app_icon_data_url("C:\\definitely\\not\\here\\nope.exe").is_none());
+    fn a_missing_path_falls_back_to_a_type_icon() {
+        let url = app_icon_data_url("C:\\definitely\\not\\here\\nope.exe")
+            .expect("generic icon by extension");
+        assert!(url.starts_with("data:image/png;base64,"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_deep_path_beyond_max_path_still_gets_an_icon() {
+        let mut dir = std::env::temp_dir();
+        for _ in 0..10 {
+            dir.push("deep-segment-0123456789abcdef");
+        }
+        std::fs::create_dir_all(&dir).expect("deep dir");
+        let file = dir.join("leaf.txt");
+        std::fs::write(&file, b"x").expect("deep file");
+        let path = file.to_string_lossy().into_owned();
+        assert!(path.len() > 260, "path is {} chars", path.len());
+        let url = app_icon_data_url(&path).expect("icon for a deep path");
+        assert!(url.starts_with("data:image/png;base64,"));
+        std::fs::remove_dir_all(std::env::temp_dir().join("deep-segment-0123456789abcdef")).ok();
     }
 
     #[test]
