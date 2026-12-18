@@ -1,0 +1,163 @@
+import {
+  DEFAULT_PERSONALIZE,
+  type PersonalizeSettings,
+} from "../personalize/personalize";
+
+interface PersonalizeViewProps {
+  settings: PersonalizeSettings;
+  onChange: (patch: Partial<PersonalizeSettings>) => void;
+  onReset: () => void;
+}
+
+type ColorKey =
+  | "accent"
+  | "accentFg"
+  | "fg"
+  | "muted"
+  | "windowTint"
+  | "panelTint"
+  | "folderIcon"
+  | "fileIcon";
+
+const COLOR_ROWS: Array<{ key: ColorKey; label: string; hint: string }> = [
+  { key: "accent", label: "Акцент", hint: "Выделение, активная вкладка, фокус" },
+  { key: "accentFg", label: "Текст на акценте", hint: "Буквы поверх акцентной заливки" },
+  { key: "fg", label: "Основной текст", hint: "Имена файлов и заголовки" },
+  { key: "muted", label: "Вторичный текст", hint: "Даты, размеры, подписи" },
+  { key: "folderIcon", label: "Иконки папок", hint: "Цвет векторных папок" },
+  { key: "fileIcon", label: "Иконки файлов", hint: "Цвет обычных файлов" },
+];
+
+/** Personalization tab: colours and glass density, applied live. */
+export function PersonalizeView({ settings, onChange, onReset }: PersonalizeViewProps) {
+  const isDefault =
+    (Object.keys(DEFAULT_PERSONALIZE) as Array<keyof PersonalizeSettings>).every(
+      (key) => settings[key] === DEFAULT_PERSONALIZE[key],
+    );
+
+  return (
+    <div className="personalize">
+      <div className="personalize__inner">
+        <section className="personalize__section">
+          <h2 className="personalize__heading">Цвета</h2>
+          <div className="personalize__rows">
+            {COLOR_ROWS.map((row) => (
+              <label key={row.key} className="personalize__row">
+                <span className="personalize__label">
+                  {row.label}
+                  <span className="personalize__hint">{row.hint}</span>
+                </span>
+                <span className="personalize__control">
+                  <code className="personalize__value">{settings[row.key]}</code>
+                  <input
+                    type="color"
+                    className="personalize__color"
+                    value={settings[row.key]}
+                    onChange={(event) => onChange({ [row.key]: event.target.value })}
+                  />
+                </span>
+              </label>
+            ))}
+          </div>
+        </section>
+
+        <section className="personalize__section">
+          <h2 className="personalize__heading">Фон окна</h2>
+          <div className="personalize__rows">
+            <label className="personalize__row">
+              <span className="personalize__label">
+                Оттенок
+                <span className="personalize__hint">Единый тон окна поверх рабочего стола</span>
+              </span>
+              <span className="personalize__control">
+                <code className="personalize__value">{settings.windowTint}</code>
+                <input
+                  type="color"
+                  className="personalize__color"
+                  value={settings.windowTint}
+                  onChange={(event) => onChange({ windowTint: event.target.value })}
+                />
+              </span>
+            </label>
+            <label className="personalize__row">
+              <span className="personalize__label">
+                Плотность
+                <span className="personalize__hint">Больше — окно темнее и менее прозрачное</span>
+              </span>
+              <span className="personalize__control">
+                <input
+                  type="range"
+                  className="personalize__range"
+                  min={0.2}
+                  max={0.95}
+                  step={0.01}
+                  value={settings.windowOpacity}
+                  onChange={(event) =>
+                    onChange({ windowOpacity: Number(event.target.value) })
+                  }
+                />
+                <code className="personalize__value">
+                  {Math.round(settings.windowOpacity * 100)}%
+                </code>
+              </span>
+            </label>
+          </div>
+        </section>
+
+        <section className="personalize__section">
+          <h2 className="personalize__heading">Стекло панелей</h2>
+          <div className="personalize__rows">
+            <label className="personalize__row">
+              <span className="personalize__label">
+                Оттенок
+                <span className="personalize__hint">Заливка тулбара, сайдбара и превью</span>
+              </span>
+              <span className="personalize__control">
+                <code className="personalize__value">{settings.panelTint}</code>
+                <input
+                  type="color"
+                  className="personalize__color"
+                  value={settings.panelTint}
+                  onChange={(event) => onChange({ panelTint: event.target.value })}
+                />
+              </span>
+            </label>
+            <label className="personalize__row">
+              <span className="personalize__label">
+                Плотность
+                <span className="personalize__hint">Насколько плотно стекло закрывает содержимое</span>
+              </span>
+              <span className="personalize__control">
+                <input
+                  type="range"
+                  className="personalize__range"
+                  min={0.1}
+                  max={0.9}
+                  step={0.01}
+                  value={settings.panelOpacity}
+                  onChange={(event) =>
+                    onChange({ panelOpacity: Number(event.target.value) })
+                  }
+                />
+                <code className="personalize__value">
+                  {Math.round(settings.panelOpacity * 100)}%
+                </code>
+              </span>
+            </label>
+          </div>
+        </section>
+
+        <div className="personalize__footer">
+          <button
+            type="button"
+            className="dialog__button"
+            disabled={isDefault}
+            onClick={onReset}
+          >
+            Сбросить к значениям темы
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

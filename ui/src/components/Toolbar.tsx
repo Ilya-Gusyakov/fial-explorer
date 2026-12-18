@@ -1,3 +1,4 @@
+import { PERSONALIZE_PATH } from "../personalize/personalize";
 import { splitPath } from "../path/breadcrumbs";
 
 interface ToolbarProps {
@@ -23,7 +24,12 @@ export function Toolbar({
   onRefresh,
   onSearch,
 }: ToolbarProps) {
-  const crumbs = path === "" ? [{ label: "Домой", path: "" }] : splitPath(path);
+  const crumbs =
+    path === ""
+      ? [{ label: "Домой", path: "" }]
+      : path === PERSONALIZE_PATH
+        ? [{ label: "Персонализация", path: PERSONALIZE_PATH }]
+        : splitPath(path);
 
   return (
     <div className="toolbar">

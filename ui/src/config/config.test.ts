@@ -11,6 +11,7 @@ import {
   persistConfig,
   rememberAcceptedPlugins,
   rememberBookmarks,
+  rememberPersonalize,
   snapshotConfig,
 } from "./config";
 
@@ -40,6 +41,7 @@ describe("loadAppConfig", () => {
       activeTabIndex: 0,
       bookmarks: [],
       acceptedPlugins: {},
+      personalize: {},
     });
   });
 
@@ -54,6 +56,7 @@ describe("loadAppConfig", () => {
       activeTabIndex: 0,
       bookmarks: [],
       acceptedPlugins: {},
+      personalize: {},
     });
   });
 
@@ -70,6 +73,7 @@ describe("loadAppConfig", () => {
       activeTabIndex: 1,
       bookmarks: [],
       acceptedPlugins: {},
+      personalize: {},
     });
   });
 
@@ -86,6 +90,7 @@ describe("loadAppConfig", () => {
       activeTabIndex: 0,
       bookmarks: [],
       acceptedPlugins: {},
+      personalize: {},
     });
   });
 
@@ -152,6 +157,25 @@ describe("acceptedPlugins", () => {
       example: { version: "0.1.0", entry: "main.js" },
     });
     rememberAcceptedPlugins({});
+  });
+});
+
+describe("personalize", () => {
+  it("reads string and number overrides from the stored config", async () => {
+    loadConfigMock.mockResolvedValue(
+      '{"version":1,"keymap":{},"personalize":{"accent":"#ff8800","windowOpacity":0.8,"bad":{"x":1}}}',
+    );
+
+    await expect(loadAppConfig()).resolves.toMatchObject({
+      personalize: { accent: "#ff8800", windowOpacity: "0.8" },
+    });
+  });
+
+  it("carries remembered overrides into every snapshot", () => {
+    rememberPersonalize({ accent: "#ff8800" });
+    const snapshot = snapshotConfig("glass-clear");
+    expect(snapshot.personalize).toEqual({ accent: "#ff8800" });
+    rememberPersonalize({});
   });
 });
 

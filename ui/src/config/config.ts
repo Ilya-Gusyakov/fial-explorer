@@ -21,6 +21,8 @@ export interface AppConfig {
   activeTabIndex: number;
   bookmarks: string[];
   acceptedPlugins: Record<string, AcceptedPlugin>;
+  /** Personalization overrides (see src/personalize/personalize.ts). */
+  personalize: Record<string, string>;
 }
 
 export const DEFAULT_CONFIG: AppConfig = {
@@ -31,6 +33,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   activeTabIndex: 0,
   bookmarks: [],
   acceptedPlugins: {},
+  personalize: {},
 };
 
 function defaults(): AppConfig {
@@ -67,6 +70,19 @@ function parseAcceptedPlugins(
   return accepted;
 }
 
+function parsePersonalize(value: unknown): Record<string, string> {
+  if (!isRecordObject(value)) {
+    return {};
+  }
+  const out: Record<string, string> = {};
+  for (const [key, entry] of Object.entries(value)) {
+    if (typeof entry === "string" || typeof entry === "number") {
+      out[key] = String(entry);
+    }
+  }
+  return out;
+}
+
 /** Parses the raw config JSON; anything unreadable falls back to the defaults. */
 export async function loadAppConfig(): Promise<AppConfig> {
   let raw: string;
@@ -101,6 +117,7 @@ export async function loadAppConfig(): Promise<AppConfig> {
       ? config.bookmarks.filter((path): path is string => typeof path === "string")
       : [],
     acceptedPlugins: parseAcceptedPlugins(config.acceptedPlugins),
+    personalize: parsePersonalize(config.personalize),
   };
 }
 
@@ -127,6 +144,13 @@ export function rememberAcceptedPlugins(
   storedAcceptedPlugins = { ...acceptedPlugins };
 }
 
+/** Personalization overrides loaded at startup, carried into every save. */
+let storedPersonalize: Record<string, string> = {};
+
+export function rememberPersonalize(personalize: Record<string, string>): void {
+  storedPersonalize = { ...personalize };
+}
+
 /** Full config snapshot for the current app state under the given theme. */
 export function snapshotConfig(theme: string): AppConfig {
   const { tabs, activeId } = useStore.getState();
@@ -139,6 +163,7 @@ export function snapshotConfig(theme: string): AppConfig {
     activeTabIndex: Math.max(0, index),
     bookmarks: [...storedBookmarks],
     acceptedPlugins: { ...storedAcceptedPlugins },
+    personalize: { ...storedPersonalize },
   };
 }
 

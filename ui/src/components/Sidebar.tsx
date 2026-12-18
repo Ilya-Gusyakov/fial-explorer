@@ -1,5 +1,6 @@
 import type { Drive } from "../fs/api";
 import { formatSize } from "../format";
+import { PERSONALIZE_PATH } from "../personalize/personalize";
 import { splitPath } from "../path/breadcrumbs";
 
 interface SidebarProps {
@@ -193,6 +194,29 @@ export function Sidebar({
             </button>
           </div>
         ))}
+      </section>
+      <section className="sidebar__section">
+        <div className="sidebar__title">Настройки</div>
+        <button
+          type="button"
+          className={
+            activePath === PERSONALIZE_PATH ? "sidebar__item active" : "sidebar__item"
+          }
+          data-tip="Цвета и стекло"
+          onClick={() => onOpen(PERSONALIZE_PATH)}
+        >
+          <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+            <path
+              d="M8 2.2a5.8 5.8 0 1 0 0 11.6c.9 0 1.3-.5 1.3-1.1 0-.6-.3-1-.3-1.5 0-.6.5-1 1.1-1h1.2c1.4 0 2.5-1 2.5-2.5C13.8 4.6 11.2 2.2 8 2.2ZM4.9 8.3a.9.9 0 1 1 0-1.8.9.9 0 0 1 0 1.8Zm1.9-2.6a.9.9 0 1 1 0-1.8.9.9 0 0 1 0 1.8Zm2.8 0a.9.9 0 1 1 0-1.8.9.9 0 0 1 0 1.8Z"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+          <span className="sidebar__label">Персонализация</span>
+        </button>
       </section>
     </aside>
   );

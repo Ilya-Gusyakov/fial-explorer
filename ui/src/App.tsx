@@ -21,11 +21,21 @@ import {
   rememberAcceptedPlugins,
   rememberBookmarks,
   rememberKeymap,
+  rememberPersonalize,
   snapshotConfig,
 } from "./config/config";
 import { addBookmark, removeBookmark } from "./bookmarks/bookmarks";
 import { attachGlassBend } from "./glass/bend";
 import { HomeView } from "./components/HomeView";
+import { PersonalizeView } from "./components/PersonalizeView";
+import {
+  DEFAULT_PERSONALIZE,
+  PERSONALIZE_PATH,
+  applyPersonalize,
+  normalizeSettings,
+  settingsToRecord,
+  type PersonalizeSettings,
+} from "./personalize/personalize";
 import { Sidebar } from "./components/Sidebar";
 import { Toolbar } from "./components/Toolbar";
 import { startupOverrides, serializeIni } from "./hotkeys/ini";
@@ -139,6 +149,7 @@ export default function App() {
   /** Preview dock folded into the small side droplet; a new selection opens it again. */
   const [previewCollapsed, setPreviewCollapsed] = useState(false);
   const previewDrag = useRef<{ x: number; dx: number } | null>(null);
+  const [personalize, setPersonalize] = useState<PersonalizeSettings>(DEFAULT_PERSONALIZE);
   const [homePath, setHomePath] = useState<string | null>(null);
 
   // The path bar and search work on the pane navigation acts on.
@@ -154,6 +165,7 @@ export default function App() {
     (previewKind(selectedEntry) !== "none" || hasMetaContent || forcePreviewOpen);
   // An empty active path is the home tab: the dashboard replaces the listing.
   const isHome = activePath === "";
+  const isPersonalize = activePath === PERSONALIZE_PATH;
 
   // Snell refraction on the glass: the floating panels of `glass-clear` (the
   // toolbar, the preview dock and the command palette) bend the content
@@ -168,6 +180,11 @@ export default function App() {
     });
     return () => observer.disconnect();
   }, []);
+  // A theme switch rewrites the shared tokens on <html>; re-apply the
+  // personalization overrides on top so custom colours survive it.
+  useEffect(() => {
+    applyPersonalize(personalize);
+  }, [themeName, personalize]);
   useEffect(() => {
     if (themeName !== "glass-clear") {
       return;
@@ -330,6 +347,10 @@ export default function App() {
         // Unknown name in the config: silently stay on the default theme.
         applyThemeByName("glass-clear");
       }
+      const custom = normalizeSettings(config.personalize);
+      setPersonalize(custom);
+      applyPersonalize(custom);
+      rememberPersonalize(settingsToRecord(custom));
       setConfigKeymap(keymapOverrides);
 
       for (const path of config.tabs) {
@@ -668,6 +689,22 @@ export default function App() {
     persistConfig(() => snapshotConfig(currentThemeName()));
   }
 
+  /** Personalization edit: applied to <html> immediately and persisted. */
+  function updatePersonalize(patch: Partial<PersonalizeSettings>): void {
+    const next = { ...personalize, ...patch };
+    setPersonalize(next);
+    applyPersonalize(next);
+    rememberPersonalize(settingsToRecord(next));
+    persistConfig(() => snapshotConfig(currentThemeName()));
+  }
+
+  function resetPersonalize(): void {
+    setPersonalize(DEFAULT_PERSONALIZE);
+    applyPersonalize(DEFAULT_PERSONALIZE);
+    rememberPersonalize(settingsToRecord(DEFAULT_PERSONALIZE));
+    persistConfig(() => snapshotConfig(currentThemeName()));
+  }
+
   return (
     <>
       <div className="app-backdrop" aria-hidden="true" />
@@ -703,7 +740,13 @@ export default function App() {
           onAddBookmark={() => addCurrentBookmark(activePath)}
           onRemoveBookmark={removeCurrentBookmark}
         />
-        {isHome ? (
+        {isPersonalize ? (
+          <PersonalizeView
+            settings={personalize}
+            onChange={updatePersonalize}
+            onReset={resetPersonalize}
+          />
+        ) : isHome ? (
           <HomeView
             drives={drives}
             homePath={homePath}
@@ -805,9 +848,11 @@ export default function App() {
         )}
         {activeOp === null ? (
           <span className="statusbar__count">
-            {isHome
-              ? "Домой — обзор системы"
-              : `Записей: ${entries.length}${selection !== null ? " · выделено: 1" : ""}`}
+            {isPersonalize
+              ? "Персонализация"
+              : isHome
+                ? "Домой — обзор системы"
+                : `Записей: ${entries.length}${selection !== null ? " · выделено: 1" : ""}`}
           </span>
         ) : (
           <>

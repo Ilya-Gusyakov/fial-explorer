@@ -9,6 +9,7 @@ import { create } from "zustand";
 
 import { listDir, openEntry, type Entry } from "../fs/api";
 import { renameEntry, runOps } from "../fs/ops";
+import { PERSONALIZE_PATH } from "../personalize/personalize";
 
 /** One half of a split listing inside a tab. */
 export interface Pane {
@@ -287,12 +288,13 @@ export const useStore = create<ExplorerState>()((set, get) => {
       const tab = activeTab;
       const target = paneIndex ?? tab.activePaneIndex;
 
-      if (path === "") {
+      if (path === "" || path === PERSONALIZE_PATH) {
         // The home tab is the dashboard, not a directory: clear the listing
-        // and let the UI render the overview for an empty path.
+        // and let the UI render the overview for an empty path. The
+        // personalization tab is a settings page, also without a listing.
         set((current) =>
           withPane(current, tab.id, target, {
-            path: "",
+            path,
             entries: [],
             selection: null,
             loading: false,

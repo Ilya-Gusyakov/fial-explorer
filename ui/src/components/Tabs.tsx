@@ -1,3 +1,4 @@
+import { PERSONALIZE_PATH } from "../personalize/personalize";
 import type { Tab } from "../state/store";
 import { tabPath } from "../state/store";
 
@@ -15,6 +16,9 @@ function title(path: string): string {
   if (path === "") {
     return "Домой";
   }
+  if (path === PERSONALIZE_PATH) {
+    return "Персонализация";
+  }
   const trimmed = path.replace(/[\\/]+$/, "");
   const cut = Math.max(trimmed.lastIndexOf("\\"), trimmed.lastIndexOf("/"));
   return cut === -1 ? trimmed : trimmed.slice(cut + 1);
@@ -30,7 +34,13 @@ export function Tabs({ tabs, activeId, onActivate, onClose, onNew }: TabsProps) 
           role="tab"
           aria-selected={tab.id === activeId}
           className={tab.id === activeId ? "tab active" : "tab"}
-          data-tip={tabPath(tab) || "Домой"}
+          data-tip={
+            tabPath(tab) === ""
+              ? "Домой"
+              : tabPath(tab) === PERSONALIZE_PATH
+                ? "Персонализация"
+                : tabPath(tab)
+          }
           onClick={() => onActivate(tab.id)}
         >
           <span className="tab__title">{title(tabPath(tab))}</span>
