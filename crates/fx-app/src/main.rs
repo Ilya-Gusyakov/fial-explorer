@@ -88,6 +88,7 @@ fn main() {
             .title("fial-explorer plugin sandbox")
             .visible(false)
             .skip_taskbar(true)
+            .additional_browser_args(commands::BROWSER_ARGS)
             .build()?;
             if let Some(main) = tauri::Manager::get_webview_window(app, "main") {
                 #[cfg(target_os = "windows")]

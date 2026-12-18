@@ -334,6 +334,12 @@ pub fn fx_fuzzy_search(
 /// Maximum size of a previewed file: 256 KiB.
 pub const PREVIEW_MAX_BYTES: u64 = 262_144;
 
+/// Extra WebView2 flags shared by every webview of the app (kept in sync with
+/// `additionalBrowserArgs` in tauri.conf.json): Edge's extra UI services,
+/// background networking, sync and component updates are off, so the browser
+/// process keeps less state in memory. The default Tauri flags are kept.
+pub const BROWSER_ARGS: &str = "--autoplay-policy=no-user-gesture-required --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,Translate,msEdgeTranslate,msEdgeOnRamp,msEdgeIdentity,EdgeCollections --disable-background-networking --disable-component-update --disable-sync --disable-default-apps --no-first-run --no-pings --disable-domain-reliability --disable-client-side-phishing-detection --renderer-process-limit=1";
+
 /// Text of a previewed file, bytes decoded as UTF-8 lossy.
 ///
 /// Directories and non-regular entries have no preview; a regular file bigger

@@ -16,7 +16,8 @@
         "height": 800,
         "browserAcceleratorKeys": false,
         "decorations": false,
-        "transparent": true
+        "transparent": true,
+        "additionalBrowserArgs": "--autoplay-policy=no-user-gesture-required --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,Translate,msEdgeTranslate,msEdgeOnRamp,msEdgeIdentity,EdgeCollections --disable-background-networking --disable-component-update --disable-sync --disable-default-apps --no-first-run --no-pings --disable-domain-reliability --disable-client-side-phishing-detection --renderer-process-limit=1"
       }
     ],
     "security": {
