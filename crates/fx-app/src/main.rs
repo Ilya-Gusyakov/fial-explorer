@@ -64,9 +64,6 @@ fn disable_webview_context_menu(window: &tauri::WebviewWindow) {
 fn apply_acrylic_backdrop(hwnd: *mut std::ffi::c_void) {
     use std::mem::size_of;
     use windows_sys::Win32::Foundation::{POINT, RECT};
-    use windows_sys::Win32::Graphics::Dwm::{
-        DWMWA_SYSTEMBACKDROP_TYPE, DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute,
-    };
     use windows_sys::Win32::Graphics::Gdi::{ClientToScreen, CreateRoundRectRgn, SetWindowRgn};
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetClientRect, GetWindowRect};
 
@@ -91,21 +88,54 @@ fn apply_acrylic_backdrop(hwnd: *mut std::ffi::c_void) {
         SetWindowRgn(hwnd, region, 1);
     }
 
-    let dark: i32 = 1;
-    let backdrop: i32 = 3; // DWMSBT_TRANSIENTWINDOW (acrylic)
+    #[repr(C)]
+    struct AccentPolicy {
+        state: i32,
+        flags: i32,
+        gradient_color: u32,
+        animation_id: i32,
+    }
+    #[repr(C)]
+    struct WindowCompositionAttributeData {
+        attribute: i32,
+        data: *mut std::ffi::c_void,
+        size: usize,
+    }
+    const WCA_ACCENT_POLICY: i32 = 19;
+    const ACCENT_ENABLE_ACRYLICBLURBEHIND: i32 = 4;
+
+    // The accent blur is painted over the whole window but, unlike the DWM
+    // system backdrop, it respects the window region — and the region above
+    // is the rounded client area, so nothing spills into the resize border.
     unsafe {
-        let _ = DwmSetWindowAttribute(
-            hwnd,
-            DWMWA_USE_IMMERSIVE_DARK_MODE as u32,
-            &dark as *const i32 as *const std::ffi::c_void,
-            size_of::<i32>() as u32,
-        );
-        let _ = DwmSetWindowAttribute(
-            hwnd,
-            DWMWA_SYSTEMBACKDROP_TYPE as u32,
-            &backdrop as *const i32 as *const std::ffi::c_void,
-            size_of::<i32>() as u32,
-        );
+        let Ok(user32) = windows::Win32::System::LibraryLoader::GetModuleHandleW(
+            windows::core::w!("user32.dll"),
+        ) else {
+            return;
+        };
+        let Some(proc) = windows::Win32::System::LibraryLoader::GetProcAddress(
+            user32,
+            windows::core::s!("SetWindowCompositionAttribute"),
+        ) else {
+            return;
+        };
+        let set_attr: unsafe extern "system" fn(
+            *mut std::ffi::c_void,
+            *mut WindowCompositionAttributeData,
+        ) -> i32 = std::mem::transmute(proc);
+        let mut policy = AccentPolicy {
+            state: ACCENT_ENABLE_ACRYLICBLURBEHIND,
+            flags: 2,
+            // Low-alpha dark teal tint (ABGR): the CSS layer supplies the rest.
+            gradient_color: 0x30_2d_29_24,
+            animation_id: 0,
+        };
+        let mut data = WindowCompositionAttributeData {
+            attribute: WCA_ACCENT_POLICY,
+            data: &mut policy as *mut AccentPolicy as *mut std::ffi::c_void,
+            size: size_of::<AccentPolicy>(),
+        };
+        set_attr(hwnd, &mut data);
     }
 }
 
