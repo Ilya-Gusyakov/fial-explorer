@@ -105,6 +105,7 @@ register({
 const THEME_TITLES: Record<string, string> = {
   glass: "Тема: Стекло (ночь)",
   "glass-light": "Тема: Стекло (день)",
+  "glass-clear": "Тема: Стекло (прозрачное)",
 };
 
 for (const theme of THEMES) {

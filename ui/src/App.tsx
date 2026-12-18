@@ -173,7 +173,6 @@ export default function App() {
         rainbow: 2.4,
         blur: 9,
         saturate: 1.6,
-        rim: 0.55,
       }),
     );
     return () => {

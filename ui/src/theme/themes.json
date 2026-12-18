@@ -74,5 +74,43 @@
       "--fx-font-ui": "\"Manrope\", \"Segoe UI Variable\", \"Segoe UI\", system-ui, sans-serif",
       "--fx-font-mono": "\"JetBrains Mono\", \"Cascadia Mono\", Consolas, monospace"
     }
+  },
+  {
+    "name": "glass-clear",
+    "base": "dark",
+    "tokens": {
+      "--fx-bg": "#0b1a1f",
+      "--fx-preview-w": "420px",
+      "--fx-fg": "#eef6f4",
+      "--fx-muted": "#9ab5b2",
+      "--fx-border": "rgba(255, 255, 255, 0.10)",
+      "--fx-accent": "#5eead4",
+      "--fx-accent-fg": "#04211d",
+      "--fx-selection": "rgba(94, 234, 212, 0.16)",
+      "--fx-row-h": "32px",
+      "--fx-radius": "10px",
+      "--fx-radius-lg": "18px",
+      "--fx-radius-xl": "22px",
+      "--fx-glass-gap": "10px",
+      "--fx-glass-bg": "rgba(255, 255, 255, 0.025)",
+      "--fx-glass-bg-strong": "rgba(14, 28, 34, 0.55)",
+      "--fx-glass-border": "rgba(255, 255, 255, 0.12)",
+      "--fx-glass-highlight": "rgba(255, 255, 255, 0.10)",
+      "--fx-glass-filter": "blur(10px) saturate(170%)",
+      "--fx-glass-shadow": "0 16px 40px rgba(0, 0, 0, 0.35)",
+      "--fx-glass-edge-hi": "rgba(255, 255, 255, 0.36)",
+      "--fx-glass-edge": "rgba(255, 255, 255, 0.08)",
+      "--fx-glass-edge-lo": "rgba(255, 255, 255, 0.02)",
+      "--fx-glass-edge-hi2": "rgba(255, 255, 255, 0.16)",
+      "--fx-app-bg": "radial-gradient(900px 600px at 12% 0%, rgba(45, 212, 191, 0.20), transparent 60%), radial-gradient(800px 500px at 88% 10%, rgba(129, 140, 248, 0.20), transparent 60%), radial-gradient(700px 600px at 70% 100%, rgba(251, 146, 60, 0.10), transparent 60%), radial-gradient(600px 400px at 10% 90%, rgba(236, 72, 153, 0.10), transparent 60%), rgba(11, 26, 31, 0.55)",
+      "--fx-icon-folder": "#4fd6c4",
+      "--fx-icon-exe": "#7aa8ff",
+      "--fx-icon-lib": "#b49cff",
+      "--fx-icon-installer": "#e8a25c",
+      "--fx-icon-shortcut": "#6ec6e6",
+      "--fx-icon-file": "#9ab5b2",
+      "--fx-font-ui": "\"Manrope\", \"Segoe UI Variable\", \"Segoe UI\", system-ui, sans-serif",
+      "--fx-font-mono": "\"JetBrains Mono\", \"Cascadia Mono\", Consolas, monospace"
+    }
   }
 ]

@@ -34,7 +34,7 @@ describe("loadAppConfig", () => {
 
     await expect(loadAppConfig()).resolves.toEqual({
       version: 1,
-      theme: "glass",
+      theme: "glass-clear",
       keymap: {},
       tabs: [],
       activeTabIndex: 0,
@@ -48,7 +48,7 @@ describe("loadAppConfig", () => {
 
     await expect(loadAppConfig()).resolves.toEqual({
       version: 1,
-      theme: "glass",
+      theme: "glass-clear",
       keymap: {},
       tabs: [],
       activeTabIndex: 0,

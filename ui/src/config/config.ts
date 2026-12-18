@@ -25,7 +25,7 @@ export interface AppConfig {
 
 export const DEFAULT_CONFIG: AppConfig = {
   version: 1,
-  theme: "glass",
+  theme: "glass-clear",
   keymap: {},
   tabs: [],
   activeTabIndex: 0,
