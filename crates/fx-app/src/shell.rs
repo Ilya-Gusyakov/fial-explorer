@@ -406,8 +406,9 @@ mod menu {
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows::Win32::UI::Shell::Common::ITEMIDLIST;
     use windows::Win32::UI::Shell::{
-        CMF_EXPLORE, CMF_NORMAL, CMINVOKECOMMANDINFO, IContextMenu, IContextMenu2, IContextMenu3,
-        SHGetDesktopFolder, SHParseDisplayName,
+        CMF_EXPLORE, CMF_NORMAL, CMINVOKECOMMANDINFO, GCS_VERBA, IContextMenu, IContextMenu2,
+        IContextMenu3, IShellFolder, SHBindToParent, SHOP_FILEPATH, SHObjectProperties,
+        SHParseDisplayName,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DestroyWindow, GetCursorPos,
@@ -415,7 +416,7 @@ mod menu {
         TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenuEx, WINDOW_EX_STYLE, WM_DRAWITEM,
         WM_INITMENUPOPUP, WM_MEASUREITEM, WM_MENUCHAR, WM_NULL, WNDCLASSEXW, WS_POPUP, WS_VISIBLE,
     };
-    use windows::core::{Interface, PCSTR, PCWSTR, w};
+    use windows::core::{Interface, PCSTR, PCWSTR, PSTR, w};
 
     use super::MENU_LOCK;
 
@@ -552,12 +553,16 @@ mod menu {
     }
 
     unsafe fn show_with_pidl(path: &str, pidl: *mut ITEMIDLIST) -> Result<(), String> {
-        let _ = path;
-        let desktop =
-            unsafe { SHGetDesktopFolder() }.map_err(|e| format!("SHGetDesktopFolder: {e}"))?;
+        // Bind the item to its parent folder and ask that folder for the
+        // context menu: the desktop folder only takes single-level child
+        // PIDLs, and a menu built from the wrong folder resolves verbs like
+        // "Свойства" to the wrong object (System properties).
+        let mut child: *mut ITEMIDLIST = null_mut();
+        let parent: IShellFolder = unsafe { SHBindToParent(pidl, Some(&mut child)) }
+            .map_err(|e| format!("SHBindToParent: {e}"))?;
         let owner = owner_window()?;
         let context: IContextMenu =
-            unsafe { desktop.GetUIObjectOf(owner.0, &[pidl as *const ITEMIDLIST], None) }
+            unsafe { parent.GetUIObjectOf(owner.0, &[child as *const ITEMIDLIST], None) }
                 .map_err(|e| format!("GetUIObjectOf: {e}"))?;
 
         let menu3: Option<IContextMenu3> = context.cast().ok();
@@ -600,6 +605,36 @@ mod menu {
 
         // TPM_RETURNCMD gives the menu id; the verb offset is id - idCmdFirst.
         let offset = id - 1;
+
+        // "Свойства" is handled by the shell's default context menu through a
+        // view site we do not have: invoked by index it falls back to the
+        // desktop. Ask for the properties of the path directly instead.
+        let mut verb_name = [0u8; 64];
+        let named = unsafe {
+            context.GetCommandString(
+                offset as usize,
+                GCS_VERBA,
+                None,
+                PSTR(verb_name.as_mut_ptr()),
+                verb_name.len() as u32,
+            )
+        }
+        .is_ok();
+        let is_properties = named && {
+            let end = verb_name
+                .iter()
+                .position(|&byte| byte == 0)
+                .unwrap_or(verb_name.len());
+            verb_name[..end].eq_ignore_ascii_case(b"properties")
+        };
+        if is_properties {
+            let wide: Vec<u16> = path.encode_utf16().chain(std::iter::once(0)).collect();
+            let _ = unsafe {
+                SHObjectProperties(None, SHOP_FILEPATH, PCWSTR(wide.as_ptr()), PCWSTR::null())
+            };
+            return Ok(());
+        }
+
         let info = CMINVOKECOMMANDINFO {
             cbSize: size_of::<CMINVOKECOMMANDINFO>() as u32,
             fMask: 0,
