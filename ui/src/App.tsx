@@ -5,7 +5,6 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { ContextMenu } from "./components/ContextMenu";
 import { PromptDialog } from "./components/PromptDialog";
 import { PluginReviewDialog } from "./components/PluginReviewDialog";
-import { ResizeHandles } from "./components/ResizeHandles";
 import { SettingsDialog } from "./components/SettingsDialog";
 import {
   applyThemeByName,
@@ -1106,7 +1105,6 @@ export default function App() {
           </>
         )}
       </div>
-      <ResizeHandles />
       <TooltipLayer />
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
       {settingsOpen && (

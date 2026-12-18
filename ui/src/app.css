@@ -1878,38 +1878,15 @@ body,
   position: fixed;
   inset: 0;
   border-radius: 18px;
-  /* Translucent tint over the native acrylic backdrop (DWM, main.rs): the
-   * tint colour and opacity come from personalization, the "Матовость" veil
-   * below adds more of the same tint on top of the blurred desktop. */
+  /* Flat translucent tint: one solid colour (no gradient, so no 8-bit
+   * banding), with the opacity letting the desktop show through. The colour
+   * and opacity come from the personalization tokens. */
   opacity: var(--fx-window-opacity, 0.65);
-  background:
-    linear-gradient(
-      180deg,
-      rgba(255, 255, 255, 0.07) 0%,
-      rgba(255, 255, 255, 0.015) 34%,
-      rgba(0, 0, 0, 0.08) 68%,
-      rgba(0, 0, 0, 0.18) 100%
-    ),
-    var(--fx-window-tint, rgb(28, 38, 44));
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.08),
-    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  background: var(--fx-window-tint, rgb(28, 38, 44));
   pointer-events: none;
   /* The tint sits behind the app chrome: without an explicit order the fixed
    * layer painted over static children (titlebar, statusbar) and hid them. */
   z-index: 0;
-}
-
-/* Frosted veil: the "Матовость" slider layers more of the window tint over
- * the blurred desktop, turning clear acrylic into a dense matte surface. */
-[data-theme="glass-clear"] .app-backdrop::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: var(--fx-window-tint, rgb(28, 38, 44));
-  opacity: var(--fx-matte, 0.45);
-  pointer-events: none;
 }
 
 
@@ -2570,75 +2547,4 @@ body,
   border-color: rgba(255, 255, 255, 0.1);
   background: rgba(18, 28, 34, 0.55);
   clip-path: inset(0 round var(--fx-radius-xl));
-}
-
-/* Window resize grips (ResizeHandles): the native resize border is clipped
- * away together with the acrylic backdrop, so the edges live in the UI. */
-.resize-handle {
-  position: fixed;
-  z-index: 95;
-}
-
-.resize-handle--n {
-  top: 0;
-  left: 12px;
-  right: 12px;
-  height: 5px;
-  cursor: ns-resize;
-}
-
-.resize-handle--s {
-  bottom: 0;
-  left: 12px;
-  right: 12px;
-  height: 5px;
-  cursor: ns-resize;
-}
-
-.resize-handle--w {
-  left: 0;
-  top: 12px;
-  bottom: 12px;
-  width: 5px;
-  cursor: ew-resize;
-}
-
-.resize-handle--e {
-  right: 0;
-  top: 12px;
-  bottom: 12px;
-  width: 5px;
-  cursor: ew-resize;
-}
-
-.resize-handle--nw,
-.resize-handle--ne,
-.resize-handle--sw,
-.resize-handle--se {
-  width: 12px;
-  height: 12px;
-}
-
-.resize-handle--nw {
-  top: 0;
-  left: 0;
-  cursor: nwse-resize;
-}
-
-.resize-handle--ne {
-  top: 0;
-  right: 0;
-  cursor: nesw-resize;
-}
-
-.resize-handle--sw {
-  bottom: 0;
-  left: 0;
-  cursor: nesw-resize;
-}
-
-.resize-handle--se {
-  bottom: 0;
-  right: 0;
-  cursor: nwse-resize;
 }
