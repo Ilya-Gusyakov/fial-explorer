@@ -1979,11 +1979,6 @@ body,
   clip-path: inset(0 round 14px);
 }
 
-[data-theme="glass-clear"] .sidebar::after,
-[data-theme="glass-clear"] .preview::after {
-  content: none;
-}
-
 [data-theme="glass-clear"] .sidebar {
   /* Starts below the floating toolbar, aligned with the column header. */
   margin: 62px 0 10px 10px;
@@ -2500,25 +2495,86 @@ body,
 [data-theme="glass-clear"] .dialog::before,
 [data-theme="glass-clear"] .settings::before,
 [data-theme="glass-clear"] .plugin-review::before,
-[data-theme="glass-clear"] .ctx-menu::before {
+[data-theme="glass-clear"] .ctx-menu::before,
+[data-theme="glass-clear"] .toolbar::after,
+[data-theme="glass-clear"] .sidebar::after,
+[data-theme="glass-clear"] .preview::after,
+[data-theme="glass-clear"] .preview-drop::after,
+[data-theme="glass-clear"] .palette::after,
+[data-theme="glass-clear"] .dialog::after,
+[data-theme="glass-clear"] .settings::after,
+[data-theme="glass-clear"] .plugin-review::after,
+[data-theme="glass-clear"] .ctx-menu::after {
   content: "";
   position: absolute;
-  inset: -64px;
+  /* Generous overscan: the layers wobble/rotate in place and must never
+   * slide out of the panel (the old translate drift made the water "run
+   * away"). */
+  inset: -48px;
   z-index: -1;
   pointer-events: none;
   background-image: var(--fx-water-texture);
-  background-size: 320px 320px;
-  opacity: 0.12;
-  animation: water-drift 40s linear infinite;
+  background-repeat: repeat;
   will-change: transform;
 }
 
-@keyframes water-drift {
-  from {
-    transform: translate3d(0, 0, 0);
+/* Two caustic layers of different scale, speed and direction: their
+ * interference reads as chaotic, shimmering water instead of a static PNG. */
+[data-theme="glass-clear"] .toolbar::before,
+[data-theme="glass-clear"] .sidebar::before,
+[data-theme="glass-clear"] .preview::before,
+[data-theme="glass-clear"] .preview-drop::before,
+[data-theme="glass-clear"] .palette::before,
+[data-theme="glass-clear"] .dialog::before,
+[data-theme="glass-clear"] .settings::before,
+[data-theme="glass-clear"] .plugin-review::before,
+[data-theme="glass-clear"] .ctx-menu::before {
+  background-size: 360px 360px;
+  opacity: 0.07;
+  animation: water-wobble-a 23s ease-in-out infinite alternate;
+}
+
+[data-theme="glass-clear"] .toolbar::after,
+[data-theme="glass-clear"] .sidebar::after,
+[data-theme="glass-clear"] .preview::after,
+[data-theme="glass-clear"] .preview-drop::after,
+[data-theme="glass-clear"] .palette::after,
+[data-theme="glass-clear"] .dialog::after,
+[data-theme="glass-clear"] .settings::after,
+[data-theme="glass-clear"] .plugin-review::after,
+[data-theme="glass-clear"] .ctx-menu::after {
+  background-size: 520px 520px;
+  opacity: 0.055;
+  animation: water-wobble-b 31s ease-in-out infinite alternate;
+}
+
+@keyframes water-wobble-a {
+  0% {
+    transform: translate3d(-12px, -8px, 0) rotate(-0.8deg) scale(1.02);
   }
-  to {
-    transform: translate3d(320px, 320px, 0);
+  35% {
+    transform: translate3d(10px, 12px, 0) rotate(0.9deg) scale(1.05);
+  }
+  70% {
+    transform: translate3d(-6px, 14px, 0) rotate(-0.5deg) scale(1.03);
+  }
+  100% {
+    transform: translate3d(12px, -10px, 0) rotate(0.7deg) scale(1.06);
+  }
+}
+
+@keyframes water-wobble-b {
+  0% {
+    transform: translate3d(10px, 6px, 0) rotate(0.7deg) scale(1.05);
+  }
+  40% {
+    transform: translate3d(-12px, -10px, 0) rotate(-0.9deg) scale(1.02);
+  }
+  75% {
+    transform: translate3d(8px, -12px, 0) rotate(0.5deg) scale(1.06);
+  }
+  100% {
+    transform: translate3d(-10px, 10px, 0) rotate(-0.6deg) scale(1.03);
   }
 }
 

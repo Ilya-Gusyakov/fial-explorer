@@ -27,7 +27,7 @@ const COLOR_ROWS: Array<{ key: ColorKey; label: string; hint: string }> = [
   { key: "muted", label: "Вторичный текст", hint: "Даты, размеры, подписи" },
   { key: "folderIcon", label: "Иконки папок", hint: "Цвет векторных папок" },
   { key: "fileIcon", label: "Иконки файлов", hint: "Цвет обычных файлов" },
-  { key: "waterTrail", label: "Рябь на воде", hint: "Кольца от курсора на водных панелях" },
+  { key: "waterTrail", label: "Волна от курсора", hint: "Кильватерный след на водных панелях" },
 ];
 
 /** Personalization tab: colours and glass density, applied live. */

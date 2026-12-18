@@ -1,42 +1,41 @@
 import { useEffect, useRef } from "react";
 
 import {
-  MAX_RIPPLES_PER_PANEL,
-  RIPPLE_LIFE_MS,
-  RIPPLE_SPAWN_DISTANCE,
-  rippleRings,
+  WAKE_LIFE_MS,
+  WAKE_MAX_LENGTH,
   trailColor,
-  type Ripple,
-  type TrailPoint,
+  wakeStrokes,
+  type WakePoint,
+  type WakeSample,
+  type WakeStroke,
 } from "../glass/waterTrail";
 
-/** Panels that read as water; each gets its own ripple layer under its text. */
+/** Panels that read as water; each gets its own wake layer under its text. */
 const WATER_PANELS = ".toolbar, .sidebar, .preview, .preview-drop";
 
-interface PanelRipples {
+interface PanelWake {
   el: HTMLElement;
   canvas: HTMLCanvasElement;
   ctx: CanvasRenderingContext2D;
-  ripples: Ripple[];
+  points: WakePoint[];
   frame: number;
-  lastSpawn: TrailPoint | null;
   width: number;
   height: number;
   observer: ResizeObserver | null;
 }
 
 interface WaterTrailProps {
-  /** Hex colour of the ripples (personalization). */
+  /** Hex colour of the wake (personalization). */
   color: string;
   /** Only the glass-clear theme has water panels. */
   enabled: boolean;
 }
 
 /**
- * Water-surface ripples from the cursor: moving over a water panel drops a
- * small disturbance on that panel's own canvas (a layer inside the panel,
- * under its text and clipped to its rounded shape). Rings spread from where
- * the cursor passed and fade on their own.
+ * Wake of the cursor "swimming" across a water panel: the recent path is
+ * drawn on the panel's own canvas (a layer inside the panel, under its text
+ * and clipped to its rounded shape) as two diverging wave arms with crossing
+ * ripple crests, fading out after the cursor passes.
  */
 export function WaterTrail({ color, enabled }: WaterTrailProps) {
   const colorRef = useRef(color);
@@ -46,10 +45,9 @@ export function WaterTrail({ color, enabled }: WaterTrailProps) {
     if (!enabled) {
       return;
     }
-    const panels = new Map<HTMLElement, PanelRipples>();
-    let lastPanel: PanelRipples | null = null;
+    const panels = new Map<HTMLElement, PanelWake>();
 
-    const resize = (panel: PanelRipples): void => {
+    const resize = (panel: PanelWake): void => {
       const width = panel.el.clientWidth;
       const height = panel.el.clientHeight;
       if (width === 0 || height === 0) {
@@ -65,47 +63,70 @@ export function WaterTrail({ color, enabled }: WaterTrailProps) {
       panel.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
 
-    const draw = (panel: PanelRipples, now: number): void => {
+    const strokePolyline = (
+      ctx: CanvasRenderingContext2D,
+      hex: string,
+      points: WakeSample[],
+      width: number,
+      halo: boolean,
+    ): void => {
+      ctx.lineWidth = halo ? width * 2.8 : width;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      for (let i = 1; i < points.length; i += 1) {
+        const a = points[i - 1];
+        const b = points[i];
+        if (a === undefined || b === undefined) {
+          continue;
+        }
+        const alpha = ((a.alpha + b.alpha) / 2) * (halo ? 0.22 : 1);
+        if (alpha <= 0.004) {
+          continue;
+        }
+        ctx.strokeStyle = trailColor(hex, alpha);
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+      }
+    };
+
+    const draw = (panel: PanelWake, now: number): void => {
       const { ctx, width, height } = panel;
       ctx.clearRect(0, 0, width, height);
       const hex = colorRef.current;
-      for (const ripple of panel.ripples) {
-        for (const ring of rippleRings(ripple, now)) {
-          if (ring.alpha <= 0.004) {
-            continue;
-          }
-          // Soft halo under the crisp crest line.
-          ctx.strokeStyle = trailColor(hex, ring.alpha * 0.28);
-          ctx.lineWidth = ring.width * 3.2;
-          ctx.beginPath();
-          ctx.arc(ring.x, ring.y, ring.radius, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.strokeStyle = trailColor(hex, ring.alpha);
-          ctx.lineWidth = ring.width;
-          ctx.beginPath();
-          ctx.arc(ring.x, ring.y, ring.radius, 0, Math.PI * 2);
-          ctx.stroke();
-        }
+      const strokes: WakeStroke[] = wakeStrokes(panel.points, now);
+      for (const stroke of strokes) {
+        strokePolyline(ctx, hex, stroke.points, stroke.width, true);
+        strokePolyline(ctx, hex, stroke.points, stroke.width, false);
       }
     };
 
-    const tick = (panel: PanelRipples): void => {
+    const tick = (panel: PanelWake): void => {
       panel.frame = 0;
       const now = performance.now();
-      panel.ripples = panel.ripples.filter((ripple) => now - ripple.born < RIPPLE_LIFE_MS);
-      draw(panel, now);
-      if (panel.ripples.length > 0) {
-        panel.frame = requestAnimationFrame(() => tick(panel));
+      panel.points = panel.points.filter((point) => now - point.t < WAKE_LIFE_MS);
+      if (panel.points.length === 0) {
+        panel.ctx.clearRect(0, 0, panel.width, panel.height);
+        return;
       }
+      // A single fresh point is kept until the next sample arrives: clearing
+      // it here would drop the start of the path between two frames.
+      if (panel.points.length >= 2) {
+        draw(panel, now);
+      } else {
+        panel.ctx.clearRect(0, 0, panel.width, panel.height);
+      }
+      panel.frame = requestAnimationFrame(() => tick(panel));
     };
 
-    const schedule = (panel: PanelRipples): void => {
+    const schedule = (panel: PanelWake): void => {
       if (panel.frame === 0) {
         panel.frame = requestAnimationFrame(() => tick(panel));
       }
     };
 
-    const ensurePanel = (el: HTMLElement): PanelRipples | null => {
+    const ensurePanel = (el: HTMLElement): PanelWake | null => {
       const existing = panels.get(el);
       if (existing !== undefined) {
         return existing;
@@ -118,13 +139,12 @@ export function WaterTrail({ color, enabled }: WaterTrailProps) {
         return null;
       }
       el.prepend(canvas);
-      const panel: PanelRipples = {
+      const panel: PanelWake = {
         el,
         canvas,
         ctx,
-        ripples: [],
+        points: [],
         frame: 0,
-        lastSpawn: null,
         width: 0,
         height: 0,
         observer: null,
@@ -142,59 +162,49 @@ export function WaterTrail({ color, enabled }: WaterTrailProps) {
       return panel;
     };
 
-    const spawn = (
-      panel: PanelRipples,
-      clientX: number,
-      clientY: number,
-      force: boolean,
-    ): void => {
+    const trim = (points: WakePoint[], now: number): WakePoint[] => {
+      const fresh = points.filter((point) => now - point.t < WAKE_LIFE_MS);
+      if (fresh.length < 2) {
+        return fresh;
+      }
+      const limit = WAKE_MAX_LENGTH + 40;
+      let total = 0;
+      let cut = fresh.length;
+      for (let i = fresh.length - 1; i > 0; i -= 1) {
+        const a = fresh[i - 1];
+        const b = fresh[i];
+        if (a === undefined || b === undefined) {
+          continue;
+        }
+        total += Math.hypot(b.x - a.x, b.y - a.y);
+        if (total > limit) {
+          cut = i;
+          break;
+        }
+      }
+      return fresh.slice(Math.max(0, cut - 1));
+    };
+
+    const record = (panel: PanelWake, clientX: number, clientY: number): void => {
       const rect = panel.el.getBoundingClientRect();
-      const point = { x: clientX - rect.left, y: clientY - rect.top };
-      const last = panel.lastSpawn;
-      if (
-        !force &&
-        last !== null &&
-        Math.hypot(point.x - last.x, point.y - last.y) < RIPPLE_SPAWN_DISTANCE
-      ) {
+      const point = { x: clientX - rect.left, y: clientY - rect.top, t: performance.now() };
+      const last = panel.points[panel.points.length - 1];
+      if (last !== undefined && Math.hypot(point.x - last.x, point.y - last.y) < 2) {
         return;
       }
-      panel.lastSpawn = point;
-      panel.ripples.push({ x: point.x, y: point.y, born: performance.now() });
-      if (panel.ripples.length > MAX_RIPPLES_PER_PANEL) {
-        panel.ripples.splice(0, panel.ripples.length - MAX_RIPPLES_PER_PANEL);
-      }
+      panel.points = trim([...panel.points, point], point.t);
       schedule(panel);
     };
 
-    const panelAt = (target: EventTarget | null): PanelRipples | null => {
-      const el = target instanceof Element ? target : null;
+    const onPointerMove = (event: PointerEvent): void => {
+      const el = event.target instanceof Element ? event.target : null;
       const zone = el?.closest<HTMLElement>(WATER_PANELS) ?? null;
       if (zone === null) {
-        if (lastPanel !== null) {
-          lastPanel.lastSpawn = null;
-        }
-        lastPanel = null;
-        return null;
+        return;
       }
       const panel = ensurePanel(zone);
-      if (panel !== null && lastPanel !== null && lastPanel !== panel) {
-        lastPanel.lastSpawn = null;
-      }
-      lastPanel = panel;
-      return panel;
-    };
-
-    const onPointerMove = (event: PointerEvent): void => {
-      const panel = panelAt(event.target);
       if (panel !== null) {
-        spawn(panel, event.clientX, event.clientY, false);
-      }
-    };
-
-    const onPointerDown = (event: PointerEvent): void => {
-      const panel = panelAt(event.target);
-      if (panel !== null) {
-        spawn(panel, event.clientX, event.clientY, true);
+        record(panel, event.clientX, event.clientY);
       }
     };
 
@@ -206,11 +216,9 @@ export function WaterTrail({ color, enabled }: WaterTrailProps) {
     };
 
     window.addEventListener("pointermove", onPointerMove, { passive: true });
-    window.addEventListener("pointerdown", onPointerDown, { passive: true });
     window.addEventListener("resize", onResize);
     return () => {
       window.removeEventListener("pointermove", onPointerMove);
-      window.removeEventListener("pointerdown", onPointerDown);
       window.removeEventListener("resize", onResize);
       for (const panel of panels.values()) {
         if (panel.frame !== 0) {

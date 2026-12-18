@@ -14,8 +14,8 @@ export function causticValue(u: number, v: number): number {
   const a = Math.sin(2 * x + 1.3 * Math.sin(2 * y + 0.6));
   const b = Math.sin(2 * y + 1.1 * Math.sin(3 * x + 1.7));
   const c = Math.sin(3 * x - 2 * y + 0.9 * Math.sin(4 * x + 2 * y));
-  const ridgeA = Math.pow(1 - Math.abs(a * 0.6 + b * 0.4), 3.5);
-  const ridgeB = Math.pow(1 - Math.abs(c), 5);
+  const ridgeA = Math.pow(1 - Math.abs(a * 0.6 + b * 0.4), 2.6);
+  const ridgeB = Math.pow(1 - Math.abs(c), 3.6);
   return Math.min(1, ridgeA * 0.7 + ridgeB * 0.5);
 }
 
@@ -53,8 +53,8 @@ export function buildWaterTexture(size = 256): string {
       values[y * size + x] = causticValue(x / size, y / size);
     }
   }
-  // Two softening passes turn thin ridges into gentle light patches.
-  values = soften(soften(values, size), size);
+  // Three softening passes turn thin ridges into gentle light patches.
+  values = soften(soften(soften(values, size), size), size);
   const image = ctx.createImageData(size, size);
   for (let i = 0; i < values.length; i += 1) {
     const at = i * 4;
