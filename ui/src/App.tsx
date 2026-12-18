@@ -152,11 +152,10 @@ export default function App() {
   // An empty active path is the home tab: the dashboard replaces the listing.
   const isHome = activePath === "";
 
-  // Snell refraction on the glass: for `glass-clear` the whole window is one
-  // monolithic glass slab (filter on `.app` over the neutral backdrop layer),
-  // for the other glass themes the panels themselves bend the backdrop wash.
+  // Snell refraction on the glass panels (glass / glass-light). `glass-clear`
+  // is a flat translucent sheet: a uniform colour has nothing to bend, so no
+  // filter is attached there.
   const workspaceRef = useRef<HTMLDivElement>(null);
-  const backdropRef = useRef<HTMLDivElement>(null);
   const [themeName, setThemeName] = useState(() => currentThemeName());
   useEffect(() => {
     const observer = new MutationObserver(() => setThemeName(currentThemeName()));
@@ -168,24 +167,7 @@ export default function App() {
   }, []);
   useEffect(() => {
     const disposers: Array<() => void> = [];
-    if (themeName === "glass-clear") {
-      const backdrop = backdropRef.current;
-      if (backdrop !== null) {
-        disposers.push(
-          attachGlassBend(backdrop, {
-            radius: 64,
-            bezel: 56,
-            depth: 50,
-            gap: 16,
-            ior: 1.5,
-            rainbow: 3,
-            blur: 2,
-            saturate: 1.15,
-            target: "self",
-          }),
-        );
-      }
-    } else {
+    if (themeName !== "glass-clear") {
       const root = workspaceRef.current;
       if (root !== null) {
         const targets = Array.from(
@@ -591,7 +573,7 @@ export default function App() {
 
   return (
     <>
-      <div className="app-backdrop" aria-hidden="true" ref={backdropRef} />
+      <div className="app-backdrop" aria-hidden="true" />
       <div className="app">
       <TitleBar />
       <Tabs
