@@ -156,7 +156,7 @@ export default function App() {
   // monolithic glass slab (filter on `.app` over the neutral backdrop layer),
   // for the other glass themes the panels themselves bend the backdrop wash.
   const workspaceRef = useRef<HTMLDivElement>(null);
-  const appRef = useRef<HTMLDivElement>(null);
+  const backdropRef = useRef<HTMLDivElement>(null);
   const [themeName, setThemeName] = useState(() => currentThemeName());
   useEffect(() => {
     const observer = new MutationObserver(() => setThemeName(currentThemeName()));
@@ -169,10 +169,10 @@ export default function App() {
   useEffect(() => {
     const disposers: Array<() => void> = [];
     if (themeName === "glass-clear") {
-      const app = appRef.current;
-      if (app !== null) {
+      const backdrop = backdropRef.current;
+      if (backdrop !== null) {
         disposers.push(
-          attachGlassBend(app, {
+          attachGlassBend(backdrop, {
             radius: 64,
             bezel: 56,
             depth: 50,
@@ -181,6 +181,7 @@ export default function App() {
             rainbow: 3,
             blur: 2,
             saturate: 1.15,
+            target: "self",
           }),
         );
       }
@@ -590,8 +591,8 @@ export default function App() {
 
   return (
     <>
-      <div className="app-backdrop" aria-hidden="true" />
-      <div className="app" ref={appRef}>
+      <div className="app-backdrop" aria-hidden="true" ref={backdropRef} />
+      <div className="app">
       <TitleBar />
       <Tabs
         tabs={tabs}

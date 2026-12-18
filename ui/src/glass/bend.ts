@@ -24,6 +24,14 @@ export interface GlassBendOptions {
   blur?: number;
   /** Colour saturation multiplier applied before the bend (1 = unchanged). */
   saturate?: number;
+  /**
+   * What the filter bends: `backdrop` (default) sets `backdrop-filter` on the
+   * element so it refracts what lies behind it; `self` sets `filter` so the
+   * element refracts its own pixels (used for the dedicated backdrop layer,
+   * where an opaque source keeps the colour channels clean and CSS opacity
+   * handles the translucency).
+   */
+  target?: "backdrop" | "self";
 }
 
 function fe(name: string, attrs: Record<string, string>): SVGElement {
@@ -58,6 +66,8 @@ export function attachGlassBend(el: HTMLElement, options: GlassBendOptions = {})
   const rainbow = options.rainbow ?? 1.2;
   const blur = options.blur ?? 5;
   const saturate = options.saturate ?? 1;
+  const target = options.target ?? "backdrop";
+  const filterProp = target === "self" ? "filter" : "backdrop-filter";
 
   const svg = document.createElementNS(SVG_NS, "svg");
   svg.setAttribute("width", "0");
@@ -212,8 +222,8 @@ export function attachGlassBend(el: HTMLElement, options: GlassBendOptions = {})
     turnNode.setAttribute("href", pixelsToDataUrl(turnPixels(opts), width, height));
     moveNode.setAttribute("scale", String(2 * most));
 
-    el.style.setProperty("backdrop-filter", `url(#${id})`);
-    el.style.setProperty("-webkit-backdrop-filter", `url(#${id})`);
+    el.style.setProperty(filterProp, `url(#${id})`);
+    el.style.setProperty(`-webkit-${filterProp}`, `url(#${id})`);
   };
 
   // Resize drags fire many frames in a row; rebuilding big maps is expensive,
@@ -238,7 +248,7 @@ export function attachGlassBend(el: HTMLElement, options: GlassBendOptions = {})
     }
     observer.disconnect();
     svg.remove();
-    el.style.removeProperty("backdrop-filter");
-    el.style.removeProperty("-webkit-backdrop-filter");
+    el.style.removeProperty(filterProp);
+    el.style.removeProperty(`-webkit-${filterProp}`);
   };
 }

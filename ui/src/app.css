@@ -1843,15 +1843,16 @@ body,
   position: fixed;
   inset: 0;
   border-radius: 18px;
-  background:
-    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.055) 0 1px, transparent 1px 48px),
-    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.055) 0 1px, transparent 1px 48px),
-    linear-gradient(
-      155deg,
-      rgba(52, 62, 68, 0.52) 0%,
-      rgba(30, 40, 46, 0.50) 42%,
-      rgba(14, 20, 24, 0.56) 100%
-    );
+  /* Opaque source for the Snell filter (opaque input keeps the RGB channels
+   * clean through the rainbow recombination); the translucency that lets the
+   * desktop show through comes from the element opacity. */
+  opacity: 0.55;
+  background: linear-gradient(
+    155deg,
+    rgb(52, 62, 68) 0%,
+    rgb(30, 40, 46) 42%,
+    rgb(14, 20, 24) 100%
+  );
   pointer-events: none;
 }
 
