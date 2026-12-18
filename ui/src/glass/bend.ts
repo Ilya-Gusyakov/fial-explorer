@@ -189,9 +189,11 @@ export function attachGlassBend(el: HTMLElement, options: GlassBendOptions = {})
   let timer: number | null = null;
 
   const update = (): void => {
-    const rect = el.getBoundingClientRect();
-    const width = Math.round(rect.width);
-    const height = Math.round(rect.height);
+    // Layout size, not getBoundingClientRect: the element may sit inside an
+    // animated transform (the preview dock slides/scales in), and the map must
+    // match the element's own coordinate space, not its transformed box.
+    const width = el.clientWidth;
+    const height = el.clientHeight;
     if (width < 6 || height < 6 || (width === lastWidth && height === lastHeight)) {
       return;
     }
