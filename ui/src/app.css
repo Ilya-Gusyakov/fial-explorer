@@ -1529,11 +1529,19 @@ body,
   pointer-events: none;
 }
 
-[data-theme^="glass"] .palette,
 [data-theme^="glass"] .dialog,
 [data-theme^="glass"] .settings,
 [data-theme^="glass"] .plugin-review {
   position: relative;
+  border: 1px solid transparent;
+  background: var(--fx-glass-bg-strong);
+  background-clip: padding-box;
+  clip-path: inset(0 round var(--fx-radius-xl));
+}
+
+/* The palette is a fixed overlay: it must keep `position: fixed` from its
+ * base rule, otherwise it falls into the app's flex flow at the bottom. */
+[data-theme^="glass"] .palette {
   border: 1px solid transparent;
   background: var(--fx-glass-bg-strong);
   background-clip: padding-box;
@@ -1854,7 +1862,7 @@ body,
   border-radius: 18px;
   /* Flat translucent tint: one solid colour (no gradient, so no 8-bit
    * banding), with the opacity letting the desktop show through. */
-  opacity: 0.55;
+  opacity: 0.65;
   background: rgb(28, 38, 44);
   pointer-events: none;
 }
