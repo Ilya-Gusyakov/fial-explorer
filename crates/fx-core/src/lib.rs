@@ -11,7 +11,7 @@ pub mod list;
 pub mod ops;
 pub mod search;
 
-pub use drives::{Drive, list_drives};
+pub use drives::{Drive, DriveKind, list_drives};
 pub use entry::{Entry, FileKind, ListOptions, SortKey};
 pub use error::FsError;
 pub use fuzzy::{FuzzyOptions, NameIndex, fuzzy_match, fuzzy_search_dir};

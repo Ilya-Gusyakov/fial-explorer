@@ -77,7 +77,12 @@ export function HomeView({ drives, homePath, bookmarks, onOpen }: HomeViewProps)
 
   // Drive roots get their shell icon (the same one Explorer shows); the
   // vector drive glyph stays as a fallback while loading or when absent.
-  const driveKey = drives.map((drive) => drive.path).join("\u0000");
+  // WSL shares are skipped: asking the shell about them would boot a stopped
+  // distribution.
+  const driveKey = drives
+    .filter((drive) => drive.kind !== "wsl")
+    .map((drive) => drive.path)
+    .join("\u0000");
   useEffect(() => {
     if (driveKey === "") {
       return;
@@ -152,7 +157,9 @@ export function HomeView({ drives, homePath, bookmarks, onOpen }: HomeViewProps)
                       <span className="disk__info">
                         {ready
                           ? `Свободно ${formatSize(drive.freeBytes!, "file")} из ${formatSize(drive.totalBytes!, "file")}`
-                          : "Носитель не готов"}
+                          : drive.kind === "wsl"
+                            ? "Дистрибутив WSL"
+                            : "Носитель не готов"}
                       </span>
                     </span>
                   </button>

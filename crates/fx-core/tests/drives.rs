@@ -3,7 +3,7 @@
 
 #![cfg(windows)]
 
-use fx_core::{Drive, list_drives};
+use fx_core::{Drive, DriveKind, list_drives};
 
 #[test]
 fn list_is_not_empty_on_windows() {
@@ -50,10 +50,27 @@ fn drive_serializes_camel_case() {
         path: "C:\\".to_owned(),
         free_bytes: Some(1),
         total_bytes: Some(2),
+        kind: DriveKind::Drive,
     })
     .unwrap();
     assert_eq!(value["label"], "C:");
     assert_eq!(value["path"], "C:\\");
     assert_eq!(value["freeBytes"], 1);
     assert_eq!(value["totalBytes"], 2);
+    assert_eq!(value["kind"], "drive");
+}
+
+#[test]
+fn wsl_entries_are_unc_roots_without_space_stats() {
+    for drive in list_drives().unwrap() {
+        if drive.kind == DriveKind::Wsl {
+            assert!(
+                drive.path.starts_with(r"\\wsl.localhost\"),
+                "wsl path {} is not a \\\\wsl.localhost share",
+                drive.path
+            );
+            assert!(drive.free_bytes.is_none());
+            assert!(drive.total_bytes.is_none());
+        }
+    }
 }

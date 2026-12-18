@@ -18,6 +18,9 @@ interface SidebarProps {
 
 /** Tooltip for a drive row; `null` sizes mean the volume is not ready. */
 function driveTooltip(drive: Drive): string | null {
+  if (drive.kind === "wsl") {
+    return `WSL · ${drive.path}`;
+  }
   if (drive.freeBytes === null || drive.totalBytes === null) {
     return null;
   }

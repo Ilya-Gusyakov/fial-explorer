@@ -14,6 +14,20 @@ export function splitPath(raw: string): Crumb[] {
   }
   const path = raw.replace(/\//g, "\\").replace(/\\+$/, "");
 
+  // UNC share: "\\server\share\..." (WSL: "\\wsl.localhost\Ubuntu\...").
+  const unc = /^\\\\([^\\]+)\\([^\\]+)/.exec(path);
+  if (unc !== null) {
+    const root = `\\\\${unc[1]}\\${unc[2]}`;
+    const crumbs: Crumb[] = [{ label: root, path: root }];
+    let acc = root;
+    const rest = path.slice(root.length).replace(/^\\+/, "");
+    for (const part of rest.split("\\").filter((name) => name !== "")) {
+      acc = `${acc}\\${part}`;
+      crumbs.push({ label: part, path: acc });
+    }
+    return crumbs;
+  }
+
   // Drive-rooted path: "C:" / "C:\..." / "c:"
   const drive = /^([A-Za-z]:)(?:\\|$)/.exec(path);
   if (drive !== null) {

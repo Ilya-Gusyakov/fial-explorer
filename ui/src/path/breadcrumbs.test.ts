@@ -38,4 +38,19 @@ describe("splitPath", () => {
   it("an empty path has no crumbs", () => {
     expect(splitPath("")).toEqual([]);
   });
+
+  it("splits a UNC share path (WSL) without falling into the POSIX branch", () => {
+    expect(splitPath("\\\\wsl.localhost\\Ubuntu\\home\\user")).toEqual([
+      { label: "\\\\wsl.localhost\\Ubuntu", path: "\\\\wsl.localhost\\Ubuntu" },
+      { label: "home", path: "\\\\wsl.localhost\\Ubuntu\\home" },
+      { label: "user", path: "\\\\wsl.localhost\\Ubuntu\\home\\user" },
+    ]);
+    expect(splitPath("\\\\wsl.localhost\\Ubuntu\\")).toEqual([
+      { label: "\\\\wsl.localhost\\Ubuntu", path: "\\\\wsl.localhost\\Ubuntu" },
+    ]);
+    expect(splitPath("//wsl.localhost/Ubuntu/home")).toEqual([
+      { label: "\\\\wsl.localhost\\Ubuntu", path: "\\\\wsl.localhost\\Ubuntu" },
+      { label: "home", path: "\\\\wsl.localhost\\Ubuntu\\home" },
+    ]);
+  });
 });

@@ -77,8 +77,8 @@ describe("listDir", () => {
 describe("listDrives", () => {
   it("invokes fx_list_drives with no arguments", async () => {
     const drives = [
-      { label: "C:", path: "C:\\", freeBytes: 1, totalBytes: 2 },
-      { label: "D:", path: "D:\\", freeBytes: null, totalBytes: null },
+      { label: "C:", path: "C:\\", freeBytes: 1, totalBytes: 2, kind: "drive" },
+      { label: "D:", path: "D:\\", freeBytes: null, totalBytes: null, kind: "drive" },
     ];
     invokeMock.mockResolvedValueOnce(drives);
 

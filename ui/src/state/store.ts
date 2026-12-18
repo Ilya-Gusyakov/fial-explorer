@@ -137,6 +137,16 @@ export const selectError: (state: PaneSource) => string | null = (state) =>
 /** Parent directory of a Windows-style or generic path, null at drive roots. */
 export function parentOf(path: string): string | null {
   const trimmed = path.replace(/[\\/]+$/, "");
+  // UNC share root "\\server\share": nothing above it.
+  const unc = /^[\\/]{2}([^\\/]+)[\\/]([^\\/]+)/.exec(trimmed);
+  if (unc !== null) {
+    const rootLength = `\\\\${unc[1]}\\${unc[2]}`.length;
+    if (trimmed.length <= rootLength) {
+      return null;
+    }
+    const cut = Math.max(trimmed.lastIndexOf("\\"), trimmed.lastIndexOf("/"));
+    return cut < rootLength ? null : trimmed.slice(0, cut);
+  }
   const cut = Math.max(trimmed.lastIndexOf("\\"), trimmed.lastIndexOf("/"));
   if (cut <= 0) {
     return null;

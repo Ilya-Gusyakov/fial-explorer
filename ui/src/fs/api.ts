@@ -18,11 +18,14 @@ export interface Entry {
 }
 
 /** One drive root; `null` sizes mean the volume is not ready to report them. */
+export type DriveKind = "drive" | "wsl";
+
 export interface Drive {
   label: string;
   path: string;
   freeBytes: number | null;
   totalBytes: number | null;
+  kind: DriveKind;
 }
 
 export interface ListOptions {
