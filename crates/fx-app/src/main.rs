@@ -8,31 +8,23 @@ mod sysmetrics;
 use commands::{CancelRegistry, MetaState};
 
 /// Windows 11 draws the frame of a frameless window as a square: a 1px accent
-/// border plus a rectangular drop shadow around the full window rect, which
-/// makes the rounded CSS corners of the glass look square. Ask DWM to round
-/// the frame itself and drop its border; the shadow is disabled as well so
-/// nothing square is painted outside the rounded glass.
+/// border plus a rectangular drop shadow around the full window rect. Disable
+/// the shadow and the border, and keep DWM corner rounding off: the rounded
+/// silhouette comes from the CSS `.app` corner (18px), while DWM's own
+/// rounding is smaller (8px) — the sliver between the two arcs showed the
+/// white default window background as a corner artifact.
 #[cfg(target_os = "windows")]
 fn round_window_frame(window: &tauri::WebviewWindow) {
-    use windows_sys::Win32::Graphics::Dwm::{
-        DWMWA_BORDER_COLOR, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DwmSetWindowAttribute,
-    };
+    use windows_sys::Win32::Graphics::Dwm::{DWMWA_BORDER_COLOR, DwmSetWindowAttribute};
 
     let _ = window.set_shadow(false);
     let Ok(hwnd) = window.hwnd() else {
         return;
     };
     let hwnd = hwnd.0;
-    let corner: i32 = DWMWCP_ROUND;
     let border: u32 = 0xFFFF_FFFE; // DWMWA_COLOR_NONE
-    // SAFETY: both attributes are 4-byte values whose pointers outlive the call.
+    // SAFETY: the attribute is a 4-byte value whose pointer outlives the call.
     unsafe {
-        DwmSetWindowAttribute(
-            hwnd,
-            DWMWA_WINDOW_CORNER_PREFERENCE as u32,
-            &corner as *const i32 as *const core::ffi::c_void,
-            std::mem::size_of::<i32>() as u32,
-        );
         DwmSetWindowAttribute(
             hwnd,
             DWMWA_BORDER_COLOR as u32,

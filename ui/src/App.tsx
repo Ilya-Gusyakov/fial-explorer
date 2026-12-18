@@ -194,14 +194,14 @@ export default function App() {
       if (preview !== null) {
         disposers.push(
           attachGlassBend(preview, {
-            radius: 22,
-            bezel: 22,
-            depth: 28,
-            gap: 10,
+            radius: 14,
+            bezel: 14,
+            depth: 16,
+            gap: 6,
             ior: 1.5,
-            rainbow: 2.6,
-            blur: 1.5,
-            saturate: 1.3,
+            rainbow: 1.2,
+            blur: 2.4,
+            saturate: 1.2,
           }),
         );
       }
@@ -229,12 +229,12 @@ export default function App() {
         attachGlassBend(palette, {
           radius: 22,
           bezel: 22,
-          depth: 26,
-          gap: 10,
+          depth: 20,
+          gap: 8,
           ior: 1.5,
-          rainbow: 2.6,
-          blur: 1.5,
-          saturate: 1.3,
+          rainbow: 1.6,
+          blur: 2,
+          saturate: 1.2,
         }),
       );
     }
@@ -261,7 +261,9 @@ export default function App() {
     setPreviewCollapsed(false);
   }, [selection]);
 
-  // Swipe the preview dock to the right to fold it into the side droplet.
+  // Swipe the preview dock to the right: the panel folds toward the droplet
+  // as the pointer moves (progress drives --fx-p), and a release past the
+  // threshold completes the collapse.
   function onPreviewPointerDown(event: PointerEvent<HTMLDivElement>): void {
     if (event.button !== 0) {
       return;
@@ -271,6 +273,7 @@ export default function App() {
       return;
     }
     previewDrag.current = { x: event.clientX, dx: 0 };
+    event.currentTarget.classList.add("preview-dock__inner--dragging");
     event.currentTarget.setPointerCapture(event.pointerId);
   }
 
@@ -280,7 +283,8 @@ export default function App() {
       return;
     }
     drag.dx = Math.max(0, event.clientX - drag.x);
-    event.currentTarget.style.setProperty("--fx-drag-x", `${drag.dx}px`);
+    const progress = Math.min(1, drag.dx / 140);
+    event.currentTarget.style.setProperty("--fx-p", progress.toFixed(3));
   }
 
   function endPreviewDrag(event: PointerEvent<HTMLDivElement>, collapse: boolean): void {
@@ -289,7 +293,8 @@ export default function App() {
       return;
     }
     previewDrag.current = null;
-    event.currentTarget.style.removeProperty("--fx-drag-x");
+    event.currentTarget.classList.remove("preview-dock__inner--dragging");
+    event.currentTarget.style.removeProperty("--fx-p");
     if (collapse && drag.dx > 60) {
       setPreviewCollapsed(true);
     }
