@@ -860,6 +860,21 @@ body,
   border-radius: 10px;
 }
 
+/* PDF preview: the webview's own viewer fills the body. */
+.preview__body--pdf {
+  padding: 0;
+  overflow: hidden;
+  background: transparent;
+}
+
+.preview__pdf {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: none;
+  background: transparent;
+}
+
 .preview__text {
   padding: 8px 10px;
   font-family: var(--fx-font-mono);

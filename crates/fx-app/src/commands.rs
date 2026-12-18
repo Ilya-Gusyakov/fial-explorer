@@ -340,7 +340,25 @@ pub const PREVIEW_MAX_BYTES: u64 = 262_144;
 /// than `PREVIEW_MAX_BYTES` is truncated so a huge log cannot stall the webview.
 #[tauri::command]
 pub fn fx_read_preview(path: String) -> Result<String, FsError> {
-    read_preview_bytes(Path::new(&path)).map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+    let path = Path::new(&path);
+    let is_docx = path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("docx"));
+    if is_docx {
+        let metadata = fs::metadata(path).map_err(map_io_error)?;
+        if !metadata.is_file() {
+            return Err(FsError::Io("no preview for non-regular file".to_owned()));
+        }
+        if metadata.len() > 64 * 1024 * 1024 {
+            return Err(FsError::Io(
+                "документ слишком большой для превью".to_owned(),
+            ));
+        }
+        let bytes = fs::read(path).map_err(map_io_error)?;
+        return crate::docx::docx_text(&bytes).map_err(FsError::Io);
+    }
+    read_preview_bytes(path).map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
 }
 
 pub(crate) fn read_preview_bytes(path: &Path) -> Result<Vec<u8>, FsError> {

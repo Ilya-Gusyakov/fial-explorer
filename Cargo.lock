@@ -1099,6 +1099,7 @@ name = "fx-app"
 version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
+ "flate2",
  "fx-core",
  "fx-meta",
  "png",

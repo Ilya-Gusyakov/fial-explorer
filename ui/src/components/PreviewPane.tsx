@@ -320,7 +320,7 @@ export function PreviewPane({
 
   const path = entry?.path;
   useEffect(() => {
-    if (path === undefined) {
+    if (path === undefined || kind !== "text") {
       return;
     }
     let cancelled = false;
@@ -339,7 +339,7 @@ export function PreviewPane({
     return () => {
       cancelled = true;
     };
-  }, [path]);
+  }, [path, kind]);
 
   if (entry === null) {
     return null;
@@ -365,6 +365,24 @@ export function PreviewPane({
             className="preview__image"
             src={convertFileSrc(entry.path)}
             alt={entry.name}
+          />
+        </div>
+        <MetaSection path={entry.path} onMetaChange={onMetaContentChange} />
+      </div>
+    );
+  }
+
+  if (kind === "pdf") {
+    // The webview's built-in PDF viewer renders the document over the asset
+    // protocol URL, so pages, zoom and scrolling come for free.
+    return (
+      <div className="preview">
+        <div className="preview__name">{entry.name}</div>
+        <div className="preview__body preview__body--pdf">
+          <iframe
+            className="preview__pdf"
+            src={convertFileSrc(entry.path)}
+            title={entry.name}
           />
         </div>
         <MetaSection path={entry.path} onMetaChange={onMetaContentChange} />

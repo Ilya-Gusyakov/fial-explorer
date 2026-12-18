@@ -5,7 +5,7 @@
 
 import type { Entry } from "../fs/api";
 
-export type PreviewKind = "image" | "text" | "none";
+export type PreviewKind = "image" | "text" | "pdf" | "none";
 
 export const IMAGE_EXTS: ReadonlySet<string> = new Set([
   "png",
@@ -18,24 +18,132 @@ export const IMAGE_EXTS: ReadonlySet<string> = new Set([
   "ico",
 ]);
 
+/** Rendered by the webview's own PDF viewer (iframe over the asset URL). */
+export const PDF_EXTS: ReadonlySet<string> = new Set(["pdf"]);
+
 export const TEXT_EXTS: ReadonlySet<string> = new Set([
   "ts",
   "tsx",
+  "mts",
+  "cts",
   "js",
   "jsx",
+  "mjs",
+  "cjs",
   "rs",
   "py",
+  "pyw",
   "toml",
   "json",
+  "jsonc",
+  "json5",
   "md",
+  "markdown",
   "txt",
+  "text",
   "css",
+  "scss",
+  "sass",
+  "less",
+  "styl",
   "html",
+  "htm",
+  "xhtml",
+  "vue",
+  "svelte",
+  "astro",
   "xml",
+  "xaml",
+  "plist",
+  "svgz",
   "yaml",
   "yml",
   "log",
   "ini",
+  "cfg",
+  "conf",
+  "properties",
+  "env",
+  "csv",
+  "tsv",
+  // C / C++ / C# and other compiled languages
+  "c",
+  "h",
+  "cc",
+  "cpp",
+  "cxx",
+  "c++",
+  "hh",
+  "hpp",
+  "hxx",
+  "inl",
+  "cs",
+  "fs",
+  "fsx",
+  "vb",
+  "java",
+  "kt",
+  "kts",
+  "scala",
+  "groovy",
+  "gradle",
+  "swift",
+  "m",
+  "mm",
+  "go",
+  "rb",
+  "php",
+  "pl",
+  "pm",
+  "lua",
+  "r",
+  "dart",
+  "zig",
+  "nim",
+  "d",
+  "pas",
+  "sol",
+  "ex",
+  "exs",
+  "erl",
+  "hrl",
+  "clj",
+  "cljs",
+  "hs",
+  "ml",
+  "mli",
+  "asm",
+  "s",
+  "v",
+  "sv",
+  "vhd",
+  "vhdl",
+  // shells, queries, build and config
+  "sh",
+  "bash",
+  "zsh",
+  "fish",
+  "bat",
+  "cmd",
+  "ps1",
+  "psm1",
+  "sql",
+  "graphql",
+  "gql",
+  "proto",
+  "cmake",
+  "mk",
+  "make",
+  "tex",
+  "bib",
+  "rst",
+  "adoc",
+  "tf",
+  "hcl",
+  "nix",
+  "lock",
+  // Office documents whose text the backend extracts (docx is a zip).
+  "docx",
 ]);
 
 /** Extension of `name` without the leading dot, lowercase; empty for none. */
@@ -56,6 +164,9 @@ export function previewKind(entry: Entry): PreviewKind {
   const ext = extOf(entry.name);
   if (IMAGE_EXTS.has(ext)) {
     return "image";
+  }
+  if (PDF_EXTS.has(ext)) {
+    return "pdf";
   }
   if (TEXT_EXTS.has(ext)) {
     return "text";
