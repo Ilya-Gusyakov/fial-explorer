@@ -103,9 +103,30 @@ export function startupArgs(): Promise<StartupTarget[]> {
   return invoke<StartupTarget[]>("fx_startup_args", {});
 }
 
-/** Shows the native Windows shell context menu for `path` at the cursor. */
-export function shellContextMenu(path: string): Promise<void> {
-  return invoke<void>("fx_context_menu", { path });
+/** Shows the native Windows shell context menu for `path` at the cursor;
+ * `background` picks the folder's empty-area menu instead of the item menu. */
+export function shellContextMenu(path: string, background = false): Promise<void> {
+  return invoke<void>("fx_context_menu", { path, background });
+}
+
+/** Opens the standard Windows Properties dialog for `path`. */
+export function showProperties(path: string): Promise<void> {
+  return invoke<void>("fx_properties", { path });
+}
+
+/** Opens Explorer with `path` selected. */
+export function revealPath(path: string): Promise<void> {
+  return invoke<void>("fx_reveal_path", { path });
+}
+
+/** Reads Unicode text from the Windows clipboard. */
+export function clipboardRead(): Promise<string> {
+  return invoke<string>("fx_clipboard_read");
+}
+
+/** Writes Unicode text to the Windows clipboard. */
+export function clipboardWrite(text: string): Promise<void> {
+  return invoke<void>("fx_clipboard_write", { text });
 }
 
 export interface ExplorerIntegrationStatus {

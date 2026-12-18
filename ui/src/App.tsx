@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 
+import { ContextMenu } from "./components/ContextMenu";
 import { PromptDialog } from "./components/PromptDialog";
 import { PluginReviewDialog } from "./components/PluginReviewDialog";
 import { SettingsDialog } from "./components/SettingsDialog";
@@ -48,16 +49,28 @@ import { TitleBar } from "./components/TitleBar";
 import { TooltipLayer } from "./components/TooltipLayer";
 import {
   cancelOp,
+  clipboardRead,
+  clipboardWrite,
+  createDir,
   listDrives,
   loadHotkeys,
   OP_DONE_EVENT,
   OP_ERROR_EVENT,
   OP_PROGRESS_EVENT,
+  revealPath,
   saveHotkeys,
   shellContextMenu,
+  showProperties,
   startupArgs,
   type Drive,
+  type Entry,
 } from "./fs/api";
+import {
+  buildBackgroundMenu,
+  buildEntryMenu,
+  buildTextMenu,
+  type MenuItem,
+} from "./menu/menu";
 import {
   deleteEntries,
   type OpDoneEvent,
@@ -86,7 +99,19 @@ const DEFAULT_COMMAND_KEYMAP: Record<string, string> = {
   "theme.toggle": "Ctrl+Shift+T",
 };
 
-type Dialog = { kind: "rename" } | { kind: "delete" } | null;
+type Dialog = { kind: "rename" } | { kind: "delete" } | { kind: "mkdir" } | null;
+
+/** What the app-styled context menu was opened for. */
+type MenuTarget =
+  | { kind: "entry"; entry: Entry }
+  | { kind: "background" }
+  | { kind: "text" };
+
+interface MenuState {
+  x: number;
+  y: number;
+  target: MenuTarget;
+}
 
 /** Human-readable line for the status bar during a transfer. */
 function opProgressText(op: ActiveOp): string {
@@ -136,6 +161,7 @@ export default function App() {
   const renameSelection = useStore((state) => state.renameSelection);
   const splitToggle = useStore((state) => state.splitToggle);
   const focusPane = useStore((state) => state.focusPane);
+  const clipboard = useStore((state) => state.clipboard);
 
   const [configKeymap, setConfigKeymap] = useState<Record<string, string>>({});
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -146,6 +172,8 @@ export default function App() {
   const [bookmarks, setBookmarks] = useState<string[]>([]);
   const [drives, setDrives] = useState<Drive[]>([]);
   const [toast, setToast] = useState<string | null>(null);
+  const [menu, setMenu] = useState<MenuState | null>(null);
+  const textTargetRef = useRef<HTMLElement | null>(null);
   const [hasMetaContent, setHasMetaContent] = useState(false);
   const [forcePreviewOpen, setForcePreviewOpen] = useState(false);
   /** Preview dock folded into the small side droplet; a new selection opens it again. */
@@ -674,6 +702,31 @@ export default function App() {
     tabs,
   ]);
 
+  // WebView2's own context menu is switched off in main.rs. Editable fields
+  // get the app-styled cut/copy/paste menu; file rows and the empty area of
+  // the list open their own menus (defaultPrevented here), anything else is
+  // swallowed so no browser menu can leak through.
+  useEffect(() => {
+    const onContextMenu = (event: MouseEvent) => {
+      if (event.defaultPrevented) {
+        return;
+      }
+      event.preventDefault();
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      const editable =
+        target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement
+          ? target
+          : (target?.closest<HTMLElement>("[contenteditable='true']") ?? null);
+      if (editable === null) {
+        return;
+      }
+      textTargetRef.current = editable;
+      setMenu({ x: event.clientX, y: event.clientY, target: { kind: "text" } });
+    };
+    document.addEventListener("contextmenu", onContextMenu);
+    return () => document.removeEventListener("contextmenu", onContextMenu);
+  }, []);
+
   // While the settings dialog, palette, search, a dialog or the plugin review
   // is open, it owns the keyboard; global chords (Enter, arrows, Delete) must
   // not double-fire behind it. While capturing in settings, every key belongs
@@ -685,12 +738,144 @@ export default function App() {
         ? { Escape: () => setPaletteOpen(false) }
         : searchOpen
           ? { Escape: () => setSearchOpen(false) }
-          : dialog !== null
-            ? { Escape: () => setDialog(null) }
-            : reviewPlugin !== null
-              ? {}
-              : bindings,
+          : menu !== null
+            ? { Escape: () => setMenu(null) }
+            : dialog !== null
+              ? { Escape: () => setDialog(null) }
+              : reviewPlugin !== null
+                ? {}
+                : bindings,
   );
+
+  /** Shows a status-bar toast for a few seconds. */
+  function showToast(text: string): void {
+    setToast(text);
+    window.setTimeout(() => {
+      setToast((current) => (current === text ? null : current));
+    }, TOAST_HIDE_MS);
+  }
+
+  /** Reports a failed shell action (Properties, Explorer, native menu). */
+  function runShellAction(action: Promise<void>): void {
+    action.catch((err) => {
+      console.error("shell action failed", err);
+      showToast(String(err));
+    });
+  }
+
+  /** Copies text to the system clipboard and confirms with a toast. */
+  function copyTextToClipboard(text: string, label: string): void {
+    clipboardWrite(text)
+      .then(() => showToast(`${label}: ${text}`))
+      .catch((err) => showToast(String(err)));
+  }
+
+  /** Context menu of a file/folder row. */
+  function entryMenuItems(entry: Entry): MenuItem[] {
+    const chords = resolveChords(ACTION_DEFAULTS, configKeymap);
+    return buildEntryMenu({
+      isDir: entry.kind === "dir",
+      hints: {
+        copy: chords["clip.copy"],
+        cut: chords["clip.cut"],
+        rename: chords["file.rename"],
+        remove: chords["file.delete"],
+        removePermanent: chords["file.deletePermanent"],
+      },
+      onOpen: () => void activateEntry(entry),
+      onOpenTab: () => void openTab(entry.path),
+      onCopy: () => {
+        select(entry.path);
+        copySelection();
+      },
+      onCut: () => {
+        select(entry.path);
+        cutSelection();
+      },
+      onCopyPath: () => copyTextToClipboard(entry.path, "Путь скопирован"),
+      onRename: () => {
+        select(entry.path);
+        setDialog({ kind: "rename" });
+      },
+      onDelete: () => {
+        select(entry.path);
+        void deleteSelection(false);
+      },
+      onDeletePermanent: () => {
+        select(entry.path);
+        setDialog({ kind: "delete" });
+      },
+      onProperties: () => runShellAction(showProperties(entry.path)),
+      onReveal: () => runShellAction(revealPath(entry.path)),
+      onShellMenu: () => runShellAction(shellContextMenu(entry.path)),
+    });
+  }
+
+  /** Context menu of the empty area of the file list. */
+  function backgroundMenuItems(): MenuItem[] {
+    return buildBackgroundMenu({
+      canPaste: clipboard !== null,
+      onNewFolder: () => setDialog({ kind: "mkdir" }),
+      onPaste: () => void paste(),
+      onRefresh: () => void useStore.getState().loadDir(activePath),
+      onCopyPath: () => copyTextToClipboard(activePath, "Путь скопирован"),
+      onProperties: () => runShellAction(showProperties(activePath)),
+      onReveal: () => runShellAction(revealPath(activePath)),
+      onShellMenu: () => runShellAction(shellContextMenu(activePath, true)),
+    });
+  }
+
+  /** Context menu of a text field: the webview's own menu is disabled. */
+  function textMenuItems(): MenuItem[] {
+    const focusTarget = (): HTMLElement | null => {
+      const target = textTargetRef.current;
+      target?.focus();
+      return target;
+    };
+    return buildTextMenu({
+      onCut: () => {
+        focusTarget();
+        document.execCommand("cut");
+      },
+      onCopy: () => {
+        focusTarget();
+        document.execCommand("copy");
+      },
+      onPaste: () => {
+        focusTarget();
+        void clipboardRead()
+          .then((text) => {
+            if (text !== "") {
+              document.execCommand("insertText", false, text);
+            }
+          })
+          .catch((err) => showToast(String(err)));
+      },
+      onSelectAll: () => {
+        const target = focusTarget();
+        if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
+          target.select();
+        } else {
+          document.execCommand("selectAll");
+        }
+      },
+    });
+  }
+
+  /** Creates a folder in the active directory and selects it. */
+  async function createFolder(name: string): Promise<void> {
+    const trimmed = name.trim();
+    if (trimmed === "" || activePath === "") {
+      return;
+    }
+    try {
+      const created = await createDir(activePath, trimmed);
+      await useStore.getState().loadDir(activePath);
+      useStore.getState().select(created);
+    } catch (err) {
+      useStore.getState().setError(String(err));
+    }
+  }
 
   /** Deletes the current selection, then refreshes the listing. */
   async function deleteSelection(permanent: boolean): Promise<void> {
@@ -812,10 +997,11 @@ export default function App() {
                 selection={pane.selection}
                 onActivate={(entry) => void activateEntry(entry)}
                 onSelectionChange={select}
-                onContextMenuEntry={(entry) => {
-                  void shellContextMenu(entry.path).catch((err) => {
-                    console.error("fx_context_menu failed", err);
-                  });
+                onContextMenuEntry={(entry, x, y) => {
+                  setMenu({ x, y, target: { kind: "entry", entry } });
+                }}
+                onContextMenuBackground={(x, y) => {
+                  setMenu({ x, y, target: { kind: "background" } });
                 }}
               />
             </div>
@@ -954,6 +1140,33 @@ export default function App() {
             void deleteSelection(true);
           }}
           onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog?.kind === "mkdir" && (
+        <PromptDialog
+          title="Новая папка"
+          value="Новая папка"
+          confirmLabel="Создать"
+          onConfirm={(name) => {
+            setDialog(null);
+            void createFolder(name);
+          }}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {menu !== null && (
+        <ContextMenu
+          key={`${menu.x}:${menu.y}:${menu.target.kind}`}
+          x={menu.x}
+          y={menu.y}
+          items={
+            menu.target.kind === "entry"
+              ? entryMenuItems(menu.target.entry)
+              : menu.target.kind === "background"
+                ? backgroundMenuItems()
+                : textMenuItems()
+          }
+          onClose={() => setMenu(null)}
         />
       )}
       {reviewPlugin !== null && (

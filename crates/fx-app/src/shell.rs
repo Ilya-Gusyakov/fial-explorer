@@ -375,14 +375,20 @@ pub fn remove_integration() -> Result<(), String> {
 // Native shell context menu
 // ---------------------------------------------------------------------------
 
-/// Shows the Windows shell context menu for `path` at the cursor. The menu
-/// runs on its own STA thread so the webview stays responsive; when it closes
-/// the frontend gets `fx://context-menu-done` to refresh the listing.
-pub fn show_context_menu(app: tauri::AppHandle, path: String) -> Result<(), FsError> {
+/// Shows the Windows shell context menu for `path` at the cursor; with
+/// `background` it shows the folder's empty-area menu instead of the item
+/// menu. The menu runs on its own STA thread so the webview stays responsive;
+/// when it closes the frontend gets `fx://context-menu-done` to refresh the
+/// listing.
+pub fn show_context_menu(
+    app: tauri::AppHandle,
+    path: String,
+    background: bool,
+) -> Result<(), FsError> {
     use tauri::Emitter;
 
     std::thread::spawn(move || {
-        if let Err(err) = menu::show(&path) {
+        if let Err(err) = menu::show(&path, background) {
             eprintln!("fx-context-menu: {err}");
             let _ = app.emit("fx://context-menu-error", err);
         }
@@ -517,7 +523,7 @@ mod menu {
     }
 
     /// Shows the shell context menu for `path` and runs the chosen verb.
-    pub fn show(path: &str) -> Result<(), String> {
+    pub fn show(path: &str, background: bool) -> Result<(), String> {
         let _guard = MENU_LOCK
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -526,7 +532,7 @@ mod menu {
             // S_OK/S_FALSE both require CoUninitialize; a failure (already
             // initialised in another mode) skips it.
             let owns_com = init.is_ok();
-            let result = show_locked(path);
+            let result = show_locked(path, background);
             ACTIVE_MENU.with(|cell| {
                 *cell.borrow_mut() = None;
             });
@@ -537,7 +543,7 @@ mod menu {
         }
     }
 
-    unsafe fn show_locked(path: &str) -> Result<(), String> {
+    unsafe fn show_locked(path: &str, background: bool) -> Result<(), String> {
         let wide: Vec<u16> = path.encode_utf16().chain(std::iter::once(0)).collect();
         let mut pidl: *mut ITEMIDLIST = null_mut();
         unsafe { SHParseDisplayName(PCWSTR(wide.as_ptr()), None, &mut pidl, 0, None) }
@@ -545,14 +551,18 @@ mod menu {
         if pidl.is_null() {
             return Err("SHParseDisplayName returned no pidl".to_owned());
         }
-        let result = unsafe { show_with_pidl(path, pidl) };
+        let result = unsafe { show_with_pidl(path, pidl, background) };
         unsafe {
             CoTaskMemFree(Some(pidl as *const c_void));
         }
         result
     }
 
-    unsafe fn show_with_pidl(path: &str, pidl: *mut ITEMIDLIST) -> Result<(), String> {
+    unsafe fn show_with_pidl(
+        path: &str,
+        pidl: *mut ITEMIDLIST,
+        background: bool,
+    ) -> Result<(), String> {
         // Bind the item to its parent folder and ask that folder for the
         // context menu: the desktop folder only takes single-level child
         // PIDLs, and a menu built from the wrong folder resolves verbs like
@@ -561,9 +571,19 @@ mod menu {
         let parent: IShellFolder = unsafe { SHBindToParent(pidl, Some(&mut child)) }
             .map_err(|e| format!("SHBindToParent: {e}"))?;
         let owner = owner_window()?;
-        let context: IContextMenu =
+        let context: IContextMenu = if background {
+            // Empty area of the folder: the folder's view object owns the
+            // background menu ("Создать", "Вставить", "Открыть в терминале"…).
+            let folder: IShellFolder = unsafe {
+                parent.BindToObject(child, None::<&windows::Win32::System::Com::IBindCtx>)
+            }
+            .map_err(|e| format!("BindToObject: {e}"))?;
+            unsafe { folder.CreateViewObject(owner.0) }
+                .map_err(|e| format!("CreateViewObject: {e}"))?
+        } else {
             unsafe { parent.GetUIObjectOf(owner.0, &[child as *const ITEMIDLIST], None) }
-                .map_err(|e| format!("GetUIObjectOf: {e}"))?;
+                .map_err(|e| format!("GetUIObjectOf: {e}"))?
+        };
 
         let menu3: Option<IContextMenu3> = context.cast().ok();
         let menu2: Option<IContextMenu2> = if menu3.is_none() {
@@ -653,13 +673,60 @@ mod menu {
 
 #[cfg(not(windows))]
 mod menu {
-    pub fn show(_path: &str) -> Result<(), String> {
+    pub fn show(_path: &str, _background: bool) -> Result<(), String> {
         Err("the shell context menu is only implemented on Windows".to_owned())
     }
 }
 
 /// Serializes shell context menus: only one popup at a time.
 static MENU_LOCK: Mutex<()> = Mutex::new(());
+
+/// Shows the standard Windows Properties dialog for `path` on its own STA
+/// thread (the dialog runs a modal loop there).
+pub fn show_properties(path: &str) -> Result<(), String> {
+    let path = path.to_owned();
+    std::thread::spawn(move || {
+        #[cfg(windows)]
+        {
+            use windows::Win32::System::Com::{
+                COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoUninitialize,
+            };
+            use windows::Win32::UI::Shell::{SHOP_FILEPATH, SHObjectProperties};
+            use windows::core::PCWSTR;
+
+            unsafe {
+                let init = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+                let owns_com = init.is_ok();
+                let wide: Vec<u16> = path.encode_utf16().chain(std::iter::once(0)).collect();
+                let _ =
+                    SHObjectProperties(None, SHOP_FILEPATH, PCWSTR(wide.as_ptr()), PCWSTR::null());
+                if owns_com {
+                    CoUninitialize();
+                }
+            }
+        }
+        #[cfg(not(windows))]
+        let _ = &path;
+    });
+    Ok(())
+}
+
+/// Opens Explorer with `path` selected in its parent folder.
+pub fn reveal_in_explorer(path: &str) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        std::process::Command::new("explorer.exe")
+            .arg(format!("/select,\"{path}\""))
+            .spawn()
+            .map(|_| ())
+            .map_err(|err| err.to_string())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+        Err("reveal in explorer is only implemented on Windows".to_owned())
+    }
+}
 
 /// Targets for the paths passed on the command line when launched (e.g. from
 /// Explorer's "Открыть в Fial Explorer" verb).
@@ -668,10 +735,27 @@ pub fn fx_startup_args(args: tauri::State<'_, StartupArgs>) -> Vec<StartupTarget
     args.0.iter().map(|arg| resolve_target(arg)).collect()
 }
 
-/// Shows the native Windows shell context menu for `path`.
+/// Shows the native Windows shell context menu for `path`; `background`
+/// selects the folder's empty-area menu instead of the item menu.
 #[tauri::command]
-pub fn fx_context_menu(app: tauri::AppHandle, path: String) -> Result<(), FsError> {
-    show_context_menu(app, path)
+pub fn fx_context_menu(
+    app: tauri::AppHandle,
+    path: String,
+    background: bool,
+) -> Result<(), FsError> {
+    show_context_menu(app, path, background)
+}
+
+/// Opens the standard Properties dialog for `path`.
+#[tauri::command]
+pub fn fx_properties(path: String) -> Result<(), FsError> {
+    show_properties(&path).map_err(FsError::Io)
+}
+
+/// Opens Explorer with `path` selected.
+#[tauri::command]
+pub fn fx_reveal_path(path: String) -> Result<(), FsError> {
+    reveal_in_explorer(&path).map_err(FsError::Io)
 }
 
 #[tauri::command]

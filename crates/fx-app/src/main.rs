@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod clipboard;
 mod commands;
 mod docx;
 mod icons;
@@ -34,6 +35,21 @@ fn round_window_frame(window: &tauri::WebviewWindow) {
             std::mem::size_of::<u32>() as u32,
         );
     }
+}
+
+/// WebView2's built-in context menu ("Назад", "Обновить", "Сохранить как"…)
+/// has no place in a file manager: every right-click is answered by the app's
+/// own menu, so the browser menu is switched off at the WebView2 level.
+#[cfg(target_os = "windows")]
+fn disable_webview_context_menu(window: &tauri::WebviewWindow) {
+    let _ = window.with_webview(|webview| unsafe {
+        let controller = webview.controller();
+        if let Ok(core) = controller.CoreWebView2()
+            && let Ok(settings) = core.Settings()
+        {
+            let _ = settings.SetAreDefaultContextMenusEnabled(false);
+        }
+    });
 }
 
 fn main() {
@@ -80,9 +96,13 @@ fn main() {
             commands::fx_sys_metrics,
             shell::fx_startup_args,
             shell::fx_context_menu,
+            shell::fx_properties,
+            shell::fx_reveal_path,
             shell::fx_explorer_status,
             shell::fx_explorer_integrate,
             shell::fx_explorer_remove,
+            clipboard::fx_clipboard_read,
+            clipboard::fx_clipboard_write,
         ])
         .setup(|app| {
             // One hidden sandbox webview runs the accepted plugin code; the
@@ -100,7 +120,10 @@ fn main() {
             .build()?;
             if let Some(main) = tauri::Manager::get_webview_window(app, "main") {
                 #[cfg(target_os = "windows")]
-                round_window_frame(&main);
+                {
+                    round_window_frame(&main);
+                    disable_webview_context_menu(&main);
+                }
                 #[cfg(not(target_os = "windows"))]
                 let _ = &main;
             }

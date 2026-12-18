@@ -13,8 +13,11 @@ interface FileListProps {
   selection: string | null;
   onActivate: (entry: Entry) => void;
   onSelectionChange: (path: string) => void;
-  /** Right-click on a row: the row gets selected first, then this fires. */
-  onContextMenuEntry?: (entry: Entry) => void;
+  /** Right-click on a row: the row gets selected first, then this fires with
+   * the cursor position. */
+  onContextMenuEntry?: (entry: Entry, x: number, y: number) => void;
+  /** Right-click on the empty area (or the header) of the list. */
+  onContextMenuBackground?: (x: number, y: number) => void;
 }
 
 /** Row height comes from the theme token so themes stay in charge of density. */
@@ -37,6 +40,7 @@ export function FileList({
   onActivate,
   onSelectionChange,
   onContextMenuEntry,
+  onContextMenuBackground,
 }: FileListProps) {
   const rowHeight = useRowHeight();
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -126,7 +130,15 @@ export function FileList({
   }, [visibleKey, metaVersion]);
 
   return (
-    <div className="file-list" role="listbox" aria-label="Файлы">
+    <div
+      className="file-list"
+      role="listbox"
+      aria-label="Файлы"
+      onContextMenu={(event) => {
+        event.preventDefault();
+        onContextMenuBackground?.(event.clientX, event.clientY);
+      }}
+    >
       <div className="file-list__head">
         <span className="col-name">Имя</span>
         <span className="col-size">Размер</span>
@@ -159,8 +171,9 @@ export function FileList({
                 onDoubleClick={() => onActivate(entry)}
                 onContextMenu={(event) => {
                   event.preventDefault();
+                  event.stopPropagation();
                   onSelectionChange(entry.path);
-                  onContextMenuEntry?.(entry);
+                  onContextMenuEntry?.(entry, event.clientX, event.clientY);
                 }}
               >
                 <span className="col-name" data-tip={entry.path}>

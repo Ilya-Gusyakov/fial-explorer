@@ -7,6 +7,8 @@ import { invoke } from "@tauri-apps/api/core";
 import {
   addTag,
   cancelOp,
+  clipboardRead,
+  clipboardWrite,
   copyPath,
   createDir,
   deletePath,
@@ -25,11 +27,14 @@ import {
   readPreview,
   removeTag,
   renamePath,
+  revealPath,
   saveConfig,
   saveHotkeys,
   searchDir,
   setColor,
   setNote,
+  shellContextMenu,
+  showProperties,
   sysMetrics,
 } from "./api";
 
@@ -203,6 +208,46 @@ describe("mutating commands", () => {
     expect(invokeMock).toHaveBeenNthCalledWith(5, "fx_cancel_op", { opId: 7 });
     expect(invokeMock).toHaveBeenNthCalledWith(6, "fx_open_path", {
       path: "C:\\tmp\\report.txt",
+    });
+  });
+});
+
+describe("shell helpers", () => {
+  it("shellContextMenu passes the path and the background flag", async () => {
+    await shellContextMenu("C:\\tmp\\a.txt");
+    await shellContextMenu("C:\\tmp", true);
+
+    expect(invokeMock).toHaveBeenNthCalledWith(1, "fx_context_menu", {
+      path: "C:\\tmp\\a.txt",
+      background: false,
+    });
+    expect(invokeMock).toHaveBeenNthCalledWith(2, "fx_context_menu", {
+      path: "C:\\tmp",
+      background: true,
+    });
+  });
+
+  it("showProperties and revealPath pass the path", async () => {
+    await showProperties("C:\\tmp\\a.txt");
+    await revealPath("C:\\tmp\\a.txt");
+
+    expect(invokeMock).toHaveBeenNthCalledWith(1, "fx_properties", {
+      path: "C:\\tmp\\a.txt",
+    });
+    expect(invokeMock).toHaveBeenNthCalledWith(2, "fx_reveal_path", {
+      path: "C:\\tmp\\a.txt",
+    });
+  });
+
+  it("clipboard commands read and write text", async () => {
+    invokeMock.mockResolvedValueOnce("hello");
+
+    await expect(clipboardRead()).resolves.toBe("hello");
+    await clipboardWrite("C:\\tmp\\a.txt");
+
+    expect(invokeMock).toHaveBeenNthCalledWith(1, "fx_clipboard_read");
+    expect(invokeMock).toHaveBeenNthCalledWith(2, "fx_clipboard_write", {
+      text: "C:\\tmp\\a.txt",
     });
   });
 });

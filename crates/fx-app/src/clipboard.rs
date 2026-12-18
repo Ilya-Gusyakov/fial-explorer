@@ -1,0 +1,119 @@
+//! System clipboard access for the app's own context menu ("Копировать путь",
+//! cut/copy/paste in text fields). WebView2's built-in context menus are
+//! disabled, so the frontend goes through these commands instead of
+//! `navigator.clipboard`, which would need a WebView2 permission grant.
+
+use fx_core::FsError;
+
+#[cfg(windows)]
+fn open_clipboard_retry() -> Result<(), String> {
+    use windows::Win32::System::DataExchange::OpenClipboard;
+
+    // Another process may hold the clipboard for a few milliseconds.
+    for attempt in 0..10 {
+        if unsafe { OpenClipboard(None) }.is_ok() {
+            return Ok(());
+        }
+        if attempt < 9 {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
+    Err("буфер обмена занят другим приложением".to_owned())
+}
+
+#[cfg(windows)]
+pub fn read_text() -> Result<String, String> {
+    use windows::Win32::Foundation::HGLOBAL;
+    use windows::Win32::System::DataExchange::{CloseClipboard, GetClipboardData};
+    use windows::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
+    use windows::Win32::System::Ole::CF_UNICODETEXT;
+
+    open_clipboard_retry()?;
+    let result = (|| {
+        let handle = unsafe { GetClipboardData(CF_UNICODETEXT.0 as u32) }
+            .map_err(|e| format!("GetClipboardData: {e}"))?;
+        if handle.0.is_null() {
+            return Ok(String::new());
+        }
+        let global = HGLOBAL(handle.0);
+        let ptr = unsafe { GlobalLock(global) } as *const u16;
+        if ptr.is_null() {
+            return Ok(String::new());
+        }
+        let units = unsafe { GlobalSize(global) } / 2;
+        // SAFETY: GlobalLock returned a valid block of GlobalSize bytes.
+        let slice = unsafe { std::slice::from_raw_parts(ptr, units) };
+        let end = slice.iter().position(|&unit| unit == 0).unwrap_or(units);
+        let text = String::from_utf16_lossy(&slice[..end]);
+        let _ = unsafe { GlobalUnlock(global) };
+        Ok(text)
+    })();
+    let _ = unsafe { CloseClipboard() };
+    result
+}
+
+#[cfg(windows)]
+pub fn write_text(text: &str) -> Result<(), String> {
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, SetClipboardData};
+    use windows::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock};
+    use windows::Win32::System::Ole::CF_UNICODETEXT;
+
+    let wide: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
+    open_clipboard_retry()?;
+    let result = (|| {
+        unsafe { EmptyClipboard() }.map_err(|e| format!("EmptyClipboard: {e}"))?;
+        let global = unsafe { GlobalAlloc(GMEM_MOVEABLE, wide.len() * 2) }
+            .map_err(|e| format!("GlobalAlloc: {e}"))?;
+        let ptr = unsafe { GlobalLock(global) } as *mut u16;
+        if ptr.is_null() {
+            return Err("GlobalLock: null pointer".to_owned());
+        }
+        unsafe { std::ptr::copy_nonoverlapping(wide.as_ptr(), ptr, wide.len()) };
+        let _ = unsafe { GlobalUnlock(global) };
+        // On success the clipboard owns the HGLOBAL; freeing it here would be
+        // a double free.
+        if unsafe { SetClipboardData(CF_UNICODETEXT.0 as u32, Some(HANDLE(global.0))) }.is_err() {
+            return Err("SetClipboardData failed".to_owned());
+        }
+        Ok(())
+    })();
+    let _ = unsafe { CloseClipboard() };
+    result
+}
+
+#[cfg(not(windows))]
+pub fn read_text() -> Result<String, String> {
+    Err("clipboard is only implemented on Windows".to_owned())
+}
+
+#[cfg(not(windows))]
+pub fn write_text(_text: &str) -> Result<(), String> {
+    Err("clipboard is only implemented on Windows".to_owned())
+}
+
+#[tauri::command]
+pub fn fx_clipboard_read() -> Result<String, FsError> {
+    read_text().map_err(FsError::Io)
+}
+
+#[tauri::command]
+pub fn fx_clipboard_write(text: String) -> Result<(), FsError> {
+    write_text(&text).map_err(FsError::Io)
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clipboard_roundtrips_unicode_text() {
+        let previous = read_text().ok();
+        let text = "fial — проверка буфера";
+        write_text(text).expect("write clipboard");
+        assert_eq!(read_text().expect("read clipboard"), text);
+        if let Some(previous) = previous {
+            let _ = write_text(&previous);
+        }
+    }
+}
