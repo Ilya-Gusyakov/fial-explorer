@@ -356,7 +356,7 @@ pub fn fx_read_preview(path: String) -> Result<String, FsError> {
             ));
         }
         let bytes = fs::read(path).map_err(map_io_error)?;
-        return crate::docx::docx_text(&bytes).map_err(FsError::Io);
+        return crate::docx::docx_html(&bytes).map_err(FsError::Io);
     }
     read_preview_bytes(path).map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
 }

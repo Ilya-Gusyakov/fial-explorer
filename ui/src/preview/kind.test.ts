@@ -22,7 +22,7 @@ describe("previewKind", () => {
   });
 
   it("treats text/code extensions as text", () => {
-    for (const name of ["a.rs", "b.ts", "c.md", "d.txt", "main.cpp", "lib.h", "app.cs", "a.docx"]) {
+    for (const name of ["a.rs", "b.ts", "c.md", "d.txt", "main.cpp", "lib.h", "app.cs"]) {
       expect(previewKind(entry(name)), name).toBe("text");
     }
   });
@@ -30,6 +30,11 @@ describe("previewKind", () => {
   it("treats pdf as a pdf preview", () => {
     expect(previewKind(entry("doc.pdf"))).toBe("pdf");
     expect(previewKind(entry("DOC.PDF"))).toBe("pdf");
+  });
+
+  it("treats docx as a paged document preview", () => {
+    expect(previewKind(entry("report.docx"))).toBe("docx");
+    expect(previewKind(entry("REPORT.DOCX"))).toBe("docx");
   });
 
   it("is case-insensitive", () => {

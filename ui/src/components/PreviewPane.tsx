@@ -23,6 +23,7 @@ import {
 import { colorToken, FOLDER_COLORS, hasMetaContent } from "../meta/meta";
 import { previewKind } from "../preview/kind";
 import { useStore } from "../state/store";
+import { DocxPreview } from "./DocxPreview";
 
 /** Must match `PREVIEW_MAX_BYTES` on the Rust side. */
 export const PREVIEW_MAX_BYTES = 262_144;
@@ -384,6 +385,20 @@ export function PreviewPane({
             src={convertFileSrc(entry.path)}
             title={entry.name}
           />
+        </div>
+        <MetaSection path={entry.path} onMetaChange={onMetaContentChange} />
+      </div>
+    );
+  }
+
+  if (kind === "docx") {
+    // Word documents render as A4 sheets (headings, formatting, lists,
+    // tables) — paginated on the client from the backend's HTML fragment.
+    return (
+      <div className="preview">
+        <div className="preview__name">{entry.name}</div>
+        <div className="preview__body preview__body--docx">
+          <DocxPreview path={entry.path} />
         </div>
         <MetaSection path={entry.path} onMetaChange={onMetaContentChange} />
       </div>

@@ -12,7 +12,6 @@ const EOCD_SIGNATURE: u32 = 0x0605_4b50;
 const CENTRAL_SIGNATURE: u32 = 0x0201_4b50;
 const LOCAL_SIGNATURE: u32 = 0x0403_4b50;
 const MAX_DOCUMENT_BYTES: usize = 8 * 1024 * 1024;
-const MAX_TEXT_CHARS: usize = 200_000;
 
 fn u16_at(data: &[u8], at: usize) -> Option<u16> {
     let slice = data.get(at..at + 2)?;
@@ -122,93 +121,312 @@ fn decode_entity(entity: &str) -> Option<char> {
     }
 }
 
-/// Strips XML tags, keeping paragraph breaks, tabs and decoded entities.
-pub fn xml_to_text(xml: &str) -> String {
-    let mut out = String::new();
-    let mut chars = xml.chars().peekable();
-    while let Some(ch) = chars.next() {
-        if ch == '<' {
-            let mut tag = String::new();
-            for inner in chars.by_ref() {
-                if inner == '>' {
-                    break;
-                }
-                tag.push(inner);
-            }
-            let name = tag
-                .trim_start_matches('/')
-                .split_whitespace()
-                .next()
-                .unwrap_or("");
-            if name == "w:p" && tag.starts_with('/') {
-                out.push('\n');
-            } else if name == "w:tab" || name == "w:tab/" {
-                out.push('\t');
-            } else if name == "w:br" || name == "w:br/" || name == "w:cr" {
-                out.push('\n');
-            }
-        } else if ch == '&' {
-            let mut entity = String::new();
-            let mut closed = false;
-            while let Some(&next) = chars.peek() {
-                chars.next();
-                if next == ';' {
-                    closed = true;
-                    break;
-                }
-                if entity.len() > 10 {
-                    break;
-                }
-                entity.push(next);
-            }
-            if closed {
-                if let Some(decoded) = decode_entity(&entity) {
-                    out.push(decoded);
-                } else {
-                    out.push('&');
-                    out.push_str(&entity);
-                    out.push(';');
-                }
-            }
-        } else {
-            out.push(ch);
-        }
-        if out.chars().count() >= MAX_TEXT_CHARS {
-            break;
-        }
-    }
+// ---------------------------------------------------------------------------
+// Rich (paged) rendering: document.xml → small safe HTML fragment.
+// ---------------------------------------------------------------------------
 
-    // Trim each line's ends and collapse runs of blank lines.
-    let mut lines: Vec<String> = out.split('\n').map(|line| line.trim().to_owned()).collect();
-    while lines.last().is_some_and(|line| line.is_empty()) {
-        lines.pop();
-    }
-    let mut text = String::new();
-    let mut blank = false;
-    for line in lines {
-        if line.is_empty() {
-            if blank {
-                continue;
-            }
-            blank = true;
-        } else {
-            blank = false;
-        }
-        text.push_str(&line);
-        text.push('\n');
-    }
-    while text.ends_with('\n') {
-        text.pop();
-    }
-    text
+enum Token {
+    Start(String, String),
+    End(String),
+    Empty(String, String),
+    Text(String),
 }
 
-/// Plain text of a `.docx` archive.
-pub fn docx_text(data: &[u8]) -> Result<String, String> {
+fn html_escape(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for ch in text.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+fn split_tag(body: &str) -> (String, String) {
+    let trimmed = body.trim();
+    match trimmed.find(char::is_whitespace) {
+        Some(at) => (trimmed[..at].to_owned(), trimmed[at..].trim().to_owned()),
+        None => (trimmed.to_owned(), String::new()),
+    }
+}
+
+fn attr(attrs: &str, key: &str) -> Option<String> {
+    let needle = format!("{key}=\"");
+    let start = attrs.find(&needle)? + needle.len();
+    let rest = &attrs[start..];
+    let end = rest.find('"')?;
+    Some(rest[..end].to_owned())
+}
+
+fn tokenize(xml: &str) -> Vec<Token> {
+    let bytes = xml.as_bytes();
+    let mut tokens = Vec::new();
+    let mut i = 0;
+    let mut text_start = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'<' {
+            if i > text_start {
+                tokens.push(Token::Text(unescape_entities(&xml[text_start..i])));
+            }
+            let Some(offset) = xml[i..].find('>') else {
+                break;
+            };
+            let end = i + offset;
+            let inner = &xml[i + 1..end];
+            i = end + 1;
+            text_start = i;
+            if inner.starts_with('?') || inner.starts_with('!') {
+                continue;
+            }
+            if let Some(name) = inner.strip_prefix('/') {
+                tokens.push(Token::End(name.trim().to_owned()));
+            } else if let Some(body) = inner.strip_suffix('/') {
+                let (name, attrs) = split_tag(body);
+                tokens.push(Token::Empty(name, attrs));
+            } else {
+                let (name, attrs) = split_tag(inner);
+                tokens.push(Token::Start(name, attrs));
+            }
+        } else {
+            i += 1;
+        }
+    }
+    tokens
+}
+
+/// Decodes the XML entities found in text nodes.
+fn unescape_entities(text: &str) -> String {
+    if !text.contains('&') {
+        return text.to_owned();
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find('&') {
+        out.push_str(&rest[..at]);
+        rest = &rest[at + 1..];
+        let Some(end) = rest.find(';') else {
+            out.push('&');
+            out.push_str(rest);
+            return out;
+        };
+        let entity = &rest[..end];
+        match decode_entity(entity) {
+            Some(ch) => out.push(ch),
+            None => {
+                out.push('&');
+                out.push_str(entity);
+                out.push(';');
+            }
+        }
+        rest = &rest[end + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
+fn heading_tag(style: &str) -> Option<&'static str> {
+    let lower = style.to_ascii_lowercase();
+    if lower == "title" || lower == "heading1" || lower == "heading 1" {
+        Some("h1")
+    } else if lower == "heading2" || lower == "heading 2" || lower == "subtitle" {
+        Some("h2")
+    } else if lower == "heading3" || lower == "heading 3" {
+        Some("h3")
+    } else if lower.starts_with("heading") {
+        Some("h4")
+    } else {
+        None
+    }
+}
+
+/// Renders `word/document.xml` as a small HTML fragment: headings, paragraphs,
+/// bold/italic/underline runs, lists, tables and page breaks. Every text node
+/// is escaped here, so the result is safe to inject into the preview.
+pub fn xml_to_html(xml: &str) -> String {
+    const MAX_HTML_BYTES: usize = 600_000;
+
+    let mut out = String::new();
+    let mut para = String::new();
+    let mut run = String::new();
+    let mut style = String::new();
+    let mut list = false;
+    let mut in_list = false;
+    let mut bold = false;
+    let mut italic = false;
+    let mut underline = false;
+    let mut in_rpr = false;
+    let mut in_text = false;
+    let mut page_break = false;
+
+    for token in tokenize(xml) {
+        if out.len() >= MAX_HTML_BYTES {
+            break;
+        }
+        match token {
+            Token::Start(name, attrs) => match name.as_str() {
+                "w:p" => {
+                    para.clear();
+                    style.clear();
+                    list = false;
+                    bold = false;
+                    italic = false;
+                    underline = false;
+                    page_break = false;
+                }
+                "w:pStyle" => {
+                    if let Some(value) = attr(&attrs, "w:val") {
+                        style = value;
+                    }
+                }
+                "w:numPr" => list = true,
+                "w:r" => {
+                    run.clear();
+                    bold = false;
+                    italic = false;
+                    underline = false;
+                }
+                "w:rPr" => in_rpr = true,
+                "w:b" => {
+                    if in_rpr {
+                        bold = true;
+                    }
+                }
+                "w:i" => {
+                    if in_rpr {
+                        italic = true;
+                    }
+                }
+                "w:u" => {
+                    if in_rpr {
+                        underline = true;
+                    }
+                }
+                "w:t" => in_text = true,
+                "w:tbl" => {
+                    if in_list {
+                        out.push_str("</ul>");
+                        in_list = false;
+                    }
+                    out.push_str("<table>");
+                }
+                "w:tr" => out.push_str("<tr>"),
+                "w:tc" => out.push_str("<td>"),
+                _ => {}
+            },
+            Token::Empty(name, attrs) => match name.as_str() {
+                "w:pStyle" => {
+                    if let Some(value) = attr(&attrs, "w:val") {
+                        style = value;
+                    }
+                }
+                "w:numPr" => list = true,
+                "w:b" => {
+                    if in_rpr {
+                        bold = true;
+                    }
+                }
+                "w:i" => {
+                    if in_rpr {
+                        italic = true;
+                    }
+                }
+                "w:u" => {
+                    if in_rpr {
+                        underline = true;
+                    }
+                }
+                "w:tab" => run.push('\t'),
+                "w:br" | "w:cr" => {
+                    if attr(&attrs, "w:type").as_deref() == Some("page") {
+                        page_break = true;
+                    } else {
+                        run.push('\n');
+                    }
+                }
+                _ => {}
+            },
+            Token::End(name) => match name.as_str() {
+                "w:rPr" => in_rpr = false,
+                "w:t" => in_text = false,
+                "w:r" => {
+                    if !run.is_empty() {
+                        let mut piece = html_escape(&run).replace('\n', "<br>");
+                        if underline {
+                            piece = format!("<u>{piece}</u>");
+                        }
+                        if italic {
+                            piece = format!("<i>{piece}</i>");
+                        }
+                        if bold {
+                            piece = format!("<b>{piece}</b>");
+                        }
+                        para.push_str(&piece);
+                        run.clear();
+                    }
+                }
+                "w:p" => {
+                    if list {
+                        if !in_list {
+                            out.push_str("<ul>");
+                            in_list = true;
+                        }
+                        out.push_str("<li>");
+                        out.push_str(&para);
+                        out.push_str("</li>");
+                    } else {
+                        if in_list {
+                            out.push_str("</ul>");
+                            in_list = false;
+                        }
+                        if let Some(tag) = heading_tag(&style) {
+                            out.push('<');
+                            out.push_str(tag);
+                            out.push('>');
+                            out.push_str(&para);
+                            out.push_str("</");
+                            out.push_str(tag);
+                            out.push('>');
+                        } else if para.is_empty() {
+                            out.push_str("<p class=\"docx-empty\"></p>");
+                        } else {
+                            out.push_str("<p>");
+                            out.push_str(&para);
+                            out.push_str("</p>");
+                        }
+                    }
+                    if page_break {
+                        out.push_str("<hr class=\"docx-pagebreak\">");
+                        page_break = false;
+                    }
+                    para.clear();
+                }
+                "w:tc" => out.push_str("</td>"),
+                "w:tr" => out.push_str("</tr>"),
+                "w:tbl" => out.push_str("</table>"),
+                _ => {}
+            },
+            Token::Text(text) => {
+                if in_text {
+                    run.push_str(&text);
+                }
+            }
+        }
+    }
+    if in_list {
+        out.push_str("</ul>");
+    }
+    out
+}
+
+/// Paged-preview markup of a `.docx` archive (see [`xml_to_html`]).
+pub fn docx_html(data: &[u8]) -> Result<String, String> {
     let document = zip_entry(data, "word/document.xml")?
         .ok_or_else(|| "в документе нет word/document.xml".to_owned())?;
     let xml = String::from_utf8_lossy(&document);
-    Ok(xml_to_text(&xml))
+    Ok(xml_to_html(&xml))
 }
 
 #[cfg(test)]
@@ -271,36 +489,80 @@ mod tests {
     const DOC: &str = r#"<w:document><w:body><w:p><w:r><w:t>Hello</w:t></w:r><w:r><w:t xml:space="preserve"> world</w:t></w:r></w:p><w:p><w:r><w:t>A &amp; B</w:t><w:tab/><w:t>end</w:t></w:r></w:p></w:body></w:document>"#;
 
     #[test]
-    fn extracts_text_from_a_stored_docx() {
+    fn renders_html_from_a_stored_docx() {
         let zip = build_zip(&[("word/document.xml", 0, DOC.as_bytes().to_vec())]);
-        let text = docx_text(&zip).expect("docx text");
-        assert_eq!(text, "Hello world\nA & B\tend");
+        let html = docx_html(&zip).expect("docx html");
+        assert_eq!(html, "<p>Hello world</p><p>A &amp; B\tend</p>");
     }
 
     #[test]
-    fn extracts_text_from_a_deflated_docx() {
+    fn renders_html_from_a_deflated_docx() {
         let mut encoder =
             flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::default());
         encoder.write_all(DOC.as_bytes()).unwrap();
         let compressed = encoder.finish().unwrap();
         let zip = build_zip(&[("word/document.xml", 8, compressed)]);
-        assert_eq!(docx_text(&zip).unwrap(), "Hello world\nA & B\tend");
+        assert_eq!(
+            docx_html(&zip).unwrap(),
+            "<p>Hello world</p><p>A &amp; B\tend</p>"
+        );
     }
 
     #[test]
     fn skips_other_entries_and_reports_missing_document() {
         let zip = build_zip(&[("docProps/core.xml", 0, b"<x/>".to_vec())]);
-        assert!(docx_text(&zip).is_err());
+        assert!(docx_html(&zip).is_err());
     }
 
     #[test]
     fn rejects_garbage() {
-        assert!(docx_text(b"not a zip").is_err());
+        assert!(docx_html(b"not a zip").is_err());
     }
 
     #[test]
-    fn xml_to_text_handles_entities_and_numeric_refs() {
-        let text = xml_to_text("<w:p><w:t>&lt;tag&gt; &#x41; &#66;</w:t></w:p>");
-        assert_eq!(text, "<tag> A B");
+    fn unescape_entities_handles_named_and_numeric_refs() {
+        assert_eq!(unescape_entities("&lt;tag&gt; &#x41; &#66;"), "<tag> A B");
+    }
+
+    #[test]
+    fn html_keeps_headings_paragraphs_and_formatting() {
+        let xml = r#"<w:body>
+            <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Title</w:t></w:r></w:p>
+            <w:p><w:r><w:rPr><w:b/><w:i/></w:rPr><w:t>Bold italic</w:t></w:r><w:r><w:t xml:space="preserve"> plain</w:t></w:r></w:p>
+        </w:body>"#;
+        let html = xml_to_html(xml);
+        assert_eq!(html, "<h1>Title</h1><p><b><i>Bold italic</i></b> plain</p>");
+    }
+
+    #[test]
+    fn html_escapes_text_and_makes_lists_tables_and_page_breaks() {
+        let xml = r#"<w:body>
+            <w:p><w:pPr><w:numPr/></w:pPr><w:r><w:t>one &amp; two</w:t></w:r></w:p>
+            <w:p><w:pPr><w:numPr/></w:pPr><w:r><w:t>&lt;b&gt;</w:t></w:r></w:p>
+            <w:p><w:r><w:t>after</w:t></w:r></w:p>
+            <w:tbl><w:tr><w:tc><w:p><w:r><w:t>cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl>
+            <w:p><w:r><w:br w:type="page"/><w:t>next</w:t></w:r></w:p>
+        </w:body>"#;
+        let html = xml_to_html(xml);
+        assert!(
+            html.contains("<ul><li>one &amp; two</li><li>&lt;b&gt;</li></ul>"),
+            "{html}"
+        );
+        assert!(html.contains("<p>after</p>"), "{html}");
+        assert!(
+            html.contains("<table><tr><td><p>cell</p></td></tr></table>"),
+            "{html}"
+        );
+        assert!(
+            html.contains("<p>next</p><hr class=\"docx-pagebreak\">"),
+            "{html}"
+        );
+    }
+
+    #[test]
+    fn docx_html_renders_a_zipped_document() {
+        let zip = build_zip(&[("word/document.xml", 0, DOC.as_bytes().to_vec())]);
+        let html = docx_html(&zip).unwrap();
+        assert_eq!(html, "<p>Hello world</p><p>A &amp; B\tend</p>");
     }
 }

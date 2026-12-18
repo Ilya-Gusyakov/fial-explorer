@@ -5,7 +5,7 @@
 
 import type { Entry } from "../fs/api";
 
-export type PreviewKind = "image" | "text" | "pdf" | "none";
+export type PreviewKind = "image" | "text" | "pdf" | "docx" | "none";
 
 export const IMAGE_EXTS: ReadonlySet<string> = new Set([
   "png",
@@ -20,6 +20,9 @@ export const IMAGE_EXTS: ReadonlySet<string> = new Set([
 
 /** Rendered by the webview's own PDF viewer (iframe over the asset URL). */
 export const PDF_EXTS: ReadonlySet<string> = new Set(["pdf"]);
+
+/** Office documents rendered as paged HTML (the backend extracts the markup). */
+export const DOCX_EXTS: ReadonlySet<string> = new Set(["docx"]);
 
 export const TEXT_EXTS: ReadonlySet<string> = new Set([
   "ts",
@@ -142,8 +145,6 @@ export const TEXT_EXTS: ReadonlySet<string> = new Set([
   "hcl",
   "nix",
   "lock",
-  // Office documents whose text the backend extracts (docx is a zip).
-  "docx",
 ]);
 
 /** Extension of `name` without the leading dot, lowercase; empty for none. */
@@ -167,6 +168,9 @@ export function previewKind(entry: Entry): PreviewKind {
   }
   if (PDF_EXTS.has(ext)) {
     return "pdf";
+  }
+  if (DOCX_EXTS.has(ext)) {
+    return "docx";
   }
   if (TEXT_EXTS.has(ext)) {
     return "text";
