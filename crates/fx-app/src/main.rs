@@ -52,86 +52,6 @@ fn disable_webview_context_menu(window: &tauri::WebviewWindow) {
     });
 }
 
-/// Matte frosted window: acrylic blur behind the window (so the desktop shows
-/// through as a soft matte surface under the translucent CSS tint) clipped to
-/// the same 18px rounded corners as the CSS app shell.
-#[cfg(target_os = "windows")]
-fn apply_matte_backdrop(hwnd: *mut std::ffi::c_void, width: u32, height: u32) {
-    use std::ffi::c_void;
-    use std::mem::size_of;
-    use windows::Win32::Foundation::HWND;
-    use windows::Win32::Graphics::Gdi::{CreateRoundRectRgn, SetWindowRgn};
-    use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
-    use windows::core::{s, w};
-
-    let raw = HWND(hwnd);
-    // Window region matching the CSS `.app` radius (18px): the blur and the
-    // window surface share the same rounded silhouette.
-    unsafe {
-        let region = CreateRoundRectRgn(0, 0, width as i32 + 1, height as i32 + 1, 36, 36);
-        if !region.is_invalid() {
-            let _ = SetWindowRgn(raw, Some(region), true);
-        }
-    }
-
-    // Windows 11 22H2+: the DWM system backdrop (acrylic) is painted behind
-    // the client area, so the invisible resize border stays transparent.
-    // Older builds fall back to the classic accent blur (which also tints
-    // the border, so there the frame stays visible).
-    let backdrop: i32 = 3; // DWMSBT_TRANSIENTWINDOW (acrylic)
-    let result = unsafe {
-        windows_sys::Win32::Graphics::Dwm::DwmSetWindowAttribute(
-            hwnd,
-            windows_sys::Win32::Graphics::Dwm::DWMWA_SYSTEMBACKDROP_TYPE as u32,
-            &backdrop as *const i32 as *const std::ffi::c_void,
-            size_of::<i32>() as u32,
-        )
-    };
-    if result >= 0 {
-        return;
-    }
-
-    #[repr(C)]
-    struct AccentPolicy {
-        state: i32,
-        flags: i32,
-        gradient_color: u32,
-        animation_id: i32,
-    }
-    #[repr(C)]
-    struct WindowCompositionAttributeData {
-        attribute: i32,
-        data: *mut c_void,
-        size: usize,
-    }
-    const WCA_ACCENT_POLICY: i32 = 19;
-    const ACCENT_ENABLE_ACRYLICBLURBEHIND: i32 = 4;
-
-    unsafe {
-        let Ok(user32) = GetModuleHandleW(w!("user32.dll")) else {
-            return;
-        };
-        let Some(proc) = GetProcAddress(user32, s!("SetWindowCompositionAttribute")) else {
-            return;
-        };
-        let set_attr: unsafe extern "system" fn(HWND, *mut WindowCompositionAttributeData) -> i32 =
-            std::mem::transmute(proc);
-        let mut policy = AccentPolicy {
-            state: ACCENT_ENABLE_ACRYLICBLURBEHIND,
-            flags: 2,
-            // Low-alpha dark teal tint (ABGR): the CSS layer supplies the rest.
-            gradient_color: 0x30_2d_29_24,
-            animation_id: 0,
-        };
-        let mut data = WindowCompositionAttributeData {
-            attribute: WCA_ACCENT_POLICY,
-            data: &mut policy as *mut AccentPolicy as *mut c_void,
-            size: size_of::<AccentPolicy>(),
-        };
-        set_attr(raw, &mut data);
-    }
-}
-
 fn main() {
     let startup_args = shell::StartupArgs::from_args(std::env::args_os().skip(1));
     tauri::Builder::default()
@@ -203,25 +123,11 @@ fn main() {
                 {
                     round_window_frame(&main);
                     disable_webview_context_menu(&main);
-                    if let (Ok(hwnd), Ok(size)) = (main.hwnd(), main.outer_size()) {
-                        apply_matte_backdrop(hwnd.0, size.width, size.height);
-                    }
                 }
                 #[cfg(not(target_os = "windows"))]
                 let _ = &main;
             }
             Ok(())
-        })
-        .on_window_event(|window, event| {
-            #[cfg(target_os = "windows")]
-            if window.label() == "main"
-                && matches!(event, tauri::WindowEvent::Resized(_))
-                && let (Ok(hwnd), Ok(size)) = (window.hwnd(), window.outer_size())
-            {
-                apply_matte_backdrop(hwnd.0, size.width, size.height);
-            }
-            #[cfg(not(target_os = "windows"))]
-            let _ = (window, event);
         })
         .run(tauri::generate_context!())
         .expect("failed to run fial-explorer");

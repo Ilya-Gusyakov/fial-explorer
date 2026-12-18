@@ -44,14 +44,6 @@ describe("personalize settings", () => {
     expect(settings.fg).toBe(DEFAULT_PERSONALIZE.fg);
   });
 
-  it("normalizes the matte strength into 0..1", () => {
-    expect(normalizeSettings({ matte: "0.7" }).matte).toBe(0.7);
-    expect(normalizeSettings({ matte: 5 }).matte).toBe(1);
-    expect(normalizeSettings({ matte: -1 }).matte).toBe(0);
-    expect(normalizeSettings(null).matte).toBe(DEFAULT_PERSONALIZE.matte);
-    expect(settingsTokens(DEFAULT_PERSONALIZE)["--fx-matte"]).toBe("0.45");
-  });
-
   it("treats a missing stored object as defaults", () => {
     expect(normalizeSettings(null)).toEqual(DEFAULT_PERSONALIZE);
     expect(normalizeSettings(undefined)).toEqual(DEFAULT_PERSONALIZE);
