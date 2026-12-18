@@ -1,3 +1,6 @@
+import { useEffect, useRef } from "react";
+
+import { attachGlassBend } from "../glass/bend";
 import type { Tab } from "../state/store";
 import { tabPath } from "../state/store";
 
@@ -21,8 +24,34 @@ function title(path: string): string {
 }
 
 export function Tabs({ tabs, activeId, onActivate, onClose, onNew }: TabsProps) {
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  // Glass refraction on the tabs; re-attached when the tab set changes.
+  useEffect(() => {
+    const root = rootRef.current;
+    if (root === null) {
+      return;
+    }
+    const disposers = Array.from(root.querySelectorAll<HTMLElement>(".tab")).map(
+      (tab) =>
+        attachGlassBend(tab, {
+          radius: 8,
+          bezel: 8,
+          depth: 10,
+          gap: 3,
+          rainbow: 1.2,
+          blur: 5,
+        }),
+    );
+    return () => {
+      for (const dispose of disposers) {
+        dispose();
+      }
+    };
+  }, [tabs]);
+
   return (
-    <div className="tabs" role="tablist">
+    <div className="tabs" role="tablist" ref={rootRef}>
       {tabs.map((tab) => (
         <button
           key={tab.id}
