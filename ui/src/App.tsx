@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 
 import { PromptDialog } from "./components/PromptDialog";
 import { PluginReviewDialog } from "./components/PluginReviewDialog";
@@ -136,6 +136,9 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [hasMetaContent, setHasMetaContent] = useState(false);
   const [forcePreviewOpen, setForcePreviewOpen] = useState(false);
+  /** Preview dock folded into the small side droplet; a new selection opens it again. */
+  const [previewCollapsed, setPreviewCollapsed] = useState(false);
+  const previewDrag = useRef<{ x: number; dx: number } | null>(null);
   const [homePath, setHomePath] = useState<string | null>(null);
 
   // The path bar and search work on the pane navigation acts on.
@@ -152,11 +155,9 @@ export default function App() {
   // An empty active path is the home tab: the dashboard replaces the listing.
   const isHome = activePath === "";
 
-  // Snell refraction on the glass. Only `glass-clear` refracts: its floating
-  // panels (the toolbar, the preview dock and the command palette) bend the
-  // content behind them. The older `glass` / `glass-light` themes keep their
-  // plain CSS backdrop blur — a full-panel SVG backdrop filter there was a
-  // software raster on every repaint and made the UI sluggish.
+  // Snell refraction on the glass: the floating panels of `glass-clear` (the
+  // toolbar, the preview dock and the command palette) bend the content
+  // behind them.
   const stageRef = useRef<HTMLDivElement>(null);
   const [themeName, setThemeName] = useState(() => currentThemeName());
   useEffect(() => {
@@ -232,7 +233,42 @@ export default function App() {
     // by PreviewPane once the new record's meta is loaded.
     setForcePreviewOpen(false);
     setHasMetaContent(false);
+    setPreviewCollapsed(false);
   }, [selection]);
+
+  // Swipe the preview dock to the right to fold it into the side droplet.
+  function onPreviewPointerDown(event: PointerEvent<HTMLDivElement>): void {
+    if (event.button !== 0) {
+      return;
+    }
+    const target = event.target as HTMLElement;
+    if (target.closest("button, input, textarea, select, a, .preview__body") !== null) {
+      return;
+    }
+    previewDrag.current = { x: event.clientX, dx: 0 };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function onPreviewPointerMove(event: PointerEvent<HTMLDivElement>): void {
+    const drag = previewDrag.current;
+    if (drag === null) {
+      return;
+    }
+    drag.dx = Math.max(0, event.clientX - drag.x);
+    event.currentTarget.style.setProperty("--fx-drag-x", `${drag.dx}px`);
+  }
+
+  function endPreviewDrag(event: PointerEvent<HTMLDivElement>, collapse: boolean): void {
+    const drag = previewDrag.current;
+    if (drag === null) {
+      return;
+    }
+    previewDrag.current = null;
+    event.currentTarget.style.removeProperty("--fx-drag-x");
+    if (collapse && drag.dx > 60) {
+      setPreviewCollapsed(true);
+    }
+  }
 
   useEffect(() => {
     setMetaPanelBridge({ open: () => setForcePreviewOpen(true) });
@@ -262,7 +298,7 @@ export default function App() {
       setBookmarks(config.bookmarks);
       if (!applyThemeByName(config.theme)) {
         // Unknown name in the config: silently stay on the default theme.
-        applyThemeByName("glass");
+        applyThemeByName("glass-clear");
       }
       setConfigKeymap(keymapOverrides);
 
@@ -663,16 +699,68 @@ export default function App() {
           ))
         )}
         <div
-          className={previewVisible ? "preview-dock open" : "preview-dock"}
-          aria-hidden={!previewVisible}
+          className={
+            previewVisible
+              ? previewCollapsed
+                ? "preview-dock open collapsed"
+                : "preview-dock open"
+              : "preview-dock"
+          }
+          aria-hidden={!previewVisible || previewCollapsed}
         >
-          <div className="preview-dock__inner">
+          <div
+            className="preview-dock__inner"
+            onPointerDown={onPreviewPointerDown}
+            onPointerMove={onPreviewPointerMove}
+            onPointerUp={(event) => endPreviewDrag(event, true)}
+            onPointerCancel={(event) => endPreviewDrag(event, false)}
+          >
             <PreviewPane
               entry={selectedEntry}
               onMetaContentChange={setHasMetaContent}
             />
+            {previewVisible && (
+              <button
+                type="button"
+                className="preview-dock__collapse"
+                data-tip="Свернуть превью"
+                aria-label="Свернуть превью"
+                onClick={() => setPreviewCollapsed(true)}
+              >
+                <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true">
+                  <path
+                    d="M6 3.5 10.5 8 6 12.5"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </button>
+            )}
           </div>
         </div>
+        {previewVisible && previewCollapsed && (
+          <button
+            type="button"
+            className="preview-drop"
+            data-tip="Развернуть превью"
+            aria-label="Развернуть превью"
+            onClick={() => setPreviewCollapsed(false)}
+          >
+            <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true">
+              <path
+                d="M10 3.5 5.5 8 10 12.5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
+        )}
       </div>
       </div>
       <div className="statusbar">

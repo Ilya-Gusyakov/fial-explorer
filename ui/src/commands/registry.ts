@@ -83,14 +83,14 @@ export function applyThemeByName(name: string): boolean {
 }
 
 export function currentThemeName(): string {
-  return currentTheme?.name ?? "glass";
+  return currentTheme?.name ?? "glass-clear";
 }
 
 /** Cycles through all themes in the order of themes.json. */
 function toggleTheme(): void {
   const current = currentThemeName();
   const index = THEMES.findIndex((candidate) => candidate.name === current);
-  const next = THEMES[(index + 1) % THEMES.length]?.name ?? "glass";
+  const next = THEMES[(index + 1) % THEMES.length]?.name ?? "glass-clear";
   applyThemeByName(next);
   persistConfig(() => snapshotConfig(next));
 }
@@ -103,8 +103,6 @@ register({
 
 /** Human names for the theme picker commands. */
 const THEME_TITLES: Record<string, string> = {
-  glass: "Тема: Стекло (ночь)",
-  "glass-light": "Тема: Стекло (день)",
   "glass-clear": "Тема: Стекло (прозрачное)",
 };
 

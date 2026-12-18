@@ -1977,6 +1977,88 @@ body,
   width: var(--fx-preview-w);
 }
 
+/* Swipe-to-dismiss: the inner follows the pointer while dragging (the
+ * `translate` property is independent from its slide `transform`). */
+[data-theme="glass-clear"] .preview-dock__inner {
+  position: relative;
+  translate: var(--fx-drag-x, 0px) 0;
+}
+
+/* Folded into the side droplet: the dock shrinks away, the droplet stays. */
+[data-theme="glass-clear"] .preview-dock.open.collapsed {
+  width: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+[data-theme="glass-clear"] .preview-dock__collapse {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  background: rgba(20, 30, 36, 0.45);
+  color: var(--fx-muted);
+  cursor: pointer;
+  transition:
+    transform 220ms cubic-bezier(0.34, 1.4, 0.64, 1),
+    background-color 140ms ease,
+    color 140ms ease;
+  will-change: transform;
+}
+
+[data-theme="glass-clear"] .preview-dock__collapse:hover {
+  color: var(--fx-fg);
+  background: rgba(30, 42, 48, 0.6);
+  transform: scale(1.12);
+}
+
+[data-theme="glass-clear"] .preview__name {
+  padding-right: 38px;
+}
+
+/* The droplet: a small glass drop on the right edge that brings the preview
+ * back on click. */
+[data-theme="glass-clear"] .preview-drop {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 58px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  border-right: none;
+  border-radius: 13px 0 0 13px;
+  background: rgba(20, 30, 36, 0.45);
+  color: var(--fx-muted);
+  cursor: pointer;
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(10px) saturate(140%);
+  -webkit-backdrop-filter: blur(10px) saturate(140%);
+  transform: translateY(-50%);
+  transition:
+    width 160ms ease,
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+[data-theme="glass-clear"] .preview-drop:hover {
+  width: 28px;
+  color: var(--fx-fg);
+  background: rgba(30, 42, 48, 0.58);
+}
+
 /* List content starts below the floating toolbar and scrolls under it. */
 [data-theme="glass-clear"] .home {
   padding: 66px 24px 24px;
