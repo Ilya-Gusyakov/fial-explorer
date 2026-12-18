@@ -52,32 +52,43 @@ fn disable_webview_context_menu(window: &tauri::WebviewWindow) {
     });
 }
 
-/// Acrylic behind the window, painted by DWM under the client area only (the
-/// invisible resize border of the undecorated window stays transparent, so no
-/// frame appears around the app). The window region keeps the 18px rounded
-/// silhouette; dark mode is forced so the acrylic itself is dark, while CSS
-/// owns the tint and the "Матовость" veil.
+/// Acrylic behind the window, painted by DWM under the client area only, and
+/// the window region clipped to the client area itself (rounded like the CSS
+/// `.app`). The undecorated window has an invisible 8px resize border around
+/// the webview: the acrylic is painted there too, so the region has to be
+/// inset to the client area — otherwise a grey frame shows around the app.
+/// Edge resizing is handled in the UI (`ResizeHandles`, startResizeDragging).
+/// Dark mode is forced so the acrylic itself is dark; CSS owns the tint and
+/// the "Матовость" veil.
 #[cfg(target_os = "windows")]
-fn apply_acrylic_backdrop(hwnd: *mut std::ffi::c_void, width: u32, height: u32) {
+fn apply_acrylic_backdrop(hwnd: *mut std::ffi::c_void) {
     use std::mem::size_of;
+    use windows_sys::Win32::Foundation::{POINT, RECT};
     use windows_sys::Win32::Graphics::Dwm::{
         DWMWA_SYSTEMBACKDROP_TYPE, DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute,
     };
+    use windows_sys::Win32::Graphics::Gdi::{ClientToScreen, CreateRoundRectRgn, SetWindowRgn};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetClientRect, GetWindowRect};
 
-    // Rounded window region matching the CSS `.app` radius (18px).
     unsafe {
-        let region = windows_sys::Win32::Graphics::Gdi::CreateRoundRectRgn(
-            0,
-            0,
-            width as i32 + 1,
-            height as i32 + 1,
-            36,
-            36,
-        );
+        let mut window_rect: RECT = std::mem::zeroed();
+        let mut client_rect: RECT = std::mem::zeroed();
+        let mut origin = POINT { x: 0, y: 0 };
+        if GetWindowRect(hwnd, &mut window_rect) == 0
+            || GetClientRect(hwnd, &mut client_rect) == 0
+            || ClientToScreen(hwnd, &mut origin) == 0
+        {
+            return;
+        }
+        let dx = origin.x - window_rect.left;
+        let dy = origin.y - window_rect.top;
+        let width = client_rect.right - client_rect.left;
+        let height = client_rect.bottom - client_rect.top;
+        let region = CreateRoundRectRgn(dx, dy, dx + width + 1, dy + height + 1, 36, 36);
         if region.is_null() {
             return;
         }
-        windows_sys::Win32::Graphics::Gdi::SetWindowRgn(hwnd, region, 1);
+        SetWindowRgn(hwnd, region, 1);
     }
 
     let dark: i32 = 1;
@@ -169,8 +180,8 @@ fn main() {
                 {
                     round_window_frame(&main);
                     disable_webview_context_menu(&main);
-                    if let (Ok(hwnd), Ok(size)) = (main.hwnd(), main.outer_size()) {
-                        apply_acrylic_backdrop(hwnd.0, size.width, size.height);
+                    if let Ok(hwnd) = main.hwnd() {
+                        apply_acrylic_backdrop(hwnd.0);
                     }
                 }
                 #[cfg(not(target_os = "windows"))]
@@ -182,9 +193,9 @@ fn main() {
             #[cfg(target_os = "windows")]
             if window.label() == "main"
                 && matches!(event, tauri::WindowEvent::Resized(_))
-                && let (Ok(hwnd), Ok(size)) = (window.hwnd(), window.outer_size())
+                && let Ok(hwnd) = window.hwnd()
             {
-                apply_acrylic_backdrop(hwnd.0, size.width, size.height);
+                apply_acrylic_backdrop(hwnd.0);
             }
             #[cfg(not(target_os = "windows"))]
             let _ = (window, event);

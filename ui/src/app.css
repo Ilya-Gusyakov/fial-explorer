@@ -2571,3 +2571,74 @@ body,
   background: rgba(18, 28, 34, 0.55);
   clip-path: inset(0 round var(--fx-radius-xl));
 }
+
+/* Window resize grips (ResizeHandles): the native resize border is clipped
+ * away together with the acrylic backdrop, so the edges live in the UI. */
+.resize-handle {
+  position: fixed;
+  z-index: 95;
+}
+
+.resize-handle--n {
+  top: 0;
+  left: 12px;
+  right: 12px;
+  height: 5px;
+  cursor: ns-resize;
+}
+
+.resize-handle--s {
+  bottom: 0;
+  left: 12px;
+  right: 12px;
+  height: 5px;
+  cursor: ns-resize;
+}
+
+.resize-handle--w {
+  left: 0;
+  top: 12px;
+  bottom: 12px;
+  width: 5px;
+  cursor: ew-resize;
+}
+
+.resize-handle--e {
+  right: 0;
+  top: 12px;
+  bottom: 12px;
+  width: 5px;
+  cursor: ew-resize;
+}
+
+.resize-handle--nw,
+.resize-handle--ne,
+.resize-handle--sw,
+.resize-handle--se {
+  width: 12px;
+  height: 12px;
+}
+
+.resize-handle--nw {
+  top: 0;
+  left: 0;
+  cursor: nwse-resize;
+}
+
+.resize-handle--ne {
+  top: 0;
+  right: 0;
+  cursor: nesw-resize;
+}
+
+.resize-handle--sw {
+  bottom: 0;
+  left: 0;
+  cursor: nesw-resize;
+}
+
+.resize-handle--se {
+  bottom: 0;
+  right: 0;
+  cursor: nwse-resize;
+}
