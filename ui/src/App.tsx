@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { PromptDialog } from "./components/PromptDialog";
 import { PluginReviewDialog } from "./components/PluginReviewDialog";
@@ -24,6 +24,7 @@ import {
   snapshotConfig,
 } from "./config/config";
 import { addBookmark, removeBookmark } from "./bookmarks/bookmarks";
+import { attachGlassBend } from "./glass/bend";
 import { HomeView } from "./components/HomeView";
 import { Sidebar } from "./components/Sidebar";
 import { Toolbar } from "./components/Toolbar";
@@ -150,6 +151,37 @@ export default function App() {
     (previewKind(selectedEntry) !== "none" || hasMetaContent || forcePreviewOpen);
   // An empty active path is the home tab: the dashboard replaces the listing.
   const isHome = activePath === "";
+
+  // Snell refraction on the glass panels: they sit directly over the coloured
+  // backdrop wash, so the bend is actually visible there.
+  const workspaceRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const root = workspaceRef.current;
+    if (root === null) {
+      return;
+    }
+    const targets = Array.from(
+      root.querySelectorAll<HTMLElement>(".pane, .preview, .sidebar, .home"),
+    );
+    const disposers = targets.map((el) =>
+      attachGlassBend(el, {
+        radius: 18,
+        bezel: 22,
+        depth: 26,
+        gap: 8,
+        ior: 1.5,
+        rainbow: 2.4,
+        blur: 9,
+        saturate: 1.6,
+        rim: 0.55,
+      }),
+    );
+    return () => {
+      for (const dispose of disposers) {
+        dispose();
+      }
+    };
+  }, [activeTab?.id, isHome, panes.length, previewVisible]);
 
   useEffect(() => {
     // A different selection starts collapsed again; the meta flag is re-sent
@@ -546,7 +578,10 @@ export default function App() {
       />
       {error !== null && <div className="error" role="alert">{error}</div>}
       {loading && <div className="loading">Читаю папку…</div>}
-      <div className={!isHome && panes.length > 1 ? "workspace split" : "workspace"}>
+      <div
+        className={!isHome && panes.length > 1 ? "workspace split" : "workspace"}
+        ref={workspaceRef}
+      >
         <Sidebar
           drives={drives}
           homePath={homePath}

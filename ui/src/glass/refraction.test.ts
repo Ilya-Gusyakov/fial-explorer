@@ -4,6 +4,7 @@ import {
   bendAt,
   displacementPixels,
   maxBend,
+  rimPixels,
   surfaceHeight,
   turnPixels,
   type BendOptions,
@@ -96,5 +97,27 @@ describe("turnPixels", () => {
     expect(pixel(data, o.width, 14, 13)).toEqual([128, 128, 0, 255]);
     const left = pixel(data, o.width, 0, 13);
     expect(left[0] !== 128 || left[1] !== 128).toBe(true);
+  });
+});
+
+describe("rimPixels", () => {
+  it("is transparent in the centre and coloured along the rim", () => {
+    const o = base();
+    const data = rimPixels(o, 0.6);
+    const centre = pixel(data, o.width, 14, 13);
+    expect(centre[3]).toBe(0);
+    const left = pixel(data, o.width, 0, 13);
+    expect(left[3]).toBeGreaterThan(100);
+    // A saturated rainbow colour, not grey.
+    const rgb = [left[0] ?? 0, left[1] ?? 0, left[2] ?? 0];
+    expect(Math.max(...rgb) - Math.min(...rgb)).toBeGreaterThan(40);
+  });
+
+  it("hue differs between the left and the top edge", () => {
+    const o = base();
+    const data = rimPixels(o, 0.6);
+    const left = pixel(data, o.width, 0, 13);
+    const top = pixel(data, o.width, 14, 0);
+    expect(left.slice(0, 3)).not.toEqual(top.slice(0, 3));
   });
 });

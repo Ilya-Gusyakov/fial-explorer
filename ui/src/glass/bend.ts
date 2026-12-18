@@ -2,7 +2,7 @@
 // chromatic fringe), displacement maps drawn on a canvas and cached per size,
 // and `backdrop-filter: url(#id)` applied to the element.
 
-import { displacementPixels, maxBend, turnPixels, type BendOptions } from "./refraction";
+import { displacementPixels, maxBend, rimPixels, turnPixels, type BendOptions } from "./refraction";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 let nextFilterId = 0;
@@ -22,6 +22,10 @@ export interface GlassBendOptions {
   rainbow?: number;
   /** Blur inside the filter, px. */
   blur?: number;
+  /** Colour saturation multiplier applied before the bend (1 = unchanged). */
+  saturate?: number;
+  /** Strength of the rainbow rim overlay (0 disables it). */
+  rim?: number;
 }
 
 function fe(name: string, attrs: Record<string, string>): SVGElement {
@@ -55,6 +59,8 @@ export function attachGlassBend(el: HTMLElement, options: GlassBendOptions = {})
   const id = `fx-bend-${++nextFilterId}`;
   const rainbow = options.rainbow ?? 1.2;
   const blur = options.blur ?? 5;
+  const saturate = options.saturate ?? 1;
+  const rim = options.rim ?? 0;
 
   const svg = document.createElementNS(SVG_NS, "svg");
   svg.setAttribute("width", "0");
@@ -95,8 +101,14 @@ export function attachGlassBend(el: HTMLElement, options: GlassBendOptions = {})
     stdDeviation: String(blur),
     result: "page",
   });
-  const moveNode = fe("feDisplacementMap", {
+  const saturateNode = fe("feColorMatrix", {
     in: "page",
+    type: "saturate",
+    values: String(saturate),
+    result: "tinted",
+  });
+  const moveNode = fe("feDisplacementMap", {
+    in: "tinted",
     in2: "map",
     xChannelSelector: "R",
     yChannelSelector: "G",
@@ -144,10 +156,26 @@ export function attachGlassBend(el: HTMLElement, options: GlassBendOptions = {})
     operator: "arithmetic",
     k2: "1",
     k3: "1",
+    result: "blended",
+  });
+  const rimNode = fe("feImage", {
+    x: "0",
+    y: "0",
+    width: "0",
+    height: "0",
+    preserveAspectRatio: "none",
+    result: "rim",
+  });
+  // Rainbow rim: the coloured ring is laid over the bent backdrop.
+  const overlay = fe("feComposite", {
+    in: "rim",
+    in2: "blended",
+    operator: "over",
   });
 
-  for (const node of [
+  const nodes = [
     blurNode,
+    saturateNode,
     mapNode,
     turnNode,
     moveNode,
@@ -158,7 +186,11 @@ export function attachGlassBend(el: HTMLElement, options: GlassBendOptions = {})
     blue,
     mixRedGreen,
     mixAll,
-  ]) {
+  ];
+  if (rim > 0) {
+    nodes.push(rimNode, overlay);
+  }
+  for (const node of nodes) {
     filter.appendChild(node);
   }
   svg.appendChild(filter);
@@ -200,6 +232,11 @@ export function attachGlassBend(el: HTMLElement, options: GlassBendOptions = {})
     turnNode.setAttribute("height", String(height));
     turnNode.setAttribute("href", pixelsToDataUrl(turnPixels(opts), width, height));
     moveNode.setAttribute("scale", String(2 * most));
+    if (rim > 0) {
+      rimNode.setAttribute("width", String(width));
+      rimNode.setAttribute("height", String(height));
+      rimNode.setAttribute("href", pixelsToDataUrl(rimPixels(opts, rim), width, height));
+    }
 
     el.style.setProperty("backdrop-filter", `url(#${id})`);
     el.style.setProperty("-webkit-backdrop-filter", `url(#${id})`);

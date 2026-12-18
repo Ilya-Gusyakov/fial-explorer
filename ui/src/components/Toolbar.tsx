@@ -1,6 +1,3 @@
-import { useEffect, useRef } from "react";
-
-import { attachGlassBend } from "../glass/bend";
 import { splitPath } from "../path/breadcrumbs";
 
 interface ToolbarProps {
@@ -27,34 +24,9 @@ export function Toolbar({
   onSearch,
 }: ToolbarProps) {
   const crumbs = path === "" ? [{ label: "Домой", path: "" }] : splitPath(path);
-  const rootRef = useRef<HTMLDivElement>(null);
-
-  // Glass refraction on the toolbar buttons (small surfaces: cheap to bend).
-  useEffect(() => {
-    const root = rootRef.current;
-    if (root === null) {
-      return;
-    }
-    const disposers = Array.from(root.querySelectorAll<HTMLElement>(".tool-btn")).map(
-      (button) =>
-        attachGlassBend(button, {
-          radius: 10,
-          bezel: 8,
-          depth: 10,
-          gap: 3,
-          rainbow: 1.2,
-          blur: 5,
-        }),
-    );
-    return () => {
-      for (const dispose of disposers) {
-        dispose();
-      }
-    };
-  }, []);
 
   return (
-    <div className="toolbar" ref={rootRef}>
+    <div className="toolbar">
       <div className="toolbar__nav">
         <button
           type="button"
