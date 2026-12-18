@@ -27,6 +27,7 @@ import {
 } from "./config/config";
 import { addBookmark, removeBookmark } from "./bookmarks/bookmarks";
 import { attachGlassBend } from "./glass/bend";
+import { installWaterTexture } from "./glass/waterTexture";
 import { HomeView } from "./components/HomeView";
 import { PersonalizeView } from "./components/PersonalizeView";
 import {
@@ -211,6 +212,11 @@ export default function App() {
     });
     return () => observer.disconnect();
   }, []);
+  // Procedural caustic tile for the water panels (set once as a CSS var).
+  useEffect(() => {
+    installWaterTexture();
+  }, []);
+
   // A theme switch rewrites the shared tokens on <html>; re-apply the
   // personalization overrides on top so custom colours survive it.
   useEffect(() => {

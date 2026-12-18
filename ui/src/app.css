@@ -2468,12 +2468,66 @@ body,
   line-height: 1.4;
 }
 
-/* Ink-in-water cursor trail over the water panels: above the floating
- * toolbar (z 6) and preview dock (z 4), below the palette (z 10). */
-.water-trail {
-  position: fixed;
+/* Water surface: caustic light drifting across the panels, and the ink layer
+ * under their text. Panels isolate a stacking context so both layers sit
+ * above the glass tint (z-index -1) yet below the in-flow content. */
+[data-theme="glass-clear"] .toolbar,
+[data-theme="glass-clear"] .sidebar,
+[data-theme="glass-clear"] .preview,
+[data-theme="glass-clear"] .preview-drop,
+[data-theme="glass-clear"] .palette,
+[data-theme="glass-clear"] .dialog,
+[data-theme="glass-clear"] .settings,
+[data-theme="glass-clear"] .plugin-review,
+[data-theme="glass-clear"] .ctx-menu {
+  isolation: isolate;
+}
+
+/* Static panels need a positioning context for the texture/ink layers. */
+[data-theme="glass-clear"] .sidebar,
+[data-theme="glass-clear"] .preview,
+[data-theme="glass-clear"] .dialog,
+[data-theme="glass-clear"] .settings,
+[data-theme="glass-clear"] .plugin-review {
+  position: relative;
+}
+
+[data-theme="glass-clear"] .toolbar::before,
+[data-theme="glass-clear"] .sidebar::before,
+[data-theme="glass-clear"] .preview::before,
+[data-theme="glass-clear"] .preview-drop::before,
+[data-theme="glass-clear"] .palette::before,
+[data-theme="glass-clear"] .dialog::before,
+[data-theme="glass-clear"] .settings::before,
+[data-theme="glass-clear"] .plugin-review::before,
+[data-theme="glass-clear"] .ctx-menu::before {
+  content: "";
+  position: absolute;
+  inset: -64px;
+  z-index: -1;
+  pointer-events: none;
+  background-image: var(--fx-water-texture);
+  background-size: 320px 320px;
+  opacity: 0.12;
+  animation: water-drift 40s linear infinite;
+  will-change: transform;
+}
+
+@keyframes water-drift {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(320px, 320px, 0);
+  }
+}
+
+/* Ink drops (WaterTrail): one canvas per panel, clipped to the panel shape. */
+.water-ink {
+  position: absolute;
   inset: 0;
-  z-index: 7;
+  z-index: -1;
+  border-radius: inherit;
   pointer-events: none;
 }
 
@@ -2554,4 +2608,5 @@ body,
 [data-theme="glass-clear"] .ctx-menu {
   border-color: rgba(255, 255, 255, 0.1);
   background: rgba(18, 28, 34, 0.55);
+  clip-path: inset(0 round var(--fx-radius-xl));
 }

@@ -1,108 +1,38 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  TRAIL_MAX_LENGTH,
-  appendTrailPoint,
-  inkBlobs,
-  trailColor,
-  trailLength,
-  trimTrail,
-  type TrailPoint,
-} from "./waterTrail";
+import { RIPPLE_LIFE_MS, rippleRings, trailColor } from "./waterTrail";
 
-function line(fromX: number, toX: number, step: number): TrailPoint[] {
-  const points: TrailPoint[] = [];
-  for (let x = fromX; x <= toX; x += step) {
-    points.push({ x, y: 0 });
-  }
-  return points;
-}
+describe("rippleRings", () => {
+  const ripple = { x: 100, y: 60, born: 1000 };
 
-describe("trimTrail", () => {
-  it("keeps the whole path when it is shorter than the limit", () => {
-    const points = line(0, 50, 10);
-    expect(trimTrail(points, 100)).toEqual(points);
+  it("is empty before the disturbance and after it settles", () => {
+    expect(rippleRings(ripple, 1000)).toEqual([]);
+    expect(rippleRings(ripple, 999)).toEqual([]);
+    expect(rippleRings(ripple, 1000 + RIPPLE_LIFE_MS)).toEqual([]);
+    expect(rippleRings(ripple, 1000 + RIPPLE_LIFE_MS * 2)).toEqual([]);
   });
 
-  it("keeps only the last maxLength pixels, cutting the first segment exactly", () => {
-    const trimmed = trimTrail(line(0, 300, 10), 100);
-    expect(trimmed[0]).toEqual({ x: 200, y: 0 });
-    expect(trimmed[trimmed.length - 1]).toEqual({ x: 300, y: 0 });
-    expect(trailLength(trimmed)).toBeCloseTo(100, 6);
+  it("starts with one ring and gains a lagging second ring", () => {
+    const early = rippleRings(ripple, 1000 + RIPPLE_LIFE_MS * 0.1);
+    const later = rippleRings(ripple, 1000 + RIPPLE_LIFE_MS * 0.5);
+    expect(early).toHaveLength(1);
+    expect(later).toHaveLength(2);
+    expect(later[1]!.radius).toBeLessThan(later[0]!.radius);
   });
 
-  it("measures along the path, not as a straight line", () => {
-    const zigzag: TrailPoint[] = [
-      { x: 0, y: 0 },
-      { x: 30, y: 0 },
-      { x: 30, y: 30 },
-      { x: 0, y: 30 },
-      { x: 0, y: 60 },
-    ];
-    const trimmed = trimTrail(zigzag, 45);
-    expect(trailLength(trimmed)).toBeCloseTo(45, 6);
-    expect(trimmed[trimmed.length - 1]).toEqual({ x: 0, y: 60 });
-    // 15px of the leg (30,30)->(0,30) is dropped: starts at its midpoint.
-    expect(trimmed[0]?.x).toBeCloseTo(15, 6);
-    expect(trimmed[0]?.y).toBeCloseTo(30, 6);
+  it("grows and fades as it ages", () => {
+    const early = rippleRings(ripple, 1000 + RIPPLE_LIFE_MS * 0.15)[0]!;
+    const late = rippleRings(ripple, 1000 + RIPPLE_LIFE_MS * 0.7)[0]!;
+    expect(late.radius).toBeGreaterThan(early.radius);
+    expect(late.alpha).toBeLessThan(early.alpha);
+    expect(late.width).toBeLessThan(early.width);
   });
 
-  it("never grows past the limit however long the cursor travels", () => {
-    let points: TrailPoint[] = [];
-    for (let i = 0; i < 2000; i += 1) {
-      points = appendTrailPoint(points, { x: i * 3, y: Math.sin(i / 8) * 20 }, TRAIL_MAX_LENGTH);
-      expect(trailLength(points)).toBeLessThanOrEqual(TRAIL_MAX_LENGTH + 1e-6);
+  it("rings stay centred on the disturbance", () => {
+    for (const ring of rippleRings(ripple, 1000 + RIPPLE_LIFE_MS * 0.5)) {
+      expect(ring.x).toBe(ripple.x);
+      expect(ring.y).toBe(ripple.y);
     }
-    expect(points.length).toBeGreaterThan(1);
-    expect(points.length).toBeLessThan(200);
-  });
-});
-
-describe("appendTrailPoint", () => {
-  it("ignores sub-pixel jitter", () => {
-    const first = appendTrailPoint([], { x: 10, y: 10 }, 100);
-    const same = appendTrailPoint(first, { x: 10.4, y: 10.3 }, 100);
-    expect(same).toBe(first);
-  });
-
-  it("adds a new point and trims to the limit", () => {
-    const points = appendTrailPoint(line(0, 90, 10), { x: 130, y: 0 }, 100);
-    expect(points[points.length - 1]).toEqual({ x: 130, y: 0 });
-    expect(trailLength(points)).toBeCloseTo(100, 6);
-  });
-});
-
-describe("inkBlobs", () => {
-  it("is empty for no path and a single soft dot for one point", () => {
-    expect(inkBlobs([])).toEqual([]);
-    const dot = inkBlobs([{ x: 5, y: 6 }]);
-    expect(dot).toHaveLength(1);
-    expect(dot[0]?.x).toBe(5);
-    expect(dot[0]?.alpha).toBeGreaterThan(0);
-  });
-
-  it("grows and fades from the dense head to the billowed tail", () => {
-    const blobs = inkBlobs(line(0, 300, 10), { maxLength: 140 });
-    const first = blobs[0];
-    const last = blobs[blobs.length - 1];
-    expect(first).toBeDefined();
-    expect(last).toBeDefined();
-    expect(last!.radius).toBeGreaterThan(first!.radius * 2);
-    expect(last!.alpha).toBeLessThan(first!.alpha);
-  });
-
-  it("stays within the fixed trail length however long the path is", () => {
-    const blobs = inkBlobs(line(0, 5000, 10), { maxLength: 140 });
-    const head = { x: 5000, y: 0 };
-    for (const blob of blobs) {
-      expect(Math.hypot(blob.x - head.x, blob.y - head.y)).toBeLessThanOrEqual(140 + 16);
-    }
-  });
-
-  it("depends only on the trimmed suffix, so old path never accumulates", () => {
-    const long = line(0, 400, 10);
-    const trimmed = trimTrail(long, 140);
-    expect(inkBlobs(long)).toEqual(inkBlobs(trimmed));
   });
 });
 
