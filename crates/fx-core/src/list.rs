@@ -16,7 +16,7 @@ use crate::error::FsError;
 pub fn list_dir(dir: &Path, options: &ListOptions) -> Result<Vec<Entry>, FsError> {
     // Entry paths are built from this root, so a verbatim prefix coming in
     // must not leak into the UI.
-    let dir = &crate::path::plain_path(dir);
+    let dir = &crate::path::root_path(&crate::path::plain_path(dir));
     let root = fs::metadata(dir).map_err(|err| map_io_error(err, dir))?;
     if !root.is_dir() {
         return Err(FsError::NotADirectory(display_path(dir)));

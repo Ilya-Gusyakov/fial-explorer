@@ -1,6 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 
-import { hotkeysPath } from "../fs/api";
+import {
+  explorerIntegrate,
+  explorerRemove,
+  explorerStatus,
+  hotkeysPath,
+  type ExplorerIntegrationStatus,
+} from "../fs/api";
 import { chordFromEvent, mouseChordFromEvent } from "../keyboard/keymap";
 import { useKeymap } from "../keyboard/useKeymap";
 import {
@@ -27,12 +33,32 @@ interface SettingsDialogProps {
 export function SettingsDialog({ keymap, onChange, onClose }: SettingsDialogProps) {
   const [capturing, setCapturing] = useState<string | null>(null);
   const [iniPath, setIniPath] = useState<string | null>(null);
+  const [explorer, setExplorer] = useState<ExplorerIntegrationStatus | null>(null);
 
   useEffect(() => {
     void hotkeysPath()
       .then(setIniPath)
       .catch(() => {});
+    void explorerStatus()
+      .then(setExplorer)
+      .catch(() => {});
   }, []);
+
+  async function toggleExplorer(): Promise<void> {
+    if (explorer === null) {
+      return;
+    }
+    try {
+      if (explorer.installed) {
+        await explorerRemove();
+      } else {
+        await explorerIntegrate();
+      }
+      setExplorer(await explorerStatus());
+    } catch (err) {
+      console.error("explorer integration failed", err);
+    }
+  }
 
   const resolved = useMemo(
     () => resolveChords(ACTION_DEFAULTS, keymap),
@@ -158,6 +184,26 @@ export function SettingsDialog({ keymap, onChange, onClose }: SettingsDialogProp
             );
           })}
         </ul>
+        <div className="settings__explorer">
+          <div className="settings__title">Меню Проводника</div>
+          <div className="settings__explorer-row">
+            <span className="settings__explorer-text">
+              {explorer === null
+                ? "Проверяю…"
+                : explorer.installed
+                  ? `Пункт «Открыть в Fial Explorer» добавлен в меню папок и дисков${explorer.exe !== null ? ` (${explorer.exe})` : ""}`
+                  : "Пункт «Открыть в Fial Explorer» не добавлен"}
+            </span>
+            <button
+              type="button"
+              className="dialog__button"
+              disabled={explorer === null}
+              onClick={() => void toggleExplorer()}
+            >
+              {explorer?.installed ? "Убрать" : "Включить"}
+            </button>
+          </div>
+        </div>
         <div className="settings__footer">
           <button
             type="button"

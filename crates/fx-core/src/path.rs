@@ -78,6 +78,17 @@ pub fn plain_path(path: &std::path::Path) -> PathBuf {
     path.to_path_buf()
 }
 
+/// Turns a bare drive (`"D:"`, which Win32 treats as drive-relative) into the
+/// drive root `"D:\"`; other paths are returned as given.
+pub fn root_path(path: &std::path::Path) -> PathBuf {
+    let text = path.to_string_lossy();
+    let bytes = text.as_bytes();
+    if bytes.len() == 2 && bytes[1] == b':' && bytes[0].is_ascii_alphabetic() {
+        return PathBuf::from(format!("{text}\\"));
+    }
+    path.to_path_buf()
+}
+
 #[cfg(not(windows))]
 pub fn long_path(path: &std::path::Path) -> PathBuf {
     path.to_path_buf()
@@ -129,5 +140,16 @@ mod tests {
             PathBuf::from(r"C:\a\..\b")
         );
         assert_eq!(long_path(Path::new("C:/a")), PathBuf::from("C:/a"));
+    }
+
+    #[test]
+    fn root_path_expands_a_bare_drive_letter() {
+        assert_eq!(root_path(Path::new("D:")), PathBuf::from(r"D:\"));
+        assert_eq!(
+            root_path(Path::new(r"D:\games")),
+            PathBuf::from(r"D:\games")
+        );
+        assert_eq!(root_path(Path::new("")), PathBuf::from(""));
+        assert_eq!(root_path(Path::new("D:x")), PathBuf::from("D:x"));
     }
 }

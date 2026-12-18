@@ -2415,3 +2415,22 @@ body,
 .docx-page u {
   text-decoration: underline;
 }
+
+/* Explorer integration block in the settings dialog. */
+.settings__explorer {
+  border-top: 1px solid var(--fx-border);
+}
+
+.settings__explorer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px;
+}
+
+.settings__explorer-text {
+  color: var(--fx-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}

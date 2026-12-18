@@ -4,6 +4,7 @@ mod commands;
 mod docx;
 mod icons;
 mod plugins;
+mod shell;
 mod sysmetrics;
 
 use commands::{CancelRegistry, MetaState};
@@ -36,7 +37,9 @@ fn round_window_frame(window: &tauri::WebviewWindow) {
 }
 
 fn main() {
+    let startup_args = shell::StartupArgs::from_args(std::env::args_os().skip(1));
     tauri::Builder::default()
+        .manage(startup_args)
         .manage(CancelRegistry::default())
         .manage(commands::FuzzyIndexCache::default())
         .manage(MetaState::default())
@@ -75,6 +78,11 @@ fn main() {
             commands::fx_plugin_api,
             commands::fx_file_icons,
             commands::fx_sys_metrics,
+            shell::fx_startup_args,
+            shell::fx_context_menu,
+            shell::fx_explorer_status,
+            shell::fx_explorer_integrate,
+            shell::fx_explorer_remove,
         ])
         .setup(|app| {
             // One hidden sandbox webview runs the accepted plugin code; the

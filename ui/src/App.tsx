@@ -54,6 +54,8 @@ import {
   OP_ERROR_EVENT,
   OP_PROGRESS_EVENT,
   saveHotkeys,
+  shellContextMenu,
+  startupArgs,
   type Drive,
 } from "./fs/api";
 import {
@@ -380,6 +382,16 @@ export default function App() {
         }
       }
 
+      // Paths passed on the command line (Explorer's "Открыть в Fial Explorer")
+      // open as tabs; a file argument opens its folder and selects the file.
+      const targets = await startupArgs().catch(() => []);
+      for (const target of targets) {
+        await openTab(target.dir);
+        if (target.select !== null) {
+          useStore.getState().select(target.select);
+        }
+      }
+
       // Plugins: one rescan at startup loads the accepted ones into the
       // sandbox and adds palette commands for the rest.
       await rescanPlugins();
@@ -466,6 +478,39 @@ export default function App() {
         persistConfig(() => snapshotConfig(currentThemeName()));
       }
     });
+  }, []);
+
+  // Native shell context menu: after it closes the chosen verb may have
+  // changed the disk (delete, rename, new folder), so refresh the listing
+  // and drive stats. Errors from the menu come as a toast.
+  useEffect(() => {
+    const disposers: Array<() => void> = [];
+    void (async () => {
+      disposers.push(
+        await listen("fx://context-menu-done", () => {
+          const state = useStore.getState();
+          const pane = selectActivePane(state);
+          if (pane !== null && pane.path !== "" && pane.path !== PERSONALIZE_PATH) {
+            void state.loadDir(pane.path);
+          }
+          refreshDrives();
+        }),
+      );
+      disposers.push(
+        await listen<string>("fx://context-menu-error", (event) => {
+          const text = event.payload;
+          setToast(text);
+          window.setTimeout(() => {
+            setToast((current) => (current === text ? null : current));
+          }, TOAST_HIDE_MS);
+        }),
+      );
+    })();
+    return () => {
+      for (const dispose of disposers) {
+        dispose();
+      }
+    };
   }, []);
 
   // Operation events drive the status bar: progress ticks update it, done or
@@ -767,6 +812,11 @@ export default function App() {
                 selection={pane.selection}
                 onActivate={(entry) => void activateEntry(entry)}
                 onSelectionChange={select}
+                onContextMenuEntry={(entry) => {
+                  void shellContextMenu(entry.path).catch((err) => {
+                    console.error("fx_context_menu failed", err);
+                  });
+                }}
               />
             </div>
           ))

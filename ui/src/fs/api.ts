@@ -93,6 +93,38 @@ export function listDrives(): Promise<Drive[]> {
   return invoke<Drive[]>("fx_list_drives", {});
 }
 
+/** Folder to open (and optional file to select) from a command-line argument. */
+export interface StartupTarget {
+  dir: string;
+  select: string | null;
+}
+
+export function startupArgs(): Promise<StartupTarget[]> {
+  return invoke<StartupTarget[]>("fx_startup_args", {});
+}
+
+/** Shows the native Windows shell context menu for `path` at the cursor. */
+export function shellContextMenu(path: string): Promise<void> {
+  return invoke<void>("fx_context_menu", { path });
+}
+
+export interface ExplorerIntegrationStatus {
+  installed: boolean;
+  exe: string | null;
+}
+
+export function explorerStatus(): Promise<ExplorerIntegrationStatus> {
+  return invoke<ExplorerIntegrationStatus>("fx_explorer_status", {});
+}
+
+export function explorerIntegrate(): Promise<void> {
+  return invoke<void>("fx_explorer_integrate", {});
+}
+
+export function explorerRemove(): Promise<void> {
+  return invoke<void>("fx_explorer_remove", {});
+}
+
 export function searchDir(
   root: string,
   query: string,

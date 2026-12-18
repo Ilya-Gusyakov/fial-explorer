@@ -13,6 +13,8 @@ interface FileListProps {
   selection: string | null;
   onActivate: (entry: Entry) => void;
   onSelectionChange: (path: string) => void;
+  /** Right-click on a row: the row gets selected first, then this fires. */
+  onContextMenuEntry?: (entry: Entry) => void;
 }
 
 /** Row height comes from the theme token so themes stay in charge of density. */
@@ -29,7 +31,13 @@ function useRowHeight(): number {
   }, []);
 }
 
-export function FileList({ entries, selection, onActivate, onSelectionChange }: FileListProps) {
+export function FileList({
+  entries,
+  selection,
+  onActivate,
+  onSelectionChange,
+  onContextMenuEntry,
+}: FileListProps) {
   const rowHeight = useRowHeight();
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -149,6 +157,11 @@ export function FileList({ entries, selection, onActivate, onSelectionChange }: 
                 }}
                 onClick={() => onSelectionChange(entry.path)}
                 onDoubleClick={() => onActivate(entry)}
+                onContextMenu={(event) => {
+                  event.preventDefault();
+                  onSelectionChange(entry.path);
+                  onContextMenuEntry?.(entry);
+                }}
               >
                 <span className="col-name" data-tip={entry.path}>
                   {color != null && isFolderColor(color) ? (

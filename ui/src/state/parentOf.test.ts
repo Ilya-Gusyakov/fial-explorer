@@ -5,7 +5,7 @@ import { parentOf } from "./store";
 describe("parentOf", () => {
   it("walks up a drive-rooted path and stops at the root", () => {
     expect(parentOf("C:\\Users\\ilyag\\docs")).toBe("C:\\Users\\ilyag");
-    expect(parentOf("C:\\Users")).toBe("C:");
+    expect(parentOf("C:\\Users")).toBe("C:\\");
     expect(parentOf("C:\\")).toBeNull();
   });
 

@@ -151,7 +151,12 @@ export function parentOf(path: string): string | null {
   if (cut <= 0) {
     return null;
   }
-  return trimmed.slice(0, cut);
+  const parent = trimmed.slice(0, cut);
+  // "D:" alone is drive-relative; the root is "D:\".
+  if (parent.length === 2 && parent[1] === ":") {
+    return `${parent}\\`;
+  }
+  return parent;
 }
 
 /** Returns the state with `patch` applied to one pane of one tab. */
