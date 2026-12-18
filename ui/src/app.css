@@ -1826,3 +1826,97 @@ body,
 .disk:hover {
   transform: translateY(-2px) scale(1.01);
 }
+
+/* glass-clear: one monolithic glass window.
+ *
+ * No per-section cards, borders or accent colours: the whole window is a
+ * single translucent glass surface (the refraction filter is attached to the
+ * app root in App.tsx for this theme), everything inside sits flat on it.
+ * `.app-backdrop` is the one neutral field behind the glass that the Snell
+ * filter actually bends (the WebView cannot sample the OS desktop). */
+.app-backdrop {
+  display: none;
+}
+
+[data-theme="glass-clear"] .app-backdrop {
+  display: block;
+  position: fixed;
+  inset: 0;
+  border-radius: 18px;
+  background:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.055) 0 1px, transparent 1px 48px),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.055) 0 1px, transparent 1px 48px),
+    linear-gradient(
+      155deg,
+      rgba(52, 62, 68, 0.52) 0%,
+      rgba(30, 40, 46, 0.50) 42%,
+      rgba(14, 20, 24, 0.56) 100%
+    );
+  pointer-events: none;
+}
+
+[data-theme="glass-clear"] .app {
+  border-radius: 18px;
+  overflow: hidden;
+  clip-path: inset(0 round 18px);
+}
+
+[data-theme="glass-clear"] .titlebar,
+[data-theme="glass-clear"] .tabs,
+[data-theme="glass-clear"] .toolbar,
+[data-theme="glass-clear"] .statusbar {
+  background: transparent;
+  border-color: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+[data-theme="glass-clear"] .workspace {
+  gap: 0;
+  padding: 0;
+}
+
+[data-theme="glass-clear"] .pane,
+[data-theme="glass-clear"] .preview,
+[data-theme="glass-clear"] .sidebar,
+[data-theme="glass-clear"] .home {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  clip-path: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+[data-theme="glass-clear"] .pane::after,
+[data-theme="glass-clear"] .preview::after,
+[data-theme="glass-clear"] .sidebar::after,
+[data-theme="glass-clear"] .home::after {
+  content: none;
+}
+
+[data-theme="glass-clear"] .workspace.split .pane + .pane,
+[data-theme="glass-clear"] .file-list__head,
+[data-theme="glass-clear"] .preview__name,
+[data-theme="glass-clear"] .meta {
+  border-color: transparent;
+}
+
+[data-theme="glass-clear"] .tab {
+  border-color: transparent;
+}
+
+[data-theme="glass-clear"] .tab.active {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: transparent;
+  box-shadow: none;
+}
+
+[data-theme="glass-clear"] .row.selected {
+  box-shadow: none;
+}
+
+[data-theme="glass-clear"] .workspace.split .pane.active {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+}

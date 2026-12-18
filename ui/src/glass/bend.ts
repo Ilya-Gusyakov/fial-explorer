@@ -176,6 +176,7 @@ export function attachGlassBend(el: HTMLElement, options: GlassBendOptions = {})
 
   let lastWidth = 0;
   let lastHeight = 0;
+  let timer: number | null = null;
 
   const update = (): void => {
     const rect = el.getBoundingClientRect();
@@ -215,11 +216,26 @@ export function attachGlassBend(el: HTMLElement, options: GlassBendOptions = {})
     el.style.setProperty("-webkit-backdrop-filter", `url(#${id})`);
   };
 
-  const observer = new ResizeObserver(update);
+  // Resize drags fire many frames in a row; rebuilding big maps is expensive,
+  // so coalesce them into one rebuild.
+  const schedule = (): void => {
+    if (timer !== null) {
+      return;
+    }
+    timer = window.setTimeout(() => {
+      timer = null;
+      update();
+    }, 80);
+  };
+
+  const observer = new ResizeObserver(schedule);
   observer.observe(el);
   update();
 
   return () => {
+    if (timer !== null) {
+      window.clearTimeout(timer);
+    }
     observer.disconnect();
     svg.remove();
     el.style.removeProperty("backdrop-filter");

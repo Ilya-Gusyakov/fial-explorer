@@ -152,35 +152,66 @@ export default function App() {
   // An empty active path is the home tab: the dashboard replaces the listing.
   const isHome = activePath === "";
 
-  // Snell refraction on the glass panels: they sit directly over the coloured
-  // backdrop wash, so the bend is actually visible there.
+  // Snell refraction on the glass: for `glass-clear` the whole window is one
+  // monolithic glass slab (filter on `.app` over the neutral backdrop layer),
+  // for the other glass themes the panels themselves bend the backdrop wash.
   const workspaceRef = useRef<HTMLDivElement>(null);
+  const appRef = useRef<HTMLDivElement>(null);
+  const [themeName, setThemeName] = useState(() => currentThemeName());
   useEffect(() => {
-    const root = workspaceRef.current;
-    if (root === null) {
-      return;
+    const observer = new MutationObserver(() => setThemeName(currentThemeName()));
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme"],
+    });
+    return () => observer.disconnect();
+  }, []);
+  useEffect(() => {
+    const disposers: Array<() => void> = [];
+    if (themeName === "glass-clear") {
+      const app = appRef.current;
+      if (app !== null) {
+        disposers.push(
+          attachGlassBend(app, {
+            radius: 64,
+            bezel: 56,
+            depth: 50,
+            gap: 16,
+            ior: 1.5,
+            rainbow: 3,
+            blur: 2,
+            saturate: 1.15,
+          }),
+        );
+      }
+    } else {
+      const root = workspaceRef.current;
+      if (root !== null) {
+        const targets = Array.from(
+          root.querySelectorAll<HTMLElement>(".pane, .preview, .sidebar, .home"),
+        );
+        for (const el of targets) {
+          disposers.push(
+            attachGlassBend(el, {
+              radius: 18,
+              bezel: 22,
+              depth: 26,
+              gap: 8,
+              ior: 1.5,
+              rainbow: 2.4,
+              blur: 9,
+              saturate: 1.6,
+            }),
+          );
+        }
+      }
     }
-    const targets = Array.from(
-      root.querySelectorAll<HTMLElement>(".pane, .preview, .sidebar, .home"),
-    );
-    const disposers = targets.map((el) =>
-      attachGlassBend(el, {
-        radius: 18,
-        bezel: 22,
-        depth: 26,
-        gap: 8,
-        ior: 1.5,
-        rainbow: 2.4,
-        blur: 9,
-        saturate: 1.6,
-      }),
-    );
     return () => {
       for (const dispose of disposers) {
         dispose();
       }
     };
-  }, [activeTab?.id, isHome, panes.length, previewVisible]);
+  }, [themeName, activeTab?.id, isHome, panes.length, previewVisible]);
 
   useEffect(() => {
     // A different selection starts collapsed again; the meta flag is re-sent
@@ -558,7 +589,9 @@ export default function App() {
   }
 
   return (
-    <div className="app">
+    <>
+      <div className="app-backdrop" aria-hidden="true" />
+      <div className="app" ref={appRef}>
       <TitleBar />
       <Tabs
         tabs={tabs}
@@ -704,6 +737,7 @@ export default function App() {
           onDecline={() => setReviewPlugin(null)}
         />
       )}
-    </div>
+      </div>
+    </>
   );
 }
