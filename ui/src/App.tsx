@@ -27,7 +27,6 @@ import {
 } from "./config/config";
 import { addBookmark, removeBookmark } from "./bookmarks/bookmarks";
 import { attachGlassBend } from "./glass/bend";
-import { installWaterTexture } from "./glass/waterTexture";
 import { HomeView } from "./components/HomeView";
 import { PersonalizeView } from "./components/PersonalizeView";
 import {
@@ -48,7 +47,6 @@ import { SearchOverlay } from "./components/SearchOverlay";
 import { Tabs } from "./components/Tabs";
 import { TitleBar } from "./components/TitleBar";
 import { TooltipLayer } from "./components/TooltipLayer";
-import { WaterTrail } from "./components/WaterTrail";
 import {
   cancelOp,
   clipboardRead,
@@ -212,11 +210,6 @@ export default function App() {
     });
     return () => observer.disconnect();
   }, []);
-  // Procedural caustic tile for the water panels (set once as a CSS var).
-  useEffect(() => {
-    installWaterTexture();
-  }, []);
-
   // A theme switch rewrites the shared tokens on <html>; re-apply the
   // personalization overrides on top so custom colours survive it.
   useEffect(() => {
@@ -234,14 +227,13 @@ export default function App() {
         disposers.push(
           attachGlassBend(toolbar, {
             radius: 14,
-            bezel: 22,
-            depth: 30,
-            gap: 12,
-            ior: 1.333,
-            ripple: 0.09,
-            rainbow: 1,
-            blur: 0.8,
-            saturate: 1.15,
+            bezel: 14,
+            depth: 24,
+            gap: 10,
+            ior: 1.5,
+            rainbow: 2.6,
+            blur: 1.2,
+            saturate: 1.3,
           }),
         );
       }
@@ -250,14 +242,13 @@ export default function App() {
         disposers.push(
           attachGlassBend(preview, {
             radius: 14,
-            bezel: 20,
-            depth: 22,
-            gap: 8,
-            ior: 1.333,
-            ripple: 0.07,
-            rainbow: 0.6,
-            blur: 1.2,
-            saturate: 1.1,
+            bezel: 14,
+            depth: 16,
+            gap: 6,
+            ior: 1.5,
+            rainbow: 1.2,
+            blur: 2.4,
+            saturate: 1.2,
           }),
         );
       }
@@ -267,14 +258,13 @@ export default function App() {
           disposers.push(
             attachGlassBend(drop, {
               radius: 12,
-              bezel: 16,
-              depth: 22,
-              gap: 10,
-              ior: 1.333,
-              ripple: 0.08,
-              rainbow: 0.9,
-              blur: 0.8,
-              saturate: 1.15,
+              bezel: 12,
+              depth: 18,
+              gap: 8,
+              ior: 1.5,
+              rainbow: 2.4,
+              blur: 1.2,
+              saturate: 1.3,
             }),
           );
         }
@@ -285,14 +275,13 @@ export default function App() {
       disposers.push(
         attachGlassBend(palette, {
           radius: 22,
-          bezel: 30,
-          depth: 26,
-          gap: 10,
-          ior: 1.333,
-          ripple: 0.08,
-          rainbow: 0.7,
-          blur: 1.2,
-          saturate: 1.1,
+          bezel: 22,
+          depth: 20,
+          gap: 8,
+          ior: 1.5,
+          rainbow: 1.6,
+          blur: 2,
+          saturate: 1.2,
         }),
       );
     }
@@ -1116,10 +1105,6 @@ export default function App() {
           </>
         )}
       </div>
-      <WaterTrail
-        color={personalize.waterTrail}
-        enabled={themeName === "glass-clear"}
-      />
       <TooltipLayer />
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
       {settingsOpen && (

@@ -1,32 +1,26 @@
-// Refraction displacement maps for water panels.
+// Refraction displacement maps for glass elements.
 //
-// Follows the Snell-law recipe from millkivey/liquid-glass (MIT), tuned to
-// water instead of glass: refractive index 1.333, a spherical-cap meniscus
-// (a water drop held by surface tension, rounder and wider than a ground glass
-// bezel) and a slight capillary ripple along the rim. A canvas-ready RGBA map
-// carries the x/y shift (128 = no shift) and is consumed by an SVG
-// feDisplacementMap filter.
+// Follows the Snell-law recipe from millkivey/liquid-glass (MIT): a rounded
+// edge profile, the angle at which a sight ray bends going through the glass,
+// and a canvas-ready RGBA map where R/G carry the x/y shift (128 = no shift).
+// The map is consumed by an SVG feDisplacementMap filter.
 
 export interface BendOptions {
   width: number;
   height: number;
   /** Corner radius of the element, px. */
   radius: number;
-  /** Width of the meniscus where the surface slopes, px. */
+  /** Width of the rounded bezel where the surface slopes, px. */
   bezel: number;
-  /** Water depth, px. */
+  /** Glass thickness, px. */
   depth: number;
-  /** Height of the water surface above the page, px. */
+  /** Height of the glass above the page, px. */
   gap: number;
-  /** Refractive index (1.333 = water, 1.5 = glass). */
+  /** Refractive index (1.5 = glass, 1.33 = water). */
   ior: number;
-  /** Capillary ripple strength (0 = still water, ~0.1 = gentle waves). */
-  ripple?: number;
 }
 
-/** Water meniscus height: t = 0 at the rim, 1 where the flat surface begins.
- * A spherical cap h = sqrt(1 - (1 - t)^2): vertical tangent at the rim,
- * level at the top — the profile of a sessile water drop. */
+/** Surface height: t = 0 at the rim, 1 where the flat top begins. */
 export function surfaceHeight(t: number): number {
   if (t <= 0) {
     return 0;
@@ -34,7 +28,7 @@ export function surfaceHeight(t: number): number {
   if (t >= 1) {
     return 1;
   }
-  return Math.sqrt(1 - Math.pow(1 - t, 2));
+  return Math.pow(1 - Math.pow(1 - t, 4), 0.25);
 }
 
 /** How far aside we look at `d` px inside the rim (Snell's law). */
@@ -65,7 +59,6 @@ type Arrow = (depth: number, nx: number, ny: number) => [number, number];
 
 function mapPixels(opts: BendOptions, arrow: Arrow): Uint8ClampedArray {
   const { width, height, radius } = opts;
-  const ripple = opts.ripple ?? 0;
   const data = new Uint8ClampedArray(width * height * 4);
   const halfW = width / 2;
   const halfH = height / 2;
@@ -79,15 +72,9 @@ function mapPixels(opts: BendOptions, arrow: Arrow): Uint8ClampedArray {
     const depth = Math.max(radius - far, 0);
     // Unit vector pointing toward the centre of the shape.
     const [right, down] = arrow(depth, -cx / far, -cy / far);
-    // Capillary ripple: the surface height wavers a little along the rim, so
-    // the bend strength breathes instead of being perfectly radial.
-    const wave =
-      ripple === 0
-        ? 1
-        : 1 + ripple * Math.sin(x * 0.075 + y * 0.09) * Math.cos(y * 0.055 - x * 0.04);
     const at = i * 4;
-    data[at] = 128 + 127 * right * wave;
-    data[at + 1] = 128 + 127 * down * wave;
+    data[at] = 128 + 127 * right;
+    data[at + 1] = 128 + 127 * down;
     data[at + 2] = 0;
     data[at + 3] = 255;
   }

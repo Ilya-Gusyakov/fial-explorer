@@ -28,8 +28,6 @@ export interface PersonalizeSettings {
   folderIcon: string;
   /** Generic file icon colour. */
   fileIcon: string;
-  /** Colour of the ink trail the cursor leaves over the water panels. */
-  waterTrail: string;
 }
 
 export const DEFAULT_PERSONALIZE: PersonalizeSettings = {
@@ -43,7 +41,6 @@ export const DEFAULT_PERSONALIZE: PersonalizeSettings = {
   panelOpacity: 0.4,
   folderIcon: "#c8d3d8",
   fileIcon: "#9ab5b2",
-  waterTrail: "#3b82f6",
 };
 
 const COLOR_KEYS = [
@@ -55,7 +52,6 @@ const COLOR_KEYS = [
   "panelTint",
   "folderIcon",
   "fileIcon",
-  "waterTrail",
 ] as const;
 
 const OPACITY_RANGES: Record<"windowOpacity" | "panelOpacity", [number, number]> = {
@@ -121,7 +117,6 @@ export function settingsTokens(settings: PersonalizeSettings): Record<string, st
     "--fx-panel-bg": `rgba(${panel[0]}, ${panel[1]}, ${panel[2]}, ${settings.panelOpacity})`,
     "--fx-icon-folder": settings.folderIcon,
     "--fx-icon-file": settings.fileIcon,
-    "--fx-water-trail": settings.waterTrail,
   };
 }
 

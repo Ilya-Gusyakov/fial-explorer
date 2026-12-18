@@ -1878,11 +1878,26 @@ body,
   position: fixed;
   inset: 0;
   border-radius: 18px;
-  /* Flat translucent tint: one solid colour (no gradient, so no 8-bit
-   * banding), with the opacity letting the desktop show through. The colour
-   * and opacity come from the personalization tokens. */
+  /* Matte frosted card: the personalization tint with a soft top-to-bottom
+   * falloff (lighter at the top, deeper at the bottom), a faint hairline
+   * ring instead of glossy highlights, and a diffused blur of what lies
+   * behind the window. The colour and opacity come from the personalization
+   * tokens. */
   opacity: var(--fx-window-opacity, 0.65);
-  background: var(--fx-window-tint, rgb(28, 38, 44));
+  background:
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.06) 0%,
+      rgba(255, 255, 255, 0.015) 34%,
+      rgba(0, 0, 0, 0.06) 68%,
+      rgba(0, 0, 0, 0.14) 100%
+    ),
+    var(--fx-window-tint, rgb(28, 38, 44));
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.07),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(28px) saturate(115%);
+  -webkit-backdrop-filter: blur(28px) saturate(115%);
   pointer-events: none;
   /* The tint sits behind the app chrome: without an explicit order the fixed
    * layer painted over static children (titlebar, statusbar) and hid them. */
@@ -1977,6 +1992,11 @@ body,
 [data-theme="glass-clear"] .preview,
 [data-theme="glass-clear"] .sidebar {
   clip-path: inset(0 round 14px);
+}
+
+[data-theme="glass-clear"] .sidebar::after,
+[data-theme="glass-clear"] .preview::after {
+  content: none;
 }
 
 [data-theme="glass-clear"] .sidebar {
@@ -2461,130 +2481,6 @@ body,
   color: var(--fx-muted);
   font-size: 12px;
   line-height: 1.4;
-}
-
-/* Water surface: caustic light drifting across the panels, and the ink layer
- * under their text. Panels isolate a stacking context so both layers sit
- * above the glass tint (z-index -1) yet below the in-flow content. */
-[data-theme="glass-clear"] .toolbar,
-[data-theme="glass-clear"] .sidebar,
-[data-theme="glass-clear"] .preview,
-[data-theme="glass-clear"] .preview-drop,
-[data-theme="glass-clear"] .palette,
-[data-theme="glass-clear"] .dialog,
-[data-theme="glass-clear"] .settings,
-[data-theme="glass-clear"] .plugin-review,
-[data-theme="glass-clear"] .ctx-menu {
-  isolation: isolate;
-}
-
-/* Static panels need a positioning context for the texture/ink layers. */
-[data-theme="glass-clear"] .sidebar,
-[data-theme="glass-clear"] .preview,
-[data-theme="glass-clear"] .dialog,
-[data-theme="glass-clear"] .settings,
-[data-theme="glass-clear"] .plugin-review {
-  position: relative;
-}
-
-[data-theme="glass-clear"] .toolbar::before,
-[data-theme="glass-clear"] .sidebar::before,
-[data-theme="glass-clear"] .preview::before,
-[data-theme="glass-clear"] .preview-drop::before,
-[data-theme="glass-clear"] .palette::before,
-[data-theme="glass-clear"] .dialog::before,
-[data-theme="glass-clear"] .settings::before,
-[data-theme="glass-clear"] .plugin-review::before,
-[data-theme="glass-clear"] .ctx-menu::before,
-[data-theme="glass-clear"] .toolbar::after,
-[data-theme="glass-clear"] .sidebar::after,
-[data-theme="glass-clear"] .preview::after,
-[data-theme="glass-clear"] .preview-drop::after,
-[data-theme="glass-clear"] .palette::after,
-[data-theme="glass-clear"] .dialog::after,
-[data-theme="glass-clear"] .settings::after,
-[data-theme="glass-clear"] .plugin-review::after,
-[data-theme="glass-clear"] .ctx-menu::after {
-  content: "";
-  position: absolute;
-  /* Generous overscan: the layers wobble/rotate in place and must never
-   * slide out of the panel (the old translate drift made the water "run
-   * away"). */
-  inset: -48px;
-  z-index: -1;
-  pointer-events: none;
-  background-image: var(--fx-water-texture);
-  background-repeat: repeat;
-  will-change: transform;
-}
-
-/* Two caustic layers of different scale, speed and direction: their
- * interference reads as chaotic, shimmering water instead of a static PNG. */
-[data-theme="glass-clear"] .toolbar::before,
-[data-theme="glass-clear"] .sidebar::before,
-[data-theme="glass-clear"] .preview::before,
-[data-theme="glass-clear"] .preview-drop::before,
-[data-theme="glass-clear"] .palette::before,
-[data-theme="glass-clear"] .dialog::before,
-[data-theme="glass-clear"] .settings::before,
-[data-theme="glass-clear"] .plugin-review::before,
-[data-theme="glass-clear"] .ctx-menu::before {
-  background-size: 360px 360px;
-  opacity: 0.07;
-  animation: water-wobble-a 23s ease-in-out infinite alternate;
-}
-
-[data-theme="glass-clear"] .toolbar::after,
-[data-theme="glass-clear"] .sidebar::after,
-[data-theme="glass-clear"] .preview::after,
-[data-theme="glass-clear"] .preview-drop::after,
-[data-theme="glass-clear"] .palette::after,
-[data-theme="glass-clear"] .dialog::after,
-[data-theme="glass-clear"] .settings::after,
-[data-theme="glass-clear"] .plugin-review::after,
-[data-theme="glass-clear"] .ctx-menu::after {
-  background-size: 520px 520px;
-  opacity: 0.055;
-  animation: water-wobble-b 31s ease-in-out infinite alternate;
-}
-
-@keyframes water-wobble-a {
-  0% {
-    transform: translate3d(-12px, -8px, 0) rotate(-0.8deg) scale(1.02);
-  }
-  35% {
-    transform: translate3d(10px, 12px, 0) rotate(0.9deg) scale(1.05);
-  }
-  70% {
-    transform: translate3d(-6px, 14px, 0) rotate(-0.5deg) scale(1.03);
-  }
-  100% {
-    transform: translate3d(12px, -10px, 0) rotate(0.7deg) scale(1.06);
-  }
-}
-
-@keyframes water-wobble-b {
-  0% {
-    transform: translate3d(10px, 6px, 0) rotate(0.7deg) scale(1.05);
-  }
-  40% {
-    transform: translate3d(-12px, -10px, 0) rotate(-0.9deg) scale(1.02);
-  }
-  75% {
-    transform: translate3d(8px, -12px, 0) rotate(0.5deg) scale(1.06);
-  }
-  100% {
-    transform: translate3d(-10px, 10px, 0) rotate(-0.6deg) scale(1.03);
-  }
-}
-
-/* Ink drops (WaterTrail): one canvas per panel, clipped to the panel shape. */
-.water-ink {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  pointer-events: none;
 }
 
 /* App-styled context menu (replaces the WebView2/Explorer menus for common
