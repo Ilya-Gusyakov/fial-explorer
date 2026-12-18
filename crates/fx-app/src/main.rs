@@ -74,6 +74,23 @@ fn apply_matte_backdrop(hwnd: *mut std::ffi::c_void, width: u32, height: u32) {
         }
     }
 
+    // Windows 11 22H2+: the DWM system backdrop (acrylic) is painted behind
+    // the client area, so the invisible resize border stays transparent.
+    // Older builds fall back to the classic accent blur (which also tints
+    // the border, so there the frame stays visible).
+    let backdrop: i32 = 3; // DWMSBT_TRANSIENTWINDOW (acrylic)
+    let result = unsafe {
+        windows_sys::Win32::Graphics::Dwm::DwmSetWindowAttribute(
+            hwnd,
+            windows_sys::Win32::Graphics::Dwm::DWMWA_SYSTEMBACKDROP_TYPE as u32,
+            &backdrop as *const i32 as *const std::ffi::c_void,
+            size_of::<i32>() as u32,
+        )
+    };
+    if result >= 0 {
+        return;
+    }
+
     #[repr(C)]
     struct AccentPolicy {
         state: i32,
