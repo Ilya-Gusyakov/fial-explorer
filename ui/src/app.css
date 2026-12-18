@@ -373,6 +373,15 @@ body,
   min-height: 0;
 }
 
+/* Stage: the toolbar and the workspace share it, so the glass-clear theme can
+ * float the toolbar over the scrolling list. */
+.stage {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
 /* FileList on the left, preview on the right. The sidebar in front of the
  * list is the navigation column (home, drives, bookmarks). */
 .workspace {
@@ -1827,13 +1836,13 @@ body,
   transform: translateY(-2px) scale(1.01);
 }
 
-/* glass-clear: one monolithic glass window.
+/* glass-clear: one flat translucent sheet with floating glass panels.
  *
- * No per-section cards, borders or accent colours: the whole window is a
- * single translucent glass surface (the refraction filter is attached to the
- * app root in App.tsx for this theme), everything inside sits flat on it.
- * `.app-backdrop` is the one neutral field behind the glass that the Snell
- * filter actually bends (the WebView cannot sample the OS desktop). */
+ * The window itself is a single uniform tint (`.app-backdrop`, no gradient so
+ * no 8-bit banding). Floating panels sit over the content and are the ones
+ * that refract: the toolbar (rows scroll under it), the preview dock (it
+ * overlays the list) and the command palette (over the list). Their Snell
+ * filters are attached in App.tsx; the CSS here only draws the glass bodies. */
 .app-backdrop {
   display: none;
 }
@@ -1858,7 +1867,6 @@ body,
 
 [data-theme="glass-clear"] .titlebar,
 [data-theme="glass-clear"] .tabs,
-[data-theme="glass-clear"] .toolbar,
 [data-theme="glass-clear"] .statusbar {
   background: transparent;
   border-color: transparent;
@@ -1866,14 +1874,38 @@ body,
   -webkit-backdrop-filter: none;
 }
 
+[data-theme="glass-clear"] .stage {
+  position: relative;
+}
+
+/* Floating toolbar: a glass bar over the top of the list. */
+[data-theme="glass-clear"] .toolbar {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  right: 10px;
+  z-index: 6;
+  height: 44px;
+  padding: 6px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 14px;
+  background: rgba(20, 30, 36, 0.40);
+  box-shadow:
+    0 10px 30px rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.10);
+}
+
 [data-theme="glass-clear"] .workspace {
+  position: relative;
   gap: 0;
   padding: 0;
 }
 
+[data-theme="glass-clear"] .workspace.split {
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
+}
+
 [data-theme="glass-clear"] .pane,
-[data-theme="glass-clear"] .preview,
-[data-theme="glass-clear"] .sidebar,
 [data-theme="glass-clear"] .home {
   background: transparent;
   border: none;
@@ -1885,14 +1917,80 @@ body,
 }
 
 [data-theme="glass-clear"] .pane::after,
-[data-theme="glass-clear"] .preview::after,
-[data-theme="glass-clear"] .sidebar::after,
 [data-theme="glass-clear"] .home::after {
   content: none;
 }
 
+/* Sidebar and preview dock are floating glass cards; the panes stay flat. */
+[data-theme="glass-clear"] .sidebar,
+[data-theme="glass-clear"] .preview {
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 14px;
+  background: rgba(20, 30, 36, 0.40);
+  box-shadow:
+    0 10px 30px rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.10);
+  clip-path: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+[data-theme="glass-clear"] .sidebar::after,
+[data-theme="glass-clear"] .preview::after {
+  content: none;
+}
+
+[data-theme="glass-clear"] .sidebar {
+  /* Starts below the floating toolbar, aligned with the column header. */
+  margin: 62px 0 10px 10px;
+}
+
+/* Preview dock overlays the list (the list keeps its full width underneath),
+ * so the rows behind the glass are bent by the Snell filter. */
+[data-theme="glass-clear"] .preview-dock {
+  position: absolute;
+  top: 62px;
+  right: 10px;
+  bottom: 10px;
+  z-index: 4;
+  margin-left: 0;
+}
+
+[data-theme="glass-clear"] .preview-dock.open {
+  width: var(--fx-preview-w);
+}
+
+/* List content starts below the floating toolbar and scrolls under it. */
+[data-theme="glass-clear"] .home {
+  padding: 66px 24px 24px;
+}
+
+[data-theme="glass-clear"] .file-list {
+  position: relative;
+}
+
+[data-theme="glass-clear"] .file-list__body {
+  padding-top: 92px;
+}
+
+/* Column header: a frosted strip under the toolbar; rows scroll under it. */
+[data-theme="glass-clear"] .file-list__head {
+  position: absolute;
+  top: 62px;
+  left: 10px;
+  right: 10px;
+  z-index: 3;
+  height: 26px;
+  padding-left: calc(var(--fx-list-pad-x) - 10px);
+  padding-right: calc(var(--fx-list-pad-x) + var(--fx-scrollbar-w) - 10px);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 9px;
+  background: rgba(18, 27, 32, 0.55);
+  backdrop-filter: blur(10px) saturate(140%);
+  -webkit-backdrop-filter: blur(10px) saturate(140%);
+}
+
 [data-theme="glass-clear"] .workspace.split .pane + .pane,
-[data-theme="glass-clear"] .file-list__head,
 [data-theme="glass-clear"] .preview__name,
 [data-theme="glass-clear"] .meta {
   border-color: transparent;
@@ -1914,4 +2012,10 @@ body,
 
 [data-theme="glass-clear"] .workspace.split .pane.active {
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+
+/* Command palette floats over the list: light tint so the bent rows show. */
+[data-theme="glass-clear"] .palette {
+  border-color: rgba(255, 255, 255, 0.10);
+  background: rgba(18, 28, 34, 0.55);
 }

@@ -152,10 +152,13 @@ export default function App() {
   // An empty active path is the home tab: the dashboard replaces the listing.
   const isHome = activePath === "";
 
-  // Snell refraction on the glass panels (glass / glass-light). `glass-clear`
-  // is a flat translucent sheet: a uniform colour has nothing to bend, so no
-  // filter is attached there.
+  // Snell refraction on the glass. `glass` / `glass-light` bend the backdrop
+  // wash under every panel. `glass-clear` is one flat translucent sheet with
+  // floating glass panels over the content: the toolbar (rows scroll under
+  // it), the preview dock (it overlays the list) and the command palette
+  // (over the list) refract what lies behind them.
   const workspaceRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
   const [themeName, setThemeName] = useState(() => currentThemeName());
   useEffect(() => {
     const observer = new MutationObserver(() => setThemeName(currentThemeName()));
@@ -167,7 +170,56 @@ export default function App() {
   }, []);
   useEffect(() => {
     const disposers: Array<() => void> = [];
-    if (themeName !== "glass-clear") {
+    if (themeName === "glass-clear") {
+      const stage = stageRef.current;
+      if (stage !== null) {
+        const toolbar = stage.querySelector<HTMLElement>(".toolbar");
+        if (toolbar !== null) {
+          disposers.push(
+            attachGlassBend(toolbar, {
+              radius: 14,
+              bezel: 14,
+              depth: 24,
+              gap: 10,
+              ior: 1.5,
+              rainbow: 2.6,
+              blur: 1.2,
+              saturate: 1.3,
+            }),
+          );
+        }
+        const preview = stage.querySelector<HTMLElement>(".preview-dock.open .preview");
+        if (preview !== null) {
+          disposers.push(
+            attachGlassBend(preview, {
+              radius: 22,
+              bezel: 22,
+              depth: 28,
+              gap: 10,
+              ior: 1.5,
+              rainbow: 2.6,
+              blur: 1.5,
+              saturate: 1.3,
+            }),
+          );
+        }
+      }
+      const palette = document.querySelector<HTMLElement>(".palette");
+      if (palette !== null) {
+        disposers.push(
+          attachGlassBend(palette, {
+            radius: 22,
+            bezel: 22,
+            depth: 26,
+            gap: 10,
+            ior: 1.5,
+            rainbow: 2.6,
+            blur: 1.5,
+            saturate: 1.3,
+          }),
+        );
+      }
+    } else {
       const root = workspaceRef.current;
       if (root !== null) {
         const targets = Array.from(
@@ -194,7 +246,7 @@ export default function App() {
         dispose();
       }
     };
-  }, [themeName, activeTab?.id, isHome, panes.length, previewVisible]);
+  }, [themeName, activeTab?.id, isHome, panes.length, previewVisible, paletteOpen]);
 
   useEffect(() => {
     // A different selection starts collapsed again; the meta flag is re-sent
@@ -583,6 +635,9 @@ export default function App() {
         onClose={closeTab}
         onNew={() => void openTab("")}
       />
+      {error !== null && <div className="error" role="alert">{error}</div>}
+      {loading && <div className="loading">Читаю папку…</div>}
+      <div className="stage" ref={stageRef}>
       <Toolbar
         path={activePath}
         onNavigate={(path) => void useStore.getState().loadDir(path)}
@@ -591,8 +646,6 @@ export default function App() {
         onRefresh={() => void useStore.getState().loadDir(activePath)}
         onSearch={() => setSearchOpen(true)}
       />
-      {error !== null && <div className="error" role="alert">{error}</div>}
-      {loading && <div className="loading">Читаю папку…</div>}
       <div
         className={!isHome && panes.length > 1 ? "workspace split" : "workspace"}
         ref={workspaceRef}
@@ -644,6 +697,7 @@ export default function App() {
             />
           </div>
         </div>
+      </div>
       </div>
       <div className="statusbar">
         {toast !== null && (
