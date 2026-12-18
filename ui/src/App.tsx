@@ -205,6 +205,23 @@ export default function App() {
           }),
         );
       }
+      if (previewCollapsed) {
+        const drop = stage.querySelector<HTMLElement>(".preview-drop");
+        if (drop !== null) {
+          disposers.push(
+            attachGlassBend(drop, {
+              radius: 12,
+              bezel: 12,
+              depth: 18,
+              gap: 8,
+              ior: 1.5,
+              rainbow: 2.4,
+              blur: 1.2,
+              saturate: 1.3,
+            }),
+          );
+        }
+      }
     }
     const palette = document.querySelector<HTMLElement>(".palette");
     if (palette !== null) {
@@ -226,7 +243,15 @@ export default function App() {
         dispose();
       }
     };
-  }, [themeName, activeTab?.id, isHome, panes.length, previewVisible, paletteOpen]);
+  }, [
+    themeName,
+    activeTab?.id,
+    isHome,
+    panes.length,
+    previewVisible,
+    previewCollapsed,
+    paletteOpen,
+  ]);
 
   useEffect(() => {
     // A different selection starts collapsed again; the meta flag is re-sent
@@ -741,12 +766,16 @@ export default function App() {
             )}
           </div>
         </div>
-        {previewVisible && previewCollapsed && (
+        {previewVisible && (
           <button
             type="button"
-            className="preview-drop"
-            data-tip="Развернуть превью"
+            className={
+              previewCollapsed ? "preview-drop" : "preview-drop preview-drop--hidden"
+            }
+            data-tip={previewCollapsed ? "Развернуть превью" : undefined}
             aria-label="Развернуть превью"
+            aria-hidden={!previewCollapsed}
+            tabIndex={previewCollapsed ? 0 : -1}
             onClick={() => setPreviewCollapsed(false)}
           >
             <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true">
