@@ -28,6 +28,14 @@ describe("personalize settings", () => {
     expect(tokens["--fx-window-opacity"]).toBe("0.65");
     expect(tokens["--fx-panel-bg"]).toBe("rgba(20, 30, 36, 0.4)");
     expect(tokens["--fx-icon-folder"]).toBe("#c8d3d8");
+    expect(tokens["--fx-water-trail"]).toBe(DEFAULT_PERSONALIZE.waterTrail);
+  });
+
+  it("normalizes the water trail colour and falls back to the default", () => {
+    expect(normalizeSettings({ waterTrail: "#FF00AA" }).waterTrail).toBe("#ff00aa");
+    expect(normalizeSettings({ waterTrail: "oops" }).waterTrail).toBe(
+      DEFAULT_PERSONALIZE.waterTrail,
+    );
   });
 
   it("normalizes partial or broken stored values to defaults", () => {

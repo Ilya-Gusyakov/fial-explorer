@@ -17,7 +17,8 @@ type ColorKey =
   | "windowTint"
   | "panelTint"
   | "folderIcon"
-  | "fileIcon";
+  | "fileIcon"
+  | "waterTrail";
 
 const COLOR_ROWS: Array<{ key: ColorKey; label: string; hint: string }> = [
   { key: "accent", label: "Акцент", hint: "Выделение, активная вкладка, фокус" },
@@ -26,6 +27,7 @@ const COLOR_ROWS: Array<{ key: ColorKey; label: string; hint: string }> = [
   { key: "muted", label: "Вторичный текст", hint: "Даты, размеры, подписи" },
   { key: "folderIcon", label: "Иконки папок", hint: "Цвет векторных папок" },
   { key: "fileIcon", label: "Иконки файлов", hint: "Цвет обычных файлов" },
+  { key: "waterTrail", label: "След в воде", hint: "Краска за курсором на водных панелях" },
 ];
 
 /** Personalization tab: colours and glass density, applied live. */

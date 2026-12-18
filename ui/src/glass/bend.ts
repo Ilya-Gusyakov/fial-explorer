@@ -16,8 +16,10 @@ export interface GlassBendOptions {
   depth?: number;
   /** Height above the page, px. */
   gap?: number;
-  /** Refractive index. */
+  /** Refractive index (1.333 = water). */
   ior?: number;
+  /** Capillary ripple strength along the meniscus (0 = still water). */
+  ripple?: number;
   /** Chromatic fringe scale, px (0 disables the rainbow). */
   rainbow?: number;
   /** Blur inside the filter, px. */
@@ -63,8 +65,8 @@ function pixelsToDataUrl(pixels: Uint8ClampedArray, width: number, height: numbe
  */
 export function attachGlassBend(el: HTMLElement, options: GlassBendOptions = {}): () => void {
   const id = `fx-bend-${++nextFilterId}`;
-  const rainbow = options.rainbow ?? 1.2;
-  const blur = options.blur ?? 5;
+  const rainbow = options.rainbow ?? 0.8;
+  const blur = options.blur ?? 2;
   const saturate = options.saturate ?? 1;
   const target = options.target ?? "backdrop";
   const filterProp = target === "self" ? "filter" : "backdrop-filter";
@@ -207,10 +209,14 @@ export function attachGlassBend(el: HTMLElement, options: GlassBendOptions = {})
       width,
       height,
       radius,
-      bezel: Math.min(options.bezel ?? 8, radius),
-      depth: options.depth ?? 10,
-      gap: options.gap ?? 3,
-      ior: options.ior ?? 1.5,
+      // The meniscus lives inside the corner radius: past `radius` the map
+      // treats the surface as flat, so a wider bezel would distort the
+      // middle of the panel instead of its rim.
+      bezel: Math.max(1, Math.min(options.bezel ?? 8, radius)),
+      depth: options.depth ?? 14,
+      gap: options.gap ?? 4,
+      ior: options.ior ?? 1.333,
+      ripple: options.ripple ?? 0,
     };
     const most = maxBend(opts);
 

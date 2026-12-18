@@ -90,11 +90,20 @@ pub fn list_drives() -> Result<Vec<Drive>, FsError> {
     Ok(drives)
 }
 
+/// Docker Desktop registers its own internal distributions
+/// (`docker-desktop`, `docker-desktop-data`); they hold the Docker VM's
+/// filesystem, not user files, so they stay out of the drive list.
+fn is_internal_distro(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower == "docker-desktop" || lower == "docker-desktop-data"
+}
+
 /// Builds the `Drive` record of a WSL distribution; `None` for names that
-/// cannot be a share name (empty or carrying a path separator).
+/// cannot be a share name (empty or carrying a path separator) and for
+/// Docker's internal distributions.
 fn wsl_drive(name: &str) -> Option<Drive> {
     let name = name.trim();
-    if name.is_empty() || name.contains(['\\', '/']) {
+    if name.is_empty() || name.contains(['\\', '/']) || is_internal_distro(name) {
         return None;
     }
     Some(Drive {
@@ -297,6 +306,19 @@ mod tests {
         assert_eq!(drive.free_bytes, None);
         assert_eq!(drive.total_bytes, None);
         assert_eq!(drive.kind, DriveKind::Wsl);
+    }
+
+    #[test]
+    fn wsl_drives_hide_docker_desktop_internal_distros() {
+        let names = vec![
+            "Ubuntu".to_owned(),
+            "docker-desktop".to_owned(),
+            "docker-desktop-data".to_owned(),
+            "Docker-Desktop".to_owned(),
+        ];
+        let drives = wsl_drives_from_names(&names);
+        assert_eq!(drives.len(), 1);
+        assert_eq!(drives[0].label, "Ubuntu");
     }
 
     #[test]

@@ -34,6 +34,10 @@ describe("surfaceHeight", () => {
       previous = value;
     }
   });
+
+  it("follows the spherical-cap meniscus of a water drop", () => {
+    expect(surfaceHeight(0.5)).toBeCloseTo(Math.sqrt(0.75), 6);
+  });
 });
 
 describe("bendAt", () => {
@@ -79,6 +83,15 @@ describe("displacementPixels", () => {
     const top = pixel(data, o.width, 14, 0);
     // Top edge: shifted down (toward the centre) -> green above 128.
     expect(top[1]).toBeGreaterThan(128);
+  });
+
+  it("capillary ripple keeps the centre neutral and bends the rim inward", () => {
+    const o = base({ ior: 1.333, ripple: 0.1 });
+    const data = displacementPixels(o);
+    expect(pixel(data, o.width, 14, 13)).toEqual([128, 128, 0, 255]);
+    const left = pixel(data, o.width, 0, 13);
+    expect(left[0]).toBeGreaterThan(128);
+    expect(left[3]).toBe(255);
   });
 
   it("every pixel has full alpha", () => {
