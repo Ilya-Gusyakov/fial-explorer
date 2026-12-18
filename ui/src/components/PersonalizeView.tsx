@@ -101,6 +101,28 @@ export function PersonalizeView({ settings, onChange, onReset }: PersonalizeView
                 </code>
               </span>
             </label>
+            <label className="personalize__row">
+              <span className="personalize__label">
+                Матовость
+                <span className="personalize__hint">Морозная вуаль поверх размытого фона окна</span>
+              </span>
+              <span className="personalize__control">
+                <input
+                  type="range"
+                  className="personalize__range"
+                  min={0}
+                  max={1}
+                  step={0.01}
+                  value={settings.matte}
+                  onChange={(event) =>
+                    onChange({ matte: Number(event.target.value) })
+                  }
+                />
+                <code className="personalize__value">
+                  {Math.round(settings.matte * 100)}%
+                </code>
+              </span>
+            </label>
           </div>
         </section>
 

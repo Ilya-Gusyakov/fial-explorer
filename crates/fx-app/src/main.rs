@@ -52,6 +52,52 @@ fn disable_webview_context_menu(window: &tauri::WebviewWindow) {
     });
 }
 
+/// Acrylic behind the window, painted by DWM under the client area only (the
+/// invisible resize border of the undecorated window stays transparent, so no
+/// frame appears around the app). The window region keeps the 18px rounded
+/// silhouette; dark mode is forced so the acrylic itself is dark, while CSS
+/// owns the tint and the "Матовость" veil.
+#[cfg(target_os = "windows")]
+fn apply_acrylic_backdrop(hwnd: *mut std::ffi::c_void, width: u32, height: u32) {
+    use std::mem::size_of;
+    use windows_sys::Win32::Graphics::Dwm::{
+        DWMWA_SYSTEMBACKDROP_TYPE, DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute,
+    };
+
+    // Rounded window region matching the CSS `.app` radius (18px).
+    unsafe {
+        let region = windows_sys::Win32::Graphics::Gdi::CreateRoundRectRgn(
+            0,
+            0,
+            width as i32 + 1,
+            height as i32 + 1,
+            36,
+            36,
+        );
+        if region.is_null() {
+            return;
+        }
+        windows_sys::Win32::Graphics::Gdi::SetWindowRgn(hwnd, region, 1);
+    }
+
+    let dark: i32 = 1;
+    let backdrop: i32 = 3; // DWMSBT_TRANSIENTWINDOW (acrylic)
+    unsafe {
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_USE_IMMERSIVE_DARK_MODE as u32,
+            &dark as *const i32 as *const std::ffi::c_void,
+            size_of::<i32>() as u32,
+        );
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_SYSTEMBACKDROP_TYPE as u32,
+            &backdrop as *const i32 as *const std::ffi::c_void,
+            size_of::<i32>() as u32,
+        );
+    }
+}
+
 fn main() {
     let startup_args = shell::StartupArgs::from_args(std::env::args_os().skip(1));
     tauri::Builder::default()
@@ -123,11 +169,25 @@ fn main() {
                 {
                     round_window_frame(&main);
                     disable_webview_context_menu(&main);
+                    if let (Ok(hwnd), Ok(size)) = (main.hwnd(), main.outer_size()) {
+                        apply_acrylic_backdrop(hwnd.0, size.width, size.height);
+                    }
                 }
                 #[cfg(not(target_os = "windows"))]
                 let _ = &main;
             }
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            #[cfg(target_os = "windows")]
+            if window.label() == "main"
+                && matches!(event, tauri::WindowEvent::Resized(_))
+                && let (Ok(hwnd), Ok(size)) = (window.hwnd(), window.outer_size())
+            {
+                apply_acrylic_backdrop(hwnd.0, size.width, size.height);
+            }
+            #[cfg(not(target_os = "windows"))]
+            let _ = (window, event);
         })
         .run(tauri::generate_context!())
         .expect("failed to run fial-explorer");

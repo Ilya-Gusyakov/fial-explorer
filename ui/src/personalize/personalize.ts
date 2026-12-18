@@ -20,6 +20,8 @@ export interface PersonalizeSettings {
   windowTint: string;
   /** Opacity of that tint (0..1, higher = less transparent). */
   windowOpacity: number;
+  /** Frosted veil over the blurred window backdrop (0 = clear, 1 = dense matte). */
+  matte: number;
   /** Glass tint of the floating panels (toolbar, sidebar, preview). */
   panelTint: string;
   /** Opacity of the panel glass (0..1). */
@@ -37,6 +39,7 @@ export const DEFAULT_PERSONALIZE: PersonalizeSettings = {
   muted: "#9ab5b2",
   windowTint: "#1c262c",
   windowOpacity: 0.65,
+  matte: 0.45,
   panelTint: "#141e24",
   panelOpacity: 0.4,
   folderIcon: "#c8d3d8",
@@ -54,9 +57,10 @@ const COLOR_KEYS = [
   "fileIcon",
 ] as const;
 
-const OPACITY_RANGES: Record<"windowOpacity" | "panelOpacity", [number, number]> = {
+const OPACITY_RANGES: Record<"windowOpacity" | "panelOpacity" | "matte", [number, number]> = {
   windowOpacity: [0.2, 0.95],
   panelOpacity: [0.1, 0.9],
+  matte: [0, 1],
 };
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
@@ -92,7 +96,7 @@ export function normalizeSettings(raw: unknown): PersonalizeSettings {
     }
   }
 
-  for (const key of ["windowOpacity", "panelOpacity"] as const) {
+  for (const key of ["windowOpacity", "panelOpacity", "matte"] as const) {
     const value = source[key];
     const parsed = typeof value === "number" ? value : Number.parseFloat(String(value ?? ""));
     if (Number.isFinite(parsed)) {
@@ -114,6 +118,7 @@ export function settingsTokens(settings: PersonalizeSettings): Record<string, st
     "--fx-muted": settings.muted,
     "--fx-window-tint": settings.windowTint,
     "--fx-window-opacity": String(settings.windowOpacity),
+    "--fx-matte": String(settings.matte),
     "--fx-panel-bg": `rgba(${panel[0]}, ${panel[1]}, ${panel[2]}, ${settings.panelOpacity})`,
     "--fx-icon-folder": settings.folderIcon,
     "--fx-icon-file": settings.fileIcon,
