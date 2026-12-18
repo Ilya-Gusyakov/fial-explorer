@@ -1795,6 +1795,9 @@ body,
 .dialog__button,
 .statusbar__cancel {
   transform-origin: center;
+  /* Own compositor layer: the hover scale then animates without repainting
+   * the (blurred / refracted) bar it sits in. */
+  will-change: transform;
   transition:
     transform 220ms cubic-bezier(0.34, 1.4, 0.64, 1),
     background-color 140ms ease,
@@ -1870,7 +1873,6 @@ body,
 [data-theme="glass-clear"] .app {
   border-radius: 18px;
   overflow: hidden;
-  clip-path: inset(0 round 18px);
 }
 
 [data-theme="glass-clear"] .titlebar,
@@ -1901,6 +1903,9 @@ body,
   box-shadow:
     0 10px 30px rgba(0, 0, 0, 0.35),
     inset 0 1px 0 rgba(255, 255, 255, 0.10);
+  /* Chromium paints a backdrop-filter layer over the square layout box even
+   * with border-radius; clip it to the rounded shape. */
+  clip-path: inset(0 round 14px);
 }
 
 [data-theme="glass-clear"] .workspace {
@@ -1938,9 +1943,13 @@ body,
   box-shadow:
     0 10px 30px rgba(0, 0, 0, 0.35),
     inset 0 1px 0 rgba(255, 255, 255, 0.10);
-  clip-path: none;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
+}
+
+[data-theme="glass-clear"] .preview,
+[data-theme="glass-clear"] .sidebar {
+  clip-path: inset(0 round 14px);
 }
 
 [data-theme="glass-clear"] .sidebar::after,

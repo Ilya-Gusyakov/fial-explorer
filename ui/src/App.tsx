@@ -152,12 +152,11 @@ export default function App() {
   // An empty active path is the home tab: the dashboard replaces the listing.
   const isHome = activePath === "";
 
-  // Snell refraction on the glass. `glass` / `glass-light` bend the backdrop
-  // wash under every panel. `glass-clear` is one flat translucent sheet with
-  // floating glass panels over the content: the toolbar (rows scroll under
-  // it), the preview dock (it overlays the list) and the command palette
-  // (over the list) refract what lies behind them.
-  const workspaceRef = useRef<HTMLDivElement>(null);
+  // Snell refraction on the glass. Only `glass-clear` refracts: its floating
+  // panels (the toolbar, the preview dock and the command palette) bend the
+  // content behind them. The older `glass` / `glass-light` themes keep their
+  // plain CSS backdrop blur — a full-panel SVG backdrop filter there was a
+  // software raster on every repaint and made the UI sluggish.
   const stageRef = useRef<HTMLDivElement>(null);
   const [themeName, setThemeName] = useState(() => currentThemeName());
   useEffect(() => {
@@ -169,48 +168,34 @@ export default function App() {
     return () => observer.disconnect();
   }, []);
   useEffect(() => {
+    if (themeName !== "glass-clear") {
+      return;
+    }
     const disposers: Array<() => void> = [];
-    if (themeName === "glass-clear") {
-      const stage = stageRef.current;
-      if (stage !== null) {
-        const toolbar = stage.querySelector<HTMLElement>(".toolbar");
-        if (toolbar !== null) {
-          disposers.push(
-            attachGlassBend(toolbar, {
-              radius: 14,
-              bezel: 14,
-              depth: 24,
-              gap: 10,
-              ior: 1.5,
-              rainbow: 2.6,
-              blur: 1.2,
-              saturate: 1.3,
-            }),
-          );
-        }
-        const preview = stage.querySelector<HTMLElement>(".preview-dock.open .preview");
-        if (preview !== null) {
-          disposers.push(
-            attachGlassBend(preview, {
-              radius: 22,
-              bezel: 22,
-              depth: 28,
-              gap: 10,
-              ior: 1.5,
-              rainbow: 2.6,
-              blur: 1.5,
-              saturate: 1.3,
-            }),
-          );
-        }
-      }
-      const palette = document.querySelector<HTMLElement>(".palette");
-      if (palette !== null) {
+    const stage = stageRef.current;
+    if (stage !== null) {
+      const toolbar = stage.querySelector<HTMLElement>(".toolbar");
+      if (toolbar !== null) {
         disposers.push(
-          attachGlassBend(palette, {
+          attachGlassBend(toolbar, {
+            radius: 14,
+            bezel: 14,
+            depth: 24,
+            gap: 10,
+            ior: 1.5,
+            rainbow: 2.6,
+            blur: 1.2,
+            saturate: 1.3,
+          }),
+        );
+      }
+      const preview = stage.querySelector<HTMLElement>(".preview-dock.open .preview");
+      if (preview !== null) {
+        disposers.push(
+          attachGlassBend(preview, {
             radius: 22,
             bezel: 22,
-            depth: 26,
+            depth: 28,
             gap: 10,
             ior: 1.5,
             rainbow: 2.6,
@@ -219,27 +204,21 @@ export default function App() {
           }),
         );
       }
-    } else {
-      const root = workspaceRef.current;
-      if (root !== null) {
-        const targets = Array.from(
-          root.querySelectorAll<HTMLElement>(".pane, .preview, .sidebar, .home"),
-        );
-        for (const el of targets) {
-          disposers.push(
-            attachGlassBend(el, {
-              radius: 18,
-              bezel: 22,
-              depth: 26,
-              gap: 8,
-              ior: 1.5,
-              rainbow: 2.4,
-              blur: 9,
-              saturate: 1.6,
-            }),
-          );
-        }
-      }
+    }
+    const palette = document.querySelector<HTMLElement>(".palette");
+    if (palette !== null) {
+      disposers.push(
+        attachGlassBend(palette, {
+          radius: 22,
+          bezel: 22,
+          depth: 26,
+          gap: 10,
+          ior: 1.5,
+          rainbow: 2.6,
+          blur: 1.5,
+          saturate: 1.3,
+        }),
+      );
     }
     return () => {
       for (const dispose of disposers) {
@@ -646,10 +625,7 @@ export default function App() {
         onRefresh={() => void useStore.getState().loadDir(activePath)}
         onSearch={() => setSearchOpen(true)}
       />
-      <div
-        className={!isHome && panes.length > 1 ? "workspace split" : "workspace"}
-        ref={workspaceRef}
-      >
+      <div className={!isHome && panes.length > 1 ? "workspace split" : "workspace"}>
         <Sidebar
           drives={drives}
           homePath={homePath}
