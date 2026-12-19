@@ -5,6 +5,7 @@
 // overrides (edited in the settings dialog); every save carries it through.
 
 import { loadConfig, saveConfig } from "../fs/api";
+import { DEFAULT_SORT, isSortKey, type SortState } from "../state/sort";
 import { tabPath, useStore } from "../state/store";
 
 /** The acceptedPlugins record the backend keeps in config.json. */
@@ -23,6 +24,8 @@ export interface AppConfig {
   acceptedPlugins: Record<string, AcceptedPlugin>;
   /** Personalization overrides (see src/personalize/personalize.ts). */
   personalize: Record<string, string>;
+  /** Column sort of the file list (name/size/modified + direction). */
+  sort: SortState;
 }
 
 export const DEFAULT_CONFIG: AppConfig = {
@@ -34,6 +37,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   bookmarks: [],
   acceptedPlugins: {},
   personalize: {},
+  sort: DEFAULT_SORT,
 };
 
 function defaults(): AppConfig {
@@ -83,6 +87,16 @@ function parsePersonalize(value: unknown): Record<string, string> {
   return out;
 }
 
+function parseSort(value: unknown): SortState {
+  if (!isRecordObject(value)) {
+    return { ...DEFAULT_SORT };
+  }
+  const key = isSortKey(value.key) ? value.key : DEFAULT_SORT.key;
+  const descending =
+    typeof value.descending === "boolean" ? value.descending : DEFAULT_SORT.descending;
+  return { key, descending };
+}
+
 /** Parses the raw config JSON; anything unreadable falls back to the defaults. */
 export async function loadAppConfig(): Promise<AppConfig> {
   let raw: string;
@@ -118,6 +132,7 @@ export async function loadAppConfig(): Promise<AppConfig> {
       : [],
     acceptedPlugins: parseAcceptedPlugins(config.acceptedPlugins),
     personalize: parsePersonalize(config.personalize),
+    sort: parseSort(config.sort),
   };
 }
 
@@ -151,6 +166,13 @@ export function rememberPersonalize(personalize: Record<string, string>): void {
   storedPersonalize = { ...personalize };
 }
 
+/** List sort loaded at startup, carried into every save. */
+let storedSort: SortState = { ...DEFAULT_SORT };
+
+export function rememberSort(sort: SortState): void {
+  storedSort = { ...sort };
+}
+
 /** Full config snapshot for the current app state under the given theme. */
 export function snapshotConfig(theme: string): AppConfig {
   const { tabs, activeId } = useStore.getState();
@@ -164,6 +186,7 @@ export function snapshotConfig(theme: string): AppConfig {
     bookmarks: [...storedBookmarks],
     acceptedPlugins: { ...storedAcceptedPlugins },
     personalize: { ...storedPersonalize },
+    sort: { ...storedSort },
   };
 }
 

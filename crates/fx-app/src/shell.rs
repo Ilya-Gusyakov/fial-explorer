@@ -375,20 +375,20 @@ pub fn remove_integration() -> Result<(), String> {
 // Native shell context menu
 // ---------------------------------------------------------------------------
 
-/// Shows the Windows shell context menu for `path` at the cursor; with
-/// `background` it shows the folder's empty-area menu instead of the item
-/// menu. The menu runs on its own STA thread so the webview stays responsive;
-/// when it closes the frontend gets `fx://context-menu-done` to refresh the
-/// listing.
+/// Shows the Windows shell context menu for `paths` at the cursor (several
+/// paths get a multi-selection shell menu); with `background` it shows the
+/// folder's empty-area menu instead of the item menu. The menu runs on its own
+/// STA thread so the webview stays responsive; when it closes the frontend
+/// gets `fx://context-menu-done` to refresh the listing.
 pub fn show_context_menu(
     app: tauri::AppHandle,
-    path: String,
+    paths: Vec<String>,
     background: bool,
 ) -> Result<(), FsError> {
     use tauri::Emitter;
 
     std::thread::spawn(move || {
-        if let Err(err) = menu::show(&path, background) {
+        if let Err(err) = menu::show(&paths, background) {
             eprintln!("fx-context-menu: {err}");
             let _ = app.emit("fx://context-menu-error", err);
         }
@@ -407,14 +407,14 @@ mod menu {
     use windows::Win32::Foundation::{HANDLE, HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
     use windows::Win32::System::Com::{
         COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoTaskMemFree,
-        CoUninitialize,
+        CoUninitialize, IDataObject,
     };
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows::Win32::UI::Shell::Common::ITEMIDLIST;
     use windows::Win32::UI::Shell::{
         CMF_EXPLORE, CMF_NORMAL, CMINVOKECOMMANDINFO, GCS_VERBA, IContextMenu, IContextMenu2,
-        IContextMenu3, IShellFolder, SHBindToParent, SHOP_FILEPATH, SHObjectProperties,
-        SHParseDisplayName,
+        IContextMenu3, IShellFolder, SHBindToParent, SHMultiFileProperties, SHOP_FILEPATH,
+        SHObjectProperties, SHParseDisplayName,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DestroyWindow, GetCursorPos,
@@ -522,8 +522,8 @@ mod menu {
         }
     }
 
-    /// Shows the shell context menu for `path` and runs the chosen verb.
-    pub fn show(path: &str, background: bool) -> Result<(), String> {
+    /// Shows the shell context menu for `paths` and runs the chosen verb.
+    pub fn show(paths: &[String], background: bool) -> Result<(), String> {
         let _guard = MENU_LOCK
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -532,7 +532,7 @@ mod menu {
             // S_OK/S_FALSE both require CoUninitialize; a failure (already
             // initialised in another mode) skips it.
             let owns_com = init.is_ok();
-            let result = show_locked(path, background);
+            let result = show_locked(paths, background);
             ACTIVE_MENU.with(|cell| {
                 *cell.borrow_mut() = None;
             });
@@ -543,45 +543,82 @@ mod menu {
         }
     }
 
-    unsafe fn show_locked(path: &str, background: bool) -> Result<(), String> {
-        let wide: Vec<u16> = path.encode_utf16().chain(std::iter::once(0)).collect();
-        let mut pidl: *mut ITEMIDLIST = null_mut();
-        unsafe { SHParseDisplayName(PCWSTR(wide.as_ptr()), None, &mut pidl, 0, None) }
-            .map_err(|e| format!("SHParseDisplayName: {e}"))?;
-        if pidl.is_null() {
-            return Err("SHParseDisplayName returned no pidl".to_owned());
+    unsafe fn show_locked(paths: &[String], background: bool) -> Result<(), String> {
+        // The background menu works on the folder alone; an item menu takes
+        // every selected path (multi-selection menus come from the same parent
+        // folder that holds the items).
+        let paths: &[String] = if background {
+            &paths[..paths.len().min(1)]
+        } else {
+            paths
+        };
+        if paths.is_empty() {
+            return Err("контекстное меню без путей".to_owned());
         }
-        let result = unsafe { show_with_pidl(path, pidl, background) };
-        unsafe {
-            CoTaskMemFree(Some(pidl as *const c_void));
+        let mut pidls: Vec<*mut ITEMIDLIST> = Vec::with_capacity(paths.len());
+        for path in paths {
+            let wide: Vec<u16> = path.encode_utf16().chain(std::iter::once(0)).collect();
+            let mut pidl: *mut ITEMIDLIST = null_mut();
+            let parsed =
+                unsafe { SHParseDisplayName(PCWSTR(wide.as_ptr()), None, &mut pidl, 0, None) };
+            if let Err(err) = parsed {
+                for done in &pidls {
+                    unsafe { CoTaskMemFree(Some(*done as *const c_void)) };
+                }
+                return Err(format!("SHParseDisplayName: {err}"));
+            }
+            if pidl.is_null() {
+                for done in &pidls {
+                    unsafe { CoTaskMemFree(Some(*done as *const c_void)) };
+                }
+                return Err("SHParseDisplayName returned no pidl".to_owned());
+            }
+            pidls.push(pidl);
+        }
+        let result = unsafe { show_with_pidls(paths, &pidls, background) };
+        for pidl in &pidls {
+            unsafe { CoTaskMemFree(Some(*pidl as *const c_void)) };
         }
         result
     }
 
-    unsafe fn show_with_pidl(
-        path: &str,
-        pidl: *mut ITEMIDLIST,
+    unsafe fn show_with_pidls(
+        paths: &[String],
+        pidls: &[*mut ITEMIDLIST],
         background: bool,
     ) -> Result<(), String> {
-        // Bind the item to its parent folder and ask that folder for the
+        // Bind every item to its parent folder and ask that folder for the
         // context menu: the desktop folder only takes single-level child
         // PIDLs, and a menu built from the wrong folder resolves verbs like
         // "Свойства" to the wrong object (System properties).
-        let mut child: *mut ITEMIDLIST = null_mut();
-        let parent: IShellFolder = unsafe { SHBindToParent(pidl, Some(&mut child)) }
-            .map_err(|e| format!("SHBindToParent: {e}"))?;
+        let mut children: Vec<*mut ITEMIDLIST> = Vec::with_capacity(pidls.len());
+        let mut first_parent: Option<IShellFolder> = None;
+        for pidl in pidls {
+            let mut child: *mut ITEMIDLIST = null_mut();
+            let parent: IShellFolder = unsafe { SHBindToParent(*pidl, Some(&mut child)) }
+                .map_err(|e| format!("SHBindToParent: {e}"))?;
+            if first_parent.is_none() {
+                first_parent = Some(parent);
+            }
+            children.push(child);
+        }
+        let parent = first_parent.ok_or_else(|| "нет родительской папки".to_owned())?;
         let owner = owner_window()?;
+        let child_ptrs: Vec<*const ITEMIDLIST> = children
+            .iter()
+            .map(|child| *child as *const ITEMIDLIST)
+            .collect();
         let context: IContextMenu = if background {
             // Empty area of the folder: the folder's view object owns the
             // background menu ("Создать", "Вставить", "Открыть в терминале"…).
             let folder: IShellFolder = unsafe {
-                parent.BindToObject(child, None::<&windows::Win32::System::Com::IBindCtx>)
+                parent.BindToObject(children[0], None::<&windows::Win32::System::Com::IBindCtx>)
             }
             .map_err(|e| format!("BindToObject: {e}"))?;
             unsafe { folder.CreateViewObject(owner.0) }
                 .map_err(|e| format!("CreateViewObject: {e}"))?
         } else {
-            unsafe { parent.GetUIObjectOf(owner.0, &[child as *const ITEMIDLIST], None) }
+            unsafe { parent.GetUIObjectOf(owner.0, &child_ptrs, None) }
                 .map_err(|e| format!("GetUIObjectOf: {e}"))?
         };
 
@@ -648,10 +685,18 @@ mod menu {
             verb_name[..end].eq_ignore_ascii_case(b"properties")
         };
         if is_properties {
-            let wide: Vec<u16> = path.encode_utf16().chain(std::iter::once(0)).collect();
-            let _ = unsafe {
-                SHObjectProperties(None, SHOP_FILEPATH, PCWSTR(wide.as_ptr()), PCWSTR::null())
-            };
+            if paths.len() == 1 {
+                let wide: Vec<u16> = paths[0].encode_utf16().chain(std::iter::once(0)).collect();
+                let _ = unsafe {
+                    SHObjectProperties(None, SHOP_FILEPATH, PCWSTR(wide.as_ptr()), PCWSTR::null())
+                };
+            } else {
+                // Multi-selection properties: the shell needs an IDataObject
+                // holding the items.
+                let data: IDataObject = unsafe { parent.GetUIObjectOf(owner.0, &child_ptrs, None) }
+                    .map_err(|e| format!("GetUIObjectOf(IDataObject): {e}"))?;
+                let _ = unsafe { SHMultiFileProperties(&data, 0) };
+            }
             return Ok(());
         }
 
@@ -673,7 +718,7 @@ mod menu {
 
 #[cfg(not(windows))]
 mod menu {
-    pub fn show(_path: &str, _background: bool) -> Result<(), String> {
+    pub fn show(_paths: &[String], _background: bool) -> Result<(), String> {
         Err("the shell context menu is only implemented on Windows".to_owned())
     }
 }
@@ -735,15 +780,15 @@ pub fn fx_startup_args(args: tauri::State<'_, StartupArgs>) -> Vec<StartupTarget
     args.0.iter().map(|arg| resolve_target(arg)).collect()
 }
 
-/// Shows the native Windows shell context menu for `path`; `background`
+/// Shows the native Windows shell context menu for `paths`; `background`
 /// selects the folder's empty-area menu instead of the item menu.
 #[tauri::command]
 pub fn fx_context_menu(
     app: tauri::AppHandle,
-    path: String,
+    paths: Vec<String>,
     background: bool,
 ) -> Result<(), FsError> {
-    show_context_menu(app, path, background)
+    show_context_menu(app, paths, background)
 }
 
 /// Opens the standard Properties dialog for `path`.

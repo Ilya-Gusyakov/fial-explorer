@@ -12,6 +12,10 @@ import {
 const ALL_ACTIONS = [
   "nav.down",
   "nav.up",
+  "nav.downExtend",
+  "nav.upExtend",
+  "nav.downFocus",
+  "nav.upFocus",
   "nav.enter",
   "nav.upDir",
   "tab.close",
@@ -42,6 +46,10 @@ describe("ACTION_DEFAULTS", () => {
     expect(ACTION_DEFAULTS).toEqual({
       "nav.down": "ArrowDown",
       "nav.up": "ArrowUp",
+      "nav.downExtend": "Shift+ArrowDown",
+      "nav.upExtend": "Shift+ArrowUp",
+      "nav.downFocus": "Ctrl+ArrowDown",
+      "nav.upFocus": "Ctrl+ArrowUp",
       "nav.enter": "Enter",
       "nav.upDir": "Backspace",
       "tab.close": "Ctrl+W",

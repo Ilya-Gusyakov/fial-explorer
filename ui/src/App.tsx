@@ -23,6 +23,7 @@ import {
   rememberBookmarks,
   rememberKeymap,
   rememberPersonalize,
+  rememberSort,
   snapshotConfig,
 } from "./config/config";
 import { addBookmark, removeBookmark } from "./bookmarks/bookmarks";
@@ -64,6 +65,7 @@ import {
   startupArgs,
   type Drive,
   type Entry,
+  type SortKey,
 } from "./fs/api";
 import {
   buildBackgroundMenu,
@@ -168,6 +170,7 @@ export default function App() {
   const splitToggle = useStore((state) => state.splitToggle);
   const focusPane = useStore((state) => state.focusPane);
   const clipboard = useStore((state) => state.clipboard);
+  const sort = useStore((state) => state.sort);
 
   const [configKeymap, setConfigKeymap] = useState<Record<string, string>>({});
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -385,6 +388,8 @@ export default function App() {
       rememberKeymap(keymapOverrides);
       rememberBookmarks(config.bookmarks);
       rememberAcceptedPlugins(config.acceptedPlugins);
+      rememberSort(config.sort);
+      useStore.getState().setSort(config.sort);
       setBookmarks(config.bookmarks);
       if (!applyThemeByName(config.theme)) {
         // Unknown name in the config: silently stay on the default theme.
@@ -639,6 +644,10 @@ export default function App() {
     const actionRunners: Record<string, () => void> = {
       "nav.down": () => selectNext(),
       "nav.up": () => selectPrev(),
+      "nav.downExtend": () => selectNext(true),
+      "nav.upExtend": () => selectPrev(true),
+      "nav.downFocus": () => selectNext(false, true),
+      "nav.upFocus": () => selectPrev(false, true),
       "nav.enter": () => {
         if (singleSelection !== null) {
           void activateEntry(singleSelection);
@@ -838,7 +847,10 @@ export default function App() {
       },
       onProperties: () => runShellAction(showProperties(entry.path)),
       onReveal: () => runShellAction(revealPath(entry.path)),
-      onShellMenu: () => runShellAction(shellContextMenu(entry.path)),
+      onShellMenu: () =>
+        runShellAction(
+          shellContextMenu(multiple ? [...selection] : [entry.path]),
+        ),
     });
   }
 
@@ -852,7 +864,7 @@ export default function App() {
       onCopyPath: () => copyTextToClipboard(activePath, "Путь скопирован"),
       onProperties: () => runShellAction(showProperties(activePath)),
       onReveal: () => runShellAction(revealPath(activePath)),
-      onShellMenu: () => runShellAction(shellContextMenu(activePath, true)),
+      onShellMenu: () => runShellAction(shellContextMenu([activePath], true)),
     });
   }
 
@@ -971,6 +983,13 @@ export default function App() {
     persistConfig(() => snapshotConfig(currentThemeName()));
   }
 
+  /** Column header click: changes the order and remembers it in the config. */
+  function changeSort(key: SortKey): void {
+    useStore.getState().toggleSort(key);
+    rememberSort(useStore.getState().sort);
+    persistConfig(() => snapshotConfig(currentThemeName()));
+  }
+
   return (
     <>
       <div className="app-backdrop" aria-hidden="true" />
@@ -1034,6 +1053,12 @@ export default function App() {
                 entries={pane.entries}
                 dirPath={pane.path}
                 selection={pane.selection}
+                cursor={pane.cursor}
+                sort={sort}
+                onSort={changeSort}
+                onOpenFolder={(path) =>
+                  void useStore.getState().loadDir(path, index === 0 ? 0 : 1)
+                }
                 onActivate={(entry) => void activateEntry(entry)}
                 onSelect={select}
                 onToggleSelect={toggleSelect}

@@ -7,9 +7,10 @@
 
 import { create } from "zustand";
 
-import { listDir, openEntry, type Entry } from "../fs/api";
+import { listDir, openEntry, type Entry, type SortKey } from "../fs/api";
 import { renameEntry, runOps } from "../fs/ops";
 import { PERSONALIZE_PATH } from "../personalize/personalize";
+import { DEFAULT_SORT, nextSort, sortOptions, type SortState } from "./sort";
 import {
   droppablePaths,
   isInsideOrSame,
@@ -56,6 +57,8 @@ interface ExplorerState {
   clipboard: Clipboard | null;
   /** Progress of the transfer currently reported by the backend events. */
   activeOp: ActiveOp | null;
+  /** File list column sort (name/size/modified, ascending/descending). */
+  sort: SortState;
   /**
    * Nonce of entry-meta changes (note, color, tags). Any successful meta
    * write increments it; live views of meta (the list's color dots) watch
@@ -86,14 +89,18 @@ interface ExplorerState {
   clearSelection(): void;
   /** Replaces the selection with the given paths (rubber-band selection). */
   selectPaths(paths: string[]): void;
-  selectNext(extend?: boolean): void;
-  selectPrev(extend?: boolean): void;
+  selectNext(extend?: boolean, focusOnly?: boolean): void;
+  selectPrev(extend?: boolean, focusOnly?: boolean): void;
   copySelection(): void;
   cutSelection(): void;
   paste(): Promise<void>;
   /** Copies or moves `paths` into `dst` (drag & drop) and reloads panes. */
   dropEntries(paths: string[], dst: string, mode: TransferMode): Promise<void>;
   renameSelection(newName: string): Promise<void>;
+  /** Replaces the sort without relisting (used when the config loads). */
+  setSort(sort: SortState): void;
+  /** Column header click: advances the sort and relists the active tab. */
+  toggleSort(key: SortKey): void;
   setOpProgress(op: ActiveOp | null): void;
   /** Surfaces an operation failure on the active pane for the UI to show. */
   setError(message: string): void;
@@ -224,8 +231,9 @@ export const useStore = create<ExplorerState>()((set, get) => {
   }
 
   /** Relists every pane (in any tab) whose directory is in `dirs`. */
-  async function reloadPanes(dirs: string[]): Promise<void> {
+  async function reloadPanes(dirs: string[], clearSelection = true): Promise<void> {
     const wanted = new Set(dirs.map(dirKey));
+    const options = sortOptions(get().sort);
     const tabs = get().tabs;
     for (const tab of tabs) {
       for (let index = 0; index < tab.panes.length; index += 1) {
@@ -234,16 +242,23 @@ export const useStore = create<ExplorerState>()((set, get) => {
           continue;
         }
         try {
-          const entries = await listDir(pane.path);
+          const entries = await listDir(pane.path, options);
           set((current) =>
-            withPane(current, tab.id, index, {
-              entries,
-              loading: false,
-              error: null,
-              selection: [],
-              anchor: null,
-              cursor: null,
-            }),
+            withPane(
+              current,
+              tab.id,
+              index,
+              clearSelection
+                ? {
+                    entries,
+                    loading: false,
+                    error: null,
+                    selection: [],
+                    anchor: null,
+                    cursor: null,
+                  }
+                : { entries, loading: false, error: null },
+            ),
           );
         } catch (error) {
           set((current) =>
@@ -266,6 +281,7 @@ export const useStore = create<ExplorerState>()((set, get) => {
     activeId: null,
     clipboard: null,
     activeOp: null,
+    sort: { ...DEFAULT_SORT },
     metaVersion: 0,
 
     openTab: async (path) => {
@@ -393,8 +409,9 @@ export const useStore = create<ExplorerState>()((set, get) => {
       set((current) =>
         withPane(current, tab.id, target, { loading: true, error: null }),
       );
+      const options = sortOptions(get().sort);
       try {
-        const entries = await listDir(path);
+        const entries = await listDir(path, options);
         set((current) =>
           withPane(current, tab.id, target, {
             entries,
@@ -496,7 +513,7 @@ export const useStore = create<ExplorerState>()((set, get) => {
       });
     },
 
-    selectNext: (extend = false) => {
+    selectNext: (extend = false, focusOnly = false) => {
       const pane = selectActivePane(get());
       if (pane === null) {
         return;
@@ -504,6 +521,11 @@ export const useStore = create<ExplorerState>()((set, get) => {
       const from = pane.cursor ?? pane.selection[pane.selection.length - 1] ?? null;
       const next = movedCursor(pane.entries, from, +1);
       if (next === null) {
+        return;
+      }
+      if (focusOnly) {
+        // Ctrl+arrow: move the focus ring without touching the selection.
+        setPane({ cursor: next });
         return;
       }
       if (extend && pane.anchor !== null) {
@@ -516,7 +538,7 @@ export const useStore = create<ExplorerState>()((set, get) => {
       }
     },
 
-    selectPrev: (extend = false) => {
+    selectPrev: (extend = false, focusOnly = false) => {
       const pane = selectActivePane(get());
       if (pane === null) {
         return;
@@ -524,6 +546,10 @@ export const useStore = create<ExplorerState>()((set, get) => {
       const from = pane.cursor ?? pane.selection[0] ?? null;
       const prev = movedCursor(pane.entries, from, -1);
       if (prev === null) {
+        return;
+      }
+      if (focusOnly) {
+        setPane({ cursor: prev });
         return;
       }
       if (extend && pane.anchor !== null) {
@@ -649,6 +675,43 @@ export const useStore = create<ExplorerState>()((set, get) => {
       }
       if (failure !== null) {
         setPane({ error: failure });
+      }
+    },
+
+    setSort: (sort) => {
+      set({ sort: { ...sort } });
+    },
+
+    toggleSort: (key) => {
+      const next = nextSort(get().sort, key);
+      set({ sort: next });
+      const tab = selectActiveTab(get());
+      if (tab === null) {
+        return;
+      }
+      for (let index = 0; index < tab.panes.length; index += 1) {
+        const pane = tab.panes[index];
+        if (pane === undefined || pane.path === "" || pane.path === PERSONALIZE_PATH) {
+          continue;
+        }
+        void listDir(pane.path, sortOptions(next))
+          .then((entries) => {
+            set((current) =>
+              withPane(current, tab.id, index, {
+                entries,
+                loading: false,
+                error: null,
+              }),
+            );
+          })
+          .catch((error: unknown) => {
+            set((current) =>
+              withPane(current, tab.id, index, {
+                loading: false,
+                error: String(error),
+              }),
+            );
+          });
       }
     },
 

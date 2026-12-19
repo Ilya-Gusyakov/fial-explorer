@@ -8,6 +8,10 @@
 export const ACTION_DEFAULTS: Record<string, string> = {
   "nav.down": "ArrowDown",
   "nav.up": "ArrowUp",
+  "nav.downExtend": "Shift+ArrowDown",
+  "nav.upExtend": "Shift+ArrowUp",
+  "nav.downFocus": "Ctrl+ArrowDown",
+  "nav.upFocus": "Ctrl+ArrowUp",
   "nav.enter": "Enter",
   "nav.upDir": "Backspace",
   "tab.close": "Ctrl+W",
@@ -30,6 +34,10 @@ export const ACTION_DEFAULTS: Record<string, string> = {
 export const ACTION_LABELS: Record<string, string> = {
   "nav.down": "Вниз по списку",
   "nav.up": "Вверх по списку",
+  "nav.downExtend": "Вниз с расширением выделения",
+  "nav.upExtend": "Вверх с расширением выделения",
+  "nav.downFocus": "Вниз без смены выделения",
+  "nav.upFocus": "Вверх без смены выделения",
   "nav.enter": "Открыть выбранное",
   "nav.upDir": "В родительскую папку",
   "tab.close": "Закрыть вкладку",

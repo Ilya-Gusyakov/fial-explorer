@@ -12,6 +12,7 @@ import {
   rememberAcceptedPlugins,
   rememberBookmarks,
   rememberPersonalize,
+  rememberSort,
   snapshotConfig,
 } from "./config";
 
@@ -42,6 +43,7 @@ describe("loadAppConfig", () => {
       bookmarks: [],
       acceptedPlugins: {},
       personalize: {},
+      sort: { key: "name", descending: false },
     });
   });
 
@@ -57,6 +59,7 @@ describe("loadAppConfig", () => {
       bookmarks: [],
       acceptedPlugins: {},
       personalize: {},
+      sort: { key: "name", descending: false },
     });
   });
 
@@ -74,6 +77,7 @@ describe("loadAppConfig", () => {
       bookmarks: [],
       acceptedPlugins: {},
       personalize: {},
+      sort: { key: "name", descending: false },
     });
   });
 
@@ -91,6 +95,7 @@ describe("loadAppConfig", () => {
       bookmarks: [],
       acceptedPlugins: {},
       personalize: {},
+      sort: { key: "name", descending: false },
     });
   });
 
@@ -176,6 +181,37 @@ describe("personalize", () => {
     const snapshot = snapshotConfig("glass-clear");
     expect(snapshot.personalize).toEqual({ accent: "#ff8800" });
     rememberPersonalize({});
+  });
+});
+
+describe("sort", () => {
+  it("reads a stored sort and falls back on broken values", async () => {
+    loadConfigMock.mockResolvedValue(
+      '{"version":1,"keymap":{},"sort":{"key":"size","descending":true}}',
+    );
+    await expect(loadAppConfig()).resolves.toMatchObject({
+      sort: { key: "size", descending: true },
+    });
+
+    loadConfigMock.mockResolvedValue(
+      '{"version":1,"keymap":{},"sort":{"key":"bogus","descending":"yes"}}',
+    );
+    await expect(loadAppConfig()).resolves.toMatchObject({
+      sort: { key: "name", descending: false },
+    });
+  });
+
+  it("round-trips the sort through load and save", async () => {
+    loadConfigMock.mockResolvedValue("{}");
+    const config = await loadAppConfig();
+    rememberSort(config.sort);
+    persistConfig(() => snapshotConfig("glass-clear"));
+    vi.advanceTimersByTime(500);
+
+    const saved = JSON.parse(saveConfigMock.mock.calls[0]?.[0] ?? "{}") as {
+      sort: { key: string; descending: boolean };
+    };
+    expect(saved.sort).toEqual({ key: "name", descending: false });
   });
 });
 

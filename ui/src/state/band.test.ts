@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { bandIndexes } from "./band";
+import { bandIndexes, edgeScrollDir } from "./band";
 
 describe("bandIndexes", () => {
   it("selects the rows a band crosses, inclusive of partial rows", () => {
@@ -20,5 +20,17 @@ describe("bandIndexes", () => {
     expect(bandIndexes(0, 10, 32, 0)).toEqual([]);
     expect(bandIndexes(-20, -5, 32, 10)).toEqual([]);
     expect(bandIndexes(10, 20, 0, 10)).toEqual([]);
+  });
+});
+
+describe("edgeScrollDir", () => {
+  it("scrolls up near the top edge and down near the bottom edge", () => {
+    expect(edgeScrollDir(110, 100, 600)).toBe(-1);
+    expect(edgeScrollDir(590, 100, 600)).toBe(1);
+  });
+
+  it("stays put away from the edges", () => {
+    expect(edgeScrollDir(300, 100, 600)).toBe(0);
+    expect(edgeScrollDir(128, 100, 600)).toBe(0);
   });
 });

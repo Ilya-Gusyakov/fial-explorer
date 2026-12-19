@@ -148,6 +148,12 @@ export function buildEntryMenu(options: EntryMenuOptions): MenuItem[] {
       { kind: "action", id: "reveal", label: "Показать в Проводнике", run: options.onReveal },
       { kind: "action", id: "shellMenu", label: "Меню Windows…", run: options.onShellMenu },
     );
+  } else {
+    // The shell context menu understands several items at once.
+    items.push(
+      { kind: "separator" },
+      { kind: "action", id: "shellMenu", label: "Меню Windows…", run: options.onShellMenu },
+    );
   }
   return items;
 }

@@ -213,16 +213,16 @@ describe("mutating commands", () => {
 });
 
 describe("shell helpers", () => {
-  it("shellContextMenu passes the path and the background flag", async () => {
-    await shellContextMenu("C:\\tmp\\a.txt");
-    await shellContextMenu("C:\\tmp", true);
+  it("shellContextMenu passes the paths and the background flag", async () => {
+    await shellContextMenu(["C:\\tmp\\a.txt"]);
+    await shellContextMenu(["C:\\tmp", "C:\\tmp\\b.txt"], true);
 
     expect(invokeMock).toHaveBeenNthCalledWith(1, "fx_context_menu", {
-      path: "C:\\tmp\\a.txt",
+      paths: ["C:\\tmp\\a.txt"],
       background: false,
     });
     expect(invokeMock).toHaveBeenNthCalledWith(2, "fx_context_menu", {
-      path: "C:\\tmp",
+      paths: ["C:\\tmp", "C:\\tmp\\b.txt"],
       background: true,
     });
   });

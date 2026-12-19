@@ -21,11 +21,12 @@ import {
   type TransferMode,
 } from "../dnd/transfer";
 import { formatDate, formatSize } from "../format";
-import { fileIcons, getEntryMetaBulk, type Entry } from "../fs/api";
+import { fileIcons, getEntryMetaBulk, type Entry, type SortKey } from "../fs/api";
 import { fileIconKind } from "../icons/fileIcon";
 import { colorToken, isFolderColor } from "../meta/meta";
-import { bandIndexes } from "../state/band";
+import type { SortState } from "../state/sort";
 import { useStore } from "../state/store";
+import { bandIndexes, edgeScrollDir } from "../state/band";
 import { FileIcon } from "./FileIcon";
 
 interface FileListProps {
@@ -33,6 +34,13 @@ interface FileListProps {
   /** Directory this list shows: drop target for the list background. */
   dirPath: string;
   selection: string[];
+  /** Keyboard focus row (Ctrl+arrows move it without changing selection). */
+  cursor: string | null;
+  /** Active sort shown by the column headers. */
+  sort: SortState;
+  onSort: (key: SortKey) => void;
+  /** Dragging over a folder row for a while opens it (spring-loaded folders). */
+  onOpenFolder?: (path: string) => void;
   onActivate: (entry: Entry) => void;
   /** Plain click: replaces the selection with this row. */
   onSelect: (path: string) => void;
@@ -88,6 +96,10 @@ export function FileList({
   entries,
   dirPath,
   selection,
+  cursor,
+  sort,
+  onSort,
+  onOpenFolder,
   onActivate,
   onSelect,
   onToggleSelect,
@@ -121,6 +133,15 @@ export function FileList({
   selectionRef.current = selection;
   const rowHeightRef = useRef(rowHeight);
   rowHeightRef.current = rowHeight;
+  const onOpenFolderRef = useRef(onOpenFolder);
+  onOpenFolderRef.current = onOpenFolder;
+  // Auto-scroll loop while the band pointer sits near the list edge, and the
+  // spring-loaded folder timer while dragging entries over a folder row.
+  const autoScrollRef = useRef<{ dir: -1 | 0 | 1; frame: number }>({ dir: 0, frame: 0 });
+  const hoverOpenRef = useRef<{ path: string | null; timer: number }>({
+    path: null,
+    timer: 0,
+  });
 
   // Metadata of the visible rows only: the virtualizer already knows which
   // indices are on screen, so every scroll/listing change re-queries just that
@@ -230,6 +251,77 @@ export function FileList({
     },
     [onSelectPaths],
   );
+  const applyBandRef = useRef(applyBand);
+  applyBandRef.current = applyBand;
+
+  function stopAutoScroll(): void {
+    autoScrollRef.current.dir = 0;
+    if (autoScrollRef.current.frame !== 0) {
+      cancelAnimationFrame(autoScrollRef.current.frame);
+      autoScrollRef.current.frame = 0;
+    }
+  }
+
+  function startAutoScroll(): void {
+    const state = autoScrollRef.current;
+    if (state.frame !== 0) {
+      return;
+    }
+    const step = (): void => {
+      const current = autoScrollRef.current;
+      const drag = dragRef.current;
+      if (current.dir === 0 || drag === null) {
+        current.frame = 0;
+        return;
+      }
+      const body = scrollRef.current;
+      if (body !== null) {
+        const before = body.scrollTop;
+        const max = Math.max(0, body.scrollHeight - body.clientHeight);
+        body.scrollTop = Math.min(max, Math.max(0, before + current.dir * 18));
+        if (body.scrollTop !== before) {
+          applyBandRef.current(drag);
+        }
+      }
+      current.frame = requestAnimationFrame(step);
+    };
+    state.frame = requestAnimationFrame(step);
+  }
+
+  function updateAutoScroll(dir: -1 | 0 | 1): void {
+    autoScrollRef.current.dir = dir;
+    if (dir !== 0) {
+      startAutoScroll();
+    } else if (autoScrollRef.current.frame !== 0) {
+      cancelAnimationFrame(autoScrollRef.current.frame);
+      autoScrollRef.current.frame = 0;
+    }
+  }
+
+  function clearHoverOpen(): void {
+    if (hoverOpenRef.current.timer !== 0) {
+      window.clearTimeout(hoverOpenRef.current.timer);
+      hoverOpenRef.current.timer = 0;
+    }
+    hoverOpenRef.current.path = null;
+  }
+
+  /** Hovering a folder while dragging entries opens it after a short pause. */
+  function scheduleHoverOpen(path: string): void {
+    if (onOpenFolderRef.current === undefined) {
+      return;
+    }
+    if (hoverOpenRef.current.path === path) {
+      return;
+    }
+    clearHoverOpen();
+    hoverOpenRef.current.path = path;
+    hoverOpenRef.current.timer = window.setTimeout(() => {
+      hoverOpenRef.current.timer = 0;
+      hoverOpenRef.current.path = null;
+      onOpenFolderRef.current?.(path);
+    }, 650);
+  }
 
   onPointerMoveRef.current = (event: PointerEvent): void => {
     const drag = dragRef.current;
@@ -253,6 +345,11 @@ export function FileList({
       height: Math.abs(drag.y1 - drag.y0),
     });
     applyBand(drag);
+    const body = scrollRef.current;
+    if (body !== null) {
+      const rect = body.getBoundingClientRect();
+      updateAutoScroll(edgeScrollDir(event.clientY, rect.top, rect.bottom));
+    }
   };
 
   onPointerUpRef.current = (event: PointerEvent): void => {
@@ -261,6 +358,7 @@ export function FileList({
       return;
     }
     dragRef.current = null;
+    stopAutoScroll();
     setBand(null);
     window.removeEventListener("pointermove", handleWindowPointerMove);
     window.removeEventListener("pointerup", handleWindowPointerUp);
@@ -287,6 +385,8 @@ export function FileList({
   useEffect(() => {
     return () => {
       dragRef.current = null;
+      stopAutoScroll();
+      clearHoverOpen();
       window.removeEventListener("pointermove", handleWindowPointerMove);
       window.removeEventListener("pointerup", handleWindowPointerUp);
       window.removeEventListener("pointercancel", handleWindowPointerUp);
@@ -364,12 +464,14 @@ export function FileList({
           return;
         }
         setListDrop(false);
+        clearHoverOpen();
       }}
       onDrop={(event) => {
         event.preventDefault();
         const payload = getDragPayload();
         setListDrop(false);
         setDropPath(null);
+        clearHoverOpen();
         clearDragPayload();
         if (payload === null || !canDropInto(payload.paths, dirPath)) {
           return;
@@ -384,9 +486,24 @@ export function FileList({
       }}
     >
       <div className="file-list__head">
-        <span className="col-name">Имя</span>
-        <span className="col-size">Размер</span>
-        <span className="col-date">Изменён</span>
+        {(
+          [
+            ["name", "Имя"],
+            ["size", "Размер"],
+            ["modified", "Изменён"],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            className={`col-sort col-${key === "modified" ? "date" : key}${sort.key === key ? " active" : ""}`}
+            aria-label={`Сортировать: ${label}`}
+            onClick={() => onSort(key)}
+          >
+            {label}
+            {sort.key === key ? (sort.descending ? " ↓" : " ↑") : ""}
+          </button>
+        ))}
       </div>
       <div className="file-list__body" ref={scrollRef} onPointerDown={startBand}>
         <div
@@ -401,6 +518,7 @@ export function FileList({
             const selected = selectedSet.has(entry.path);
             const color = colors[entry.path];
             const isDropTarget = entry.kind === "dir" && dropPath === entry.path;
+            const showCursor = !selected && cursor === entry.path;
             return (
               <div
                 key={entry.path}
@@ -408,6 +526,7 @@ export function FileList({
                 aria-selected={selected}
                 className={
                   (selected ? "row selected" : "row") +
+                  (showCursor ? " cursor" : "") +
                   (isDropTarget ? " drop-target" : "")
                 }
                 draggable
@@ -424,6 +543,7 @@ export function FileList({
                 }}
                 onDragEnd={() => {
                   clearDragPayload();
+                  clearHoverOpen();
                   setDropPath(null);
                   setListDrop(false);
                 }}
@@ -449,6 +569,7 @@ export function FileList({
                   if (dropPath !== entry.path) {
                     setDropPath(entry.path);
                   }
+                  scheduleHoverOpen(entry.path);
                 }}
                 onDragLeave={(event) => {
                   if (entry.kind !== "dir") {
@@ -460,6 +581,9 @@ export function FileList({
                   if (dropPath === entry.path) {
                     setDropPath(null);
                   }
+                  if (hoverOpenRef.current.path === entry.path) {
+                    clearHoverOpen();
+                  }
                 }}
                 onDrop={(event) => {
                   if (entry.kind !== "dir") {
@@ -470,6 +594,7 @@ export function FileList({
                   const payload = getDragPayload();
                   setDropPath(null);
                   setListDrop(false);
+                  clearHoverOpen();
                   clearDragPayload();
                   if (payload === null || !canDropInto(payload.paths, entry.path)) {
                     return;

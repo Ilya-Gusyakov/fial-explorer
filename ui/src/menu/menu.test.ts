@@ -87,7 +87,8 @@ describe("buildEntryMenu", () => {
     expect(ids).not.toContain("rename");
     expect(ids).not.toContain("properties");
     expect(ids).not.toContain("reveal");
-    expect(ids).not.toContain("shellMenu");
+    // The native shell menu works for several selected items too.
+    expect(ids).toContain("shellMenu");
     // No empty groups left behind: first and last items are actions.
     expect(items[0]?.kind).toBe("action");
     expect(items[items.length - 1]?.kind).toBe("action");

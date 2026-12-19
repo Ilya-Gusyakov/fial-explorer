@@ -102,6 +102,7 @@ beforeEach(() => {
     activeId: null,
     clipboard: null,
     activeOp: null,
+    sort: { key: "name", descending: false },
     metaVersion: 0,
   });
 });
@@ -263,6 +264,24 @@ describe("selection", () => {
     expect(selectSelection(useStore.getState())).toEqual(["x2", "x3"]);
   });
 
+  it("focus-only arrows move the cursor without changing the selection", () => {
+    seedTab({
+      entries: [entry("x1"), entry("x2"), entry("x3")],
+      selection: ["x1"],
+      anchor: "x1",
+      cursor: "x1",
+    });
+
+    useStore.getState().selectNext(false, true);
+    expect(onlyTab().panes[0]?.cursor).toBe("x2");
+    expect(selectSelection(useStore.getState())).toEqual(["x1"]);
+    expect(onlyTab().panes[0]?.anchor).toBe("x1");
+
+    useStore.getState().selectPrev(false, true);
+    expect(onlyTab().panes[0]?.cursor).toBe("x1");
+    expect(selectSelection(useStore.getState())).toEqual(["x1"]);
+  });
+
   it("selectAll and clearSelection cover the listing", () => {
     seedTab({ entries: [entry("x1"), entry("x2"), entry("x3")] });
 
@@ -287,7 +306,7 @@ describe("navigation", () => {
 
     await useStore.getState().activateEntry(entry("C:\\a\\sub", "dir"));
 
-    expect(listDir).toHaveBeenCalledWith("C:\\a\\sub");
+    expect(listDir).toHaveBeenCalledWith("C:\\a\\sub", { sort: "name", descending: false });
     expect(tabPath(onlyTab())).toBe("C:\\a\\sub");
   });
 
@@ -307,7 +326,7 @@ describe("navigation", () => {
 
     await useStore.getState().goUp();
 
-    expect(listDir).toHaveBeenLastCalledWith("C:\\a");
+    expect(listDir).toHaveBeenLastCalledWith("C:\\a", { sort: "name", descending: false });
     expect(tabPath(onlyTab())).toBe("C:\\a");
   });
 
@@ -406,7 +425,7 @@ describe("clipboard", () => {
       paths: ["C:\\src\\a.txt", "C:\\src\\b.txt"],
     });
     expect(useStore.getState().activeOp).toBeNull();
-    expect(listDir).toHaveBeenLastCalledWith("C:\\dst");
+    expect(listDir).toHaveBeenLastCalledWith("C:\\dst", { sort: "name", descending: false });
   });
 
   it("paste with cut clears the clipboard after success", async () => {
@@ -461,7 +480,7 @@ describe("renameSelection", () => {
     await useStore.getState().renameSelection("new.txt");
 
     expect(renameEntry).toHaveBeenCalledExactlyOnceWith("C:\\a\\old.txt", "new.txt");
-    expect(listDir).toHaveBeenLastCalledWith("C:\\a");
+    expect(listDir).toHaveBeenLastCalledWith("C:\\a", { sort: "name", descending: false });
   });
 
   it("does nothing without a selection", async () => {
@@ -602,6 +621,48 @@ describe("dropEntries", () => {
     const dst = useStore.getState().tabs[1]?.panes[0];
     expect(dst?.entries.map((item) => item.path)).toEqual(["D:\\dst\\a.txt"]);
     expect(useStore.getState().tabs[1]?.panes[0]?.selection).toEqual([]);
+  });
+});
+
+describe("sort", () => {
+  it("defaults to name ascending and passes the sort to listDir", async () => {
+    listDir.mockResolvedValue([entry("C:\\a\\x.txt")]);
+
+    await useStore.getState().openTab("C:\\a");
+
+    expect(listDir).toHaveBeenCalledExactlyOnceWith("C:\\a", {
+      sort: "name",
+      descending: false,
+    });
+  });
+
+  it("toggleSort advances the sort and relists the active tab", async () => {
+    seedTab({
+      path: "C:\\a",
+      entries: [entry("C:\\a\\small.txt"), entry("C:\\a\\big.txt")],
+      selection: ["C:\\a\\small.txt"],
+      anchor: "C:\\a\\small.txt",
+      cursor: "C:\\a\\small.txt",
+    });
+
+    useStore.getState().toggleSort("size");
+
+    expect(useStore.getState().sort).toEqual({ key: "size", descending: true });
+    expect(listDir).toHaveBeenCalledWith("C:\\a", { sort: "size", descending: true });
+    await vi.waitFor(() =>
+      expect(useStore.getState().tabs[0]?.panes[0]?.entries).toEqual([]),
+    );
+    // Relisting for a new order keeps what the user had selected.
+    expect(useStore.getState().tabs[0]?.panes[0]?.selection).toEqual(["C:\\a\\small.txt"]);
+  });
+
+  it("setSort replaces the sort without relisting until the next load", () => {
+    seedTab({ path: "C:\\a", entries: [] });
+
+    useStore.getState().setSort({ key: "modified", descending: true });
+
+    expect(useStore.getState().sort).toEqual({ key: "modified", descending: true });
+    expect(listDir).not.toHaveBeenCalled();
   });
 });
 
@@ -803,7 +864,7 @@ describe("navigating with no tabs", () => {
 
     await useStore.getState().loadDir("C:\\");
 
-    expect(listDir).toHaveBeenCalledExactlyOnceWith("C:\\");
+    expect(listDir).toHaveBeenCalledExactlyOnceWith("C:\\", { sort: "name", descending: false });
     const state = useStore.getState();
     expect(state.tabs).toHaveLength(1);
     expect(tabPath(state.tabs[0]!)).toBe("C:\\");

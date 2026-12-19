@@ -103,10 +103,11 @@ export function startupArgs(): Promise<StartupTarget[]> {
   return invoke<StartupTarget[]>("fx_startup_args", {});
 }
 
-/** Shows the native Windows shell context menu for `path` at the cursor;
- * `background` picks the folder's empty-area menu instead of the item menu. */
-export function shellContextMenu(path: string, background = false): Promise<void> {
-  return invoke<void>("fx_context_menu", { path, background });
+/** Shows the native Windows shell context menu for `paths` at the cursor
+ * (several items get a multi-selection shell menu); `background` picks the
+ * folder's empty-area menu instead of the item menu. */
+export function shellContextMenu(paths: string[], background = false): Promise<void> {
+  return invoke<void>("fx_context_menu", { paths, background });
 }
 
 /** Opens the standard Windows Properties dialog for `path`. */

@@ -23,3 +23,20 @@ export function bandIndexes(
   }
   return indexes;
 }
+
+/** Auto-scroll direction while the band pointer is near the list edge:
+ * -1 up, 1 down, 0 when away from the edges. */
+export function edgeScrollDir(
+  clientY: number,
+  top: number,
+  bottom: number,
+  edge = 28,
+): -1 | 0 | 1 {
+  if (clientY < top + edge) {
+    return -1;
+  }
+  if (clientY > bottom - edge) {
+    return 1;
+  }
+  return 0;
+}
