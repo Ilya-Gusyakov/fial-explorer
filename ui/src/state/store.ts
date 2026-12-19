@@ -7,7 +7,14 @@
 
 import { create } from "zustand";
 
-import { listDir, openEntry, type Entry, type SortKey } from "../fs/api";
+import {
+  convertFiles,
+  listDir,
+  openEntry,
+  type ConvertReply,
+  type Entry,
+  type SortKey,
+} from "../fs/api";
 import { renameEntry, runOps } from "../fs/ops";
 import { PERSONALIZE_PATH } from "../personalize/personalize";
 import { DEFAULT_SORT, nextSort, sortOptions, type SortState } from "./sort";
@@ -96,6 +103,9 @@ interface ExplorerState {
   paste(): Promise<void>;
   /** Copies or moves `paths` into `dst` (drag & drop) and reloads panes. */
   dropEntries(paths: string[], dst: string, mode: TransferMode): Promise<void>;
+  /** Alt-drag converter: converts `paths` into `target`, reloads the panes
+   * showing their folders and surfaces per-file failures on the active pane. */
+  convertEntries(paths: string[], target: string): Promise<ConvertReply | null>;
   renameSelection(newName: string): Promise<void>;
   /** Replaces the sort without relisting (used when the config loads). */
   setSort(sort: SortState): void;
@@ -652,6 +662,38 @@ export const useStore = create<ExplorerState>()((set, get) => {
       if (failure !== null) {
         setPane({ error: failure });
       }
+    },
+
+    convertEntries: async (paths, target) => {
+      if (paths.length === 0) {
+        return null;
+      }
+      let reply: ConvertReply;
+      try {
+        reply = await convertFiles(paths, target);
+      } catch (error) {
+        setPane({ error: String(error) });
+        return null;
+      }
+      const dirs = new Set<string>();
+      for (const output of reply.converted) {
+        const parent = parentDir(output);
+        if (parent !== null) {
+          dirs.add(parent);
+        }
+      }
+      if (dirs.size > 0) {
+        await reloadPanes([...dirs]);
+      }
+      if (reply.failed.length > 0) {
+        const first = reply.failed[0];
+        const more =
+          reply.failed.length > 1
+            ? ` и ещё ${reply.failed.length - 1}`
+            : "";
+        setPane({ error: `Не удалось конвертировать: ${first?.error ?? ""}${more}` });
+      }
+      return reply;
     },
 
     renameSelection: async (newName) => {

@@ -32,6 +32,8 @@ import {
   saveHotkeys,
   searchDir,
   setColor,
+  convertFiles,
+  convertTargets,
   setNote,
   shellContextMenu,
   showProperties,
@@ -422,5 +424,33 @@ describe("sysMetrics", () => {
 
     await expect(sysMetrics()).resolves.toEqual(metrics);
     expect(invokeMock).toHaveBeenCalledExactlyOnceWith("fx_sys_metrics");
+  });
+});
+
+describe("conversion", () => {
+  it("asks the backend for the shared target formats of the dragged files", async () => {
+    invokeMock.mockResolvedValueOnce(["jpg", "webp"]);
+
+    await expect(
+      convertTargets(["C:\\pics\\a.png", "C:\\pics\\b.png"]),
+    ).resolves.toEqual(["jpg", "webp"]);
+
+    expect(invokeMock).toHaveBeenCalledExactlyOnceWith("fx_convert_targets", {
+      paths: ["C:\\pics\\a.png", "C:\\pics\\b.png"],
+    });
+  });
+
+  it("sends the paths and the chosen target format", async () => {
+    const reply = { converted: ["C:\\pics\\a.jpg"], failed: [] };
+    invokeMock.mockResolvedValueOnce(reply);
+
+    await expect(convertFiles(["C:\\pics\\a.png"], "jpg")).resolves.toEqual(
+      reply,
+    );
+
+    expect(invokeMock).toHaveBeenCalledExactlyOnceWith("fx_convert", {
+      paths: ["C:\\pics\\a.png"],
+      target: "jpg",
+    });
   });
 });

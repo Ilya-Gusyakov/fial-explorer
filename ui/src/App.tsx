@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 
 import { ContextMenu } from "./components/ContextMenu";
+import { ConvertDonut } from "./components/ConvertDonut";
 import { PromptDialog } from "./components/PromptDialog";
 import { PluginReviewDialog } from "./components/PluginReviewDialog";
 import { SettingsDialog } from "./components/SettingsDialog";
@@ -166,6 +167,7 @@ export default function App() {
   const cutSelection = useStore((state) => state.cutSelection);
   const paste = useStore((state) => state.paste);
   const dropEntries = useStore((state) => state.dropEntries);
+  const convertEntries = useStore((state) => state.convertEntries);
   const renameSelection = useStore((state) => state.renameSelection);
   const splitToggle = useStore((state) => state.splitToggle);
   const focusPane = useStore((state) => state.focusPane);
@@ -990,6 +992,25 @@ export default function App() {
     persistConfig(() => snapshotConfig(currentThemeName()));
   }
 
+  /** Alt-drag donut: converts the dropped files and confirms in the status bar. */
+  function convertDropped(paths: string[], target: string): void {
+    void convertEntries(paths, target).then((reply) => {
+      if (reply === null) {
+        return;
+      }
+      const label = target.toUpperCase();
+      if (reply.converted.length > 0) {
+        const failed =
+          reply.failed.length > 0 ? ` · ошибок: ${reply.failed.length}` : "";
+        showToast(
+          `Конвертировано: ${reply.converted.length} → ${label}${failed}`,
+        );
+      } else if (reply.failed.length > 0) {
+        showToast(`Ошибка конвертации: ${reply.failed[0]?.error ?? ""}`);
+      }
+    });
+  }
+
   return (
     <>
       <div className="app-backdrop" aria-hidden="true" />
@@ -1175,6 +1196,7 @@ export default function App() {
         )}
       </div>
       <TooltipLayer />
+      <ConvertDonut onConvert={convertDropped} />
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
       {settingsOpen && (
         <SettingsDialog

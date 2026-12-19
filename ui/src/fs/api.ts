@@ -261,6 +261,31 @@ export function readPreview(path: string): Promise<string> {
   return invoke<string>("fx_read_preview", { path });
 }
 
+/** Target formats every dragged file can be converted to (donut slices). */
+export function convertTargets(paths: string[]): Promise<string[]> {
+  return invoke<string[]>("fx_convert_targets", { paths });
+}
+
+/** One file the converter could not handle; the rest of the batch still runs. */
+export interface ConvertFailure {
+  path: string;
+  error: string;
+}
+
+/** Result of converting a batch: new file paths and per-file failures. */
+export interface ConvertReply {
+  converted: string[];
+  failed: ConvertFailure[];
+}
+
+/** Converts `paths` into `target` into new files next to their sources. */
+export function convertFiles(
+  paths: string[],
+  target: string,
+): Promise<ConvertReply> {
+  return invoke<ConvertReply>("fx_convert", { paths, target });
+}
+
 export function saveConfig(json: string): Promise<void> {
   return invoke<void>("fx_save_config", { json });
 }

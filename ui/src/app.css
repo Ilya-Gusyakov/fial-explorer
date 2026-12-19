@@ -2607,3 +2607,89 @@ body,
 .row.cursor {
   box-shadow: inset 0 0 0 1px var(--fx-accent);
 }
+
+/* Alt-drag conversion donut (ConvertDonut.tsx): a click-through ring of
+   target formats around the cursor; slices light up by coordinates, not by
+   DOM hover. */
+.convert-donut {
+  position: fixed;
+  z-index: 90;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  user-select: none;
+  font-family: var(--fx-font-ui);
+  color: var(--fx-fg);
+}
+
+.convert-donut__center {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 46px;
+  height: 46px;
+  padding: 0 12px;
+  border: 1px solid var(--fx-glass-border);
+  border-radius: 999px;
+  background: var(--fx-glass-bg-strong);
+  backdrop-filter: var(--fx-glass-filter);
+  -webkit-backdrop-filter: var(--fx-glass-filter);
+  box-shadow: var(--fx-glass-shadow), inset 0 1px 0 var(--fx-glass-highlight);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.convert-donut__item {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  border: 1px solid var(--fx-glass-border);
+  border-radius: 999px;
+  background: var(--fx-glass-bg-strong);
+  backdrop-filter: var(--fx-glass-filter);
+  -webkit-backdrop-filter: var(--fx-glass-filter);
+  box-shadow: var(--fx-glass-shadow), inset 0 1px 0 var(--fx-glass-highlight);
+  font-family: var(--fx-font-mono);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--fx-fg);
+  transition:
+    transform 110ms ease,
+    background 110ms ease,
+    color 110ms ease,
+    border-color 110ms ease;
+}
+
+.convert-donut__item.active {
+  transform: scale(1.14);
+  border-color: transparent;
+  background: var(--fx-accent);
+  color: var(--fx-accent-fg);
+  box-shadow:
+    0 0 0 5px color-mix(in srgb, var(--fx-accent) 28%, transparent),
+    var(--fx-glass-shadow);
+}
+
+.convert-donut__note {
+  position: absolute;
+  left: 0;
+  top: 34px;
+  transform: translateX(-50%);
+  padding: 4px 12px;
+  border: 1px solid var(--fx-glass-border);
+  border-radius: 999px;
+  background: var(--fx-glass-bg-strong);
+  backdrop-filter: var(--fx-glass-filter);
+  -webkit-backdrop-filter: var(--fx-glass-filter);
+  box-shadow: var(--fx-glass-shadow);
+  font-size: 12px;
+  white-space: nowrap;
+}

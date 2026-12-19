@@ -2,6 +2,7 @@
 
 mod clipboard;
 mod commands;
+mod convert;
 mod docx;
 mod icons;
 mod plugins;
@@ -94,6 +95,8 @@ fn main() {
             commands::fx_plugin_api,
             commands::fx_file_icons,
             commands::fx_sys_metrics,
+            convert::fx_convert_targets,
+            convert::fx_convert,
             shell::fx_startup_args,
             shell::fx_context_menu,
             shell::fx_properties,

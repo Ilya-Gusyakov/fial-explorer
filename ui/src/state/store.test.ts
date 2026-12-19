@@ -14,6 +14,7 @@ import type { Entry } from "../fs/api";
 vi.mock("../fs/api", () => ({
   listDir: vi.fn(),
   openEntry: vi.fn(),
+  convertFiles: vi.fn(),
 }));
 
 vi.mock("../fs/ops", () => ({
@@ -22,7 +23,7 @@ vi.mock("../fs/ops", () => ({
   renameEntry: vi.fn(),
 }));
 
-const { listDir, openEntry } = vi.mocked(await import("../fs/api"));
+const { listDir, openEntry, convertFiles } = vi.mocked(await import("../fs/api"));
 const { runOps, renameEntry } = vi.mocked(await import("../fs/ops"));
 
 function entry(path: string, kind: Entry["kind"] = "file"): Entry {
@@ -95,6 +96,8 @@ beforeEach(() => {
   listDir.mockResolvedValue([]);
   runOps.mockReset();
   runOps.mockResolvedValue([]);
+  convertFiles.mockReset();
+  convertFiles.mockResolvedValue({ converted: [], failed: [] });
   renameEntry.mockReset();
   renameEntry.mockResolvedValue("");
   useStore.setState({
@@ -621,6 +624,74 @@ describe("dropEntries", () => {
     const dst = useStore.getState().tabs[1]?.panes[0];
     expect(dst?.entries.map((item) => item.path)).toEqual(["D:\\dst\\a.txt"]);
     expect(useStore.getState().tabs[1]?.panes[0]?.selection).toEqual([]);
+  });
+});
+
+describe("convertEntries", () => {
+  it("converts, relists the source folder and returns the reply", async () => {
+    seedTab({
+      path: "C:\\pics",
+      entries: [entry("C:\\pics\\a.png")],
+      selection: ["C:\\pics\\a.png"],
+    });
+    convertFiles.mockResolvedValue({ converted: ["C:\\pics\\a.jpg"], failed: [] });
+
+    const reply = await useStore
+      .getState()
+      .convertEntries(["C:\\pics\\a.png"], "jpg");
+
+    expect(convertFiles).toHaveBeenCalledExactlyOnceWith(
+      ["C:\\pics\\a.png"],
+      "jpg",
+    );
+    expect(reply).toEqual({ converted: ["C:\\pics\\a.jpg"], failed: [] });
+    const calls = listDir.mock.calls.map((call) => call[0]);
+    expect(calls).toContain("C:\\pics");
+    expect(selectError(useStore.getState())).toBeNull();
+  });
+
+  it("keeps the successful files and surfaces a failed one on the pane", async () => {
+    seedTab({ path: "C:\\pics", entries: [] });
+    convertFiles.mockResolvedValue({
+      converted: ["C:\\pics\\a.webp"],
+      failed: [
+        { path: "C:\\pics\\b.png", error: "не удалось прочитать изображение" },
+      ],
+    });
+
+    const reply = await useStore
+      .getState()
+      .convertEntries(["C:\\pics\\a.png", "C:\\pics\\b.png"], "webp");
+
+    expect(reply?.converted).toEqual(["C:\\pics\\a.webp"]);
+    expect(selectError(useStore.getState())).toContain(
+      "не удалось прочитать изображение",
+    );
+    expect(selectError(useStore.getState())).toContain(
+      "Не удалось конвертировать",
+    );
+  });
+
+  it("reports a whole-batch failure and skips relisting", async () => {
+    seedTab({ path: "C:\\pics", entries: [] });
+    convertFiles.mockRejectedValue(new Error("backend down"));
+
+    const reply = await useStore
+      .getState()
+      .convertEntries(["C:\\pics\\a.png"], "png");
+
+    expect(reply).toBeNull();
+    expect(selectError(useStore.getState())).toContain("backend down");
+    expect(listDir).not.toHaveBeenCalled();
+  });
+
+  it("does nothing for an empty batch", async () => {
+    seedTab({ path: "C:\\pics", entries: [] });
+
+    await expect(
+      useStore.getState().convertEntries([], "jpg"),
+    ).resolves.toBeNull();
+    expect(convertFiles).not.toHaveBeenCalled();
   });
 });
 

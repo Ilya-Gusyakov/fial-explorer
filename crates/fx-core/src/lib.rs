@@ -3,6 +3,7 @@
 //! Deliberately free of Tauri and async runtimes: everything here is synchronous
 //! so it can be unit-tested against temporary directories in milliseconds.
 
+pub mod convert;
 pub mod drives;
 pub mod entry;
 pub mod error;
@@ -12,6 +13,7 @@ pub mod ops;
 pub mod path;
 pub mod search;
 
+pub use convert::{convert_file, convert_targets};
 pub use drives::{Drive, DriveKind, list_drives};
 pub use entry::{Entry, FileKind, ListOptions, SortKey};
 pub use error::FsError;

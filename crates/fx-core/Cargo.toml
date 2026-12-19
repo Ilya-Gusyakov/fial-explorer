@@ -5,6 +5,20 @@ edition = "2024"
 
 [dependencies]
 ignore = "0.4"
+# Built-in image converter; only the codecs the donut offers, no defaults
+# (avif would need a C toolchain).
+image = { version = "0.25", default-features = false, features = [
+    "bmp",
+    "gif",
+    "ico",
+    "jpeg",
+    "png",
+    "pnm",
+    "qoi",
+    "tga",
+    "tiff",
+    "webp",
+] }
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
 trash = "5"
