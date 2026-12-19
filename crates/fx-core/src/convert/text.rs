@@ -303,7 +303,7 @@ pub(crate) fn parse_delimited(text: &str, delimiter: char) -> Result<Vec<Vec<Str
 
 /// Serialises rows back to delimited text, quoting fields that contain the
 /// delimiter, quotes, line breaks or edge whitespace.
-fn serialize_delimited(rows: &[Vec<String>], delimiter: char) -> String {
+pub(crate) fn serialize_delimited(rows: &[Vec<String>], delimiter: char) -> String {
     let mut out = String::new();
     for row in rows {
         for (index, field) in row.iter().enumerate() {

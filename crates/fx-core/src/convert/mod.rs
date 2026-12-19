@@ -9,6 +9,8 @@
 
 mod docx;
 mod images;
+mod pdf;
+mod sheets;
 mod text;
 
 use std::collections::VecDeque;
@@ -82,6 +84,10 @@ const KINDS: &[Kind] = &[
     },
     // Documents and data.
     Kind {
+        id: "pdf",
+        exts: &["pdf"],
+    },
+    Kind {
         id: "md",
         exts: &["md", "markdown"],
     },
@@ -100,6 +106,18 @@ const KINDS: &[Kind] = &[
     Kind {
         id: "tsv",
         exts: &["tsv", "tab"],
+    },
+    Kind {
+        id: "xlsx",
+        exts: &["xlsx", "xlsm", "xlsb", "xltx", "xltm"],
+    },
+    Kind {
+        id: "xls",
+        exts: &["xls"],
+    },
+    Kind {
+        id: "ods",
+        exts: &["ods"],
     },
     Kind {
         id: "json",
@@ -132,10 +150,15 @@ fn edges() -> &'static [(&'static str, &'static str)] {
             ("md", "html"),
             ("html", "txt"),
             ("docx", "html"),
+            ("docx", "pdf"),
             ("csv", "tsv"),
             ("tsv", "csv"),
             ("csv", "json"),
             ("json", "csv"),
+            ("csv", "xlsx"),
+            ("xlsx", "csv"),
+            ("xls", "csv"),
+            ("ods", "csv"),
         ]);
         list
     })
@@ -261,10 +284,13 @@ fn run_step(from: &str, to: &str, data: &[u8]) -> Result<Vec<u8>, String> {
         ("md", "html") => text::markdown_to_html(data),
         ("html", "txt") => text::html_to_text(data),
         ("docx", "html") => docx::document_html(data).map(String::into_bytes),
+        ("docx", "pdf") => pdf::docx_to_pdf(data),
         ("csv", "tsv") => text::convert_delimited(data, ',', '\t'),
         ("tsv", "csv") => text::convert_delimited(data, '\t', ','),
         ("csv", "json") => text::csv_to_json(data, ','),
         ("json", "csv") => text::json_to_csv(data, ','),
+        ("csv", "xlsx") => sheets::delimited_to_xlsx(data, ','),
+        ("xlsx", "csv") | ("xls", "csv") | ("ods", "csv") => sheets::spreadsheet_to_csv(data),
         (source, target) => Err(format!("нет конвертера {source} → {target}")),
     }
 }
@@ -528,7 +554,10 @@ mod tests {
         let zip = docx::build_zip(&[("word/document.xml", 0, xml.as_bytes().to_vec())]);
         let docx = dir.path().join("report.docx");
         fs::write(&docx, zip).unwrap();
-        assert_eq!(convert_targets(&[path_str(&docx)]), vec!["html", "txt"]);
+        assert_eq!(
+            convert_targets(&[path_str(&docx)]),
+            vec!["pdf", "html", "txt"]
+        );
 
         let html = convert_file(&docx, "html").unwrap();
         let page = read_text(&html);
@@ -545,7 +574,10 @@ mod tests {
         let dir = tempdir().unwrap();
         let csv = dir.path().join("table.csv");
         fs::write(&csv, "name,note\nA,\"x, y\"\nB,z\n").unwrap();
-        assert_eq!(convert_targets(&[path_str(&csv)]), vec!["tsv", "json"]);
+        assert_eq!(
+            convert_targets(&[path_str(&csv)]),
+            vec!["tsv", "xlsx", "json"]
+        );
 
         let json = convert_file(&csv, "json").unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&read_text(&json)).unwrap();
@@ -566,6 +598,58 @@ mod tests {
         fs::write(&back, r#"[{"a":"1","b":"2"},{"a":"3","b":"4"}]"#).unwrap();
         let back_csv = convert_file(&back, "tsv").unwrap();
         assert_eq!(read_text(&back_csv), "a\tb\n1\t2\n3\t4\n");
+    }
+
+    #[test]
+    fn csv_converts_to_xlsx_and_back_through_calamine() {
+        let dir = tempdir().unwrap();
+        let csv = dir.path().join("sales.csv");
+        fs::write(&csv, "item,qty,code\napple,3,007\npear,2.5,x1\n").unwrap();
+        let xlsx = convert_file(&csv, "xlsx").unwrap();
+        assert_eq!(xlsx, dir.path().join("sales.xlsx"));
+        let bytes = fs::read(&xlsx).unwrap();
+        assert!(bytes.starts_with(b"PK"));
+        assert_eq!(
+            convert_targets(&[path_str(&xlsx)]),
+            vec!["csv", "tsv", "json"]
+        );
+        // The source csv already holds that name, so the round trip gets (2).
+        let back = convert_file(&xlsx, "csv").unwrap();
+        assert_eq!(back, dir.path().join("sales (2).csv"));
+        assert_eq!(
+            read_text(&back),
+            "item,qty,code\napple,3,007\npear,2.5,x1\n"
+        );
+        // xlsx → json goes through csv.
+        let json = convert_file(&xlsx, "json").unwrap();
+        assert_eq!(json, dir.path().join("sales.json"));
+        let parsed: serde_json::Value = serde_json::from_str(&read_text(&json)).unwrap();
+        assert_eq!(parsed[1]["qty"], "2.5");
+
+        // json → xlsx chains through csv as well.
+        let rows = dir.path().join("rows.json");
+        fs::write(&rows, r#"[{"a":"1","b":"x"},{"a":"2","b":"y"}]"#).unwrap();
+        let rows_xlsx = convert_file(&rows, "xlsx").unwrap();
+        assert!(std::fs::read(&rows_xlsx).unwrap().starts_with(b"PK"));
+    }
+
+    #[test]
+    fn docx_converts_to_pdf_file() {
+        if !pdf::fonts_available() {
+            return;
+        }
+        let dir = tempdir().unwrap();
+        let xml = r#"<w:document><w:body><w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Заголовок</w:t></w:r></w:p><w:p><w:r><w:t>Текст отчёта</w:t></w:r></w:p></w:body></w:document>"#;
+        let zip = docx::build_zip(&[("word/document.xml", 0, xml.as_bytes().to_vec())]);
+        let docx = dir.path().join("report.docx");
+        fs::write(&docx, zip).unwrap();
+        let pdf = convert_file(&docx, "pdf").unwrap();
+        assert_eq!(pdf, dir.path().join("report.pdf"));
+        let bytes = fs::read(&pdf).unwrap();
+        assert!(bytes.starts_with(b"%PDF-"));
+        assert!(bytes.len() > 4096);
+        let again = convert_file(&docx, "pdf").unwrap();
+        assert_eq!(again, dir.path().join("report (2).pdf"));
     }
 
     #[test]

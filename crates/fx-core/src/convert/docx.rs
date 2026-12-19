@@ -387,6 +387,251 @@ pub fn document_html(data: &[u8]) -> Result<String, String> {
     Ok(wrap_html(&fragment))
 }
 
+/// One styled text run of a paragraph.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DocRun {
+    pub text: String,
+    pub bold: bool,
+    pub italic: bool,
+}
+
+/// A block of a `.docx` document in reading order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DocBlock {
+    /// A paragraph or heading (`heading` 1..=4, 0 for body text); tables come
+    /// out as paragraphs whose cells are joined with ` | `.
+    Paragraph {
+        heading: u8,
+        list: bool,
+        runs: Vec<DocRun>,
+    },
+    /// Explicit page break (`<w:br w:type="page"/>`).
+    PageBreak,
+}
+
+/// Extracts paragraphs, headings, lists, simple tables and page breaks from
+/// `word/document.xml`; the layout source of `docx → pdf`.
+pub fn docx_blocks(data: &[u8]) -> Result<Vec<DocBlock>, String> {
+    let document = zip_entry(data, "word/document.xml")?
+        .ok_or_else(|| "в документе нет word/document.xml".to_owned())?;
+    let xml = String::from_utf8_lossy(&document);
+    Ok(xml_to_blocks(&xml))
+}
+
+fn heading_level(style: &str) -> u8 {
+    match style.to_ascii_lowercase().as_str() {
+        "title" | "heading1" | "heading 1" => 1,
+        "heading2" | "heading 2" | "subtitle" => 2,
+        "heading3" | "heading 3" => 3,
+        lower if lower.starts_with("heading") => 4,
+        _ => 0,
+    }
+}
+
+fn push_run(runs: &mut Vec<DocRun>, text: &mut String, bold: bool, italic: bool) {
+    if text.is_empty() {
+        return;
+    }
+    let value = std::mem::take(text);
+    if let Some(last) = runs.last_mut()
+        && last.bold == bold
+        && last.italic == italic
+    {
+        last.text.push_str(&value);
+    } else {
+        runs.push(DocRun {
+            text: value,
+            bold,
+            italic,
+        });
+    }
+}
+
+fn xml_to_blocks(xml: &str) -> Vec<DocBlock> {
+    let mut blocks: Vec<DocBlock> = Vec::new();
+    let mut runs: Vec<DocRun> = Vec::new();
+    let mut run_text = String::new();
+    let mut heading = 0u8;
+    let mut list = false;
+    let mut bold = false;
+    let mut italic = false;
+    let mut in_rpr = false;
+    let mut in_text = false;
+    let mut suppress_empty = false;
+    let mut table_depth = 0usize;
+    let mut row_runs: Vec<DocRun> = Vec::new();
+    let mut cells_in_row = 0usize;
+    let mut cell_paragraphs = 0usize;
+
+    for token in tokenize(xml) {
+        match token {
+            Token::Start(name, attrs) => match name.as_str() {
+                "w:tbl" => {
+                    if !runs.is_empty() {
+                        blocks.push(DocBlock::Paragraph {
+                            heading,
+                            list,
+                            runs: std::mem::take(&mut runs),
+                        });
+                    }
+                    heading = 0;
+                    list = false;
+                    table_depth += 1;
+                }
+                "w:tr" if table_depth > 0 => {
+                    row_runs.clear();
+                    cells_in_row = 0;
+                }
+                "w:tc" if table_depth > 0 => {
+                    if cells_in_row > 0 {
+                        row_runs.push(DocRun {
+                            text: "  |  ".to_owned(),
+                            bold: false,
+                            italic: false,
+                        });
+                    }
+                    cells_in_row += 1;
+                    cell_paragraphs = 0;
+                }
+                "w:p" => {
+                    heading = 0;
+                    list = false;
+                    bold = false;
+                    italic = false;
+                    if table_depth > 0 {
+                        if cell_paragraphs > 0 {
+                            row_runs.push(DocRun {
+                                text: " ".to_owned(),
+                                bold: false,
+                                italic: false,
+                            });
+                        }
+                        cell_paragraphs += 1;
+                    }
+                }
+                "w:pStyle" => {
+                    if let Some(value) = attr(&attrs, "w:val") {
+                        heading = heading_level(&value);
+                    }
+                }
+                "w:numPr" => list = true,
+                "w:r" => {
+                    run_text.clear();
+                    bold = false;
+                    italic = false;
+                }
+                "w:rPr" => in_rpr = true,
+                "w:b" => {
+                    if in_rpr {
+                        bold = true;
+                    }
+                }
+                "w:i" => {
+                    if in_rpr {
+                        italic = true;
+                    }
+                }
+                "w:t" => in_text = true,
+                _ => {}
+            },
+            Token::Empty(name, attrs) => match name.as_str() {
+                "w:pStyle" => {
+                    if let Some(value) = attr(&attrs, "w:val") {
+                        heading = heading_level(&value);
+                    }
+                }
+                "w:numPr" => list = true,
+                "w:b" => {
+                    if in_rpr {
+                        bold = true;
+                    }
+                }
+                "w:i" => {
+                    if in_rpr {
+                        italic = true;
+                    }
+                }
+                "w:tab" => run_text.push('\t'),
+                "w:br" | "w:cr" => {
+                    if attr(&attrs, "w:type").as_deref() == Some("page") && table_depth == 0 {
+                        // Close the paragraph piece before the break, emit the
+                        // break, and let the rest of the paragraph continue as
+                        // a fresh paragraph on the next page.
+                        push_run(&mut runs, &mut run_text, bold, italic);
+                        if !runs.is_empty() || heading != 0 || list {
+                            blocks.push(DocBlock::Paragraph {
+                                heading,
+                                list,
+                                runs: std::mem::take(&mut runs),
+                            });
+                            heading = 0;
+                            list = false;
+                        }
+                        suppress_empty = true;
+                        blocks.push(DocBlock::PageBreak);
+                    } else {
+                        run_text.push('\n');
+                    }
+                }
+                _ => {}
+            },
+            Token::End(name) => match name.as_str() {
+                "w:rPr" => in_rpr = false,
+                "w:t" => in_text = false,
+                "w:r" => {
+                    if table_depth > 0 {
+                        push_run(&mut row_runs, &mut run_text, bold, italic);
+                    } else {
+                        push_run(&mut runs, &mut run_text, bold, italic);
+                    }
+                }
+                "w:p" => {
+                    if table_depth > 0 {
+                        continue;
+                    }
+                    push_run(&mut runs, &mut run_text, bold, italic);
+                    if runs.is_empty() && suppress_empty {
+                        // The paragraph held only the page break.
+                    } else {
+                        blocks.push(DocBlock::Paragraph {
+                            heading,
+                            list,
+                            runs: std::mem::take(&mut runs),
+                        });
+                    }
+                    suppress_empty = false;
+                    heading = 0;
+                    list = false;
+                }
+                "w:tr" if table_depth > 0 => {
+                    if !row_runs.is_empty() {
+                        blocks.push(DocBlock::Paragraph {
+                            heading: 0,
+                            list: false,
+                            runs: std::mem::take(&mut row_runs),
+                        });
+                    }
+                }
+                "w:tbl" => table_depth = table_depth.saturating_sub(1),
+                _ => {}
+            },
+            Token::Text(text) => {
+                if in_text {
+                    run_text.push_str(&text);
+                }
+            }
+        }
+    }
+    if !runs.is_empty() {
+        blocks.push(DocBlock::Paragraph {
+            heading,
+            list,
+            runs,
+        });
+    }
+    blocks
+}
+
 #[cfg(test)]
 pub(crate) fn build_zip(entries: &[(&str, u16, Vec<u8>)]) -> Vec<u8> {
     let mut out: Vec<u8> = Vec::new();
@@ -523,5 +768,92 @@ mod tests {
         let zip = build_zip(&[("word/document.xml", 0, DOC.as_bytes().to_vec())]);
         let html = docx_html(&zip).unwrap();
         assert_eq!(html, "<p>Hello world</p><p>A &amp; B\tend</p>");
+    }
+
+    #[test]
+    fn blocks_keep_headings_runs_lists_breaks_and_tables() {
+        let xml = r#"<w:body>
+            <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Заголовок</w:t></w:r></w:p>
+            <w:p><w:r><w:t>обычный </w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>жирный</w:t></w:r><w:r><w:rPr><w:i/></w:rPr><w:t> курсив</w:t></w:r></w:p>
+            <w:p><w:pPr><w:numPr/></w:pPr><w:r><w:t>пункт</w:t></w:r></w:p>
+            <w:p><w:r><w:t>до</w:t><w:br w:type="page"/><w:t>после</w:t></w:r></w:p>
+            <w:tbl><w:tr><w:tc><w:p><w:r><w:t>a</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>b</w:t></w:r></w:p></w:tc></w:tr></w:tbl>
+        </w:body>"#;
+        let blocks = xml_to_blocks(xml);
+        assert_eq!(
+            blocks[0],
+            DocBlock::Paragraph {
+                heading: 1,
+                list: false,
+                runs: vec![DocRun {
+                    text: "Заголовок".to_owned(),
+                    bold: false,
+                    italic: false
+                }],
+            }
+        );
+        let DocBlock::Paragraph {
+            heading: 0, runs, ..
+        } = &blocks[1]
+        else {
+            panic!("expected paragraph, got {:?}", blocks[1]);
+        };
+        assert_eq!(
+            runs,
+            &vec![
+                DocRun {
+                    text: "обычный ".to_owned(),
+                    bold: false,
+                    italic: false
+                },
+                DocRun {
+                    text: "жирный".to_owned(),
+                    bold: true,
+                    italic: false
+                },
+                DocRun {
+                    text: " курсив".to_owned(),
+                    bold: false,
+                    italic: true
+                },
+            ]
+        );
+        assert!(matches!(&blocks[2], DocBlock::Paragraph { list: true, .. }));
+        assert_eq!(
+            blocks[3],
+            DocBlock::Paragraph {
+                heading: 0,
+                list: false,
+                runs: vec![DocRun {
+                    text: "до".to_owned(),
+                    bold: false,
+                    italic: false
+                }]
+            }
+        );
+        assert_eq!(blocks[4], DocBlock::PageBreak);
+        let DocBlock::Paragraph {
+            heading: 0, runs, ..
+        } = &blocks[5]
+        else {
+            panic!("expected paragraph, got {:?}", blocks[5]);
+        };
+        assert_eq!(runs[0].text, "после");
+        let DocBlock::Paragraph { runs, .. } = &blocks[6] else {
+            panic!("expected table row paragraph, got {:?}", blocks[6]);
+        };
+        let row: String = runs.iter().map(|run| run.text.as_str()).collect();
+        assert_eq!(row, "a  |  b");
+    }
+
+    #[test]
+    fn table_cell_paragraphs_are_joined_with_a_space() {
+        let xml = r#"<w:tbl><w:tr><w:tc><w:p><w:r><w:t>one</w:t></w:r></w:p><w:p><w:r><w:t>two</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"#;
+        let blocks = xml_to_blocks(xml);
+        let DocBlock::Paragraph { runs, .. } = &blocks[0] else {
+            panic!("expected table row");
+        };
+        let cell: String = runs.iter().map(|run| run.text.as_str()).collect();
+        assert_eq!(cell, "one two");
     }
 }
