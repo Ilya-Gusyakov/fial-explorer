@@ -27,7 +27,7 @@ function setActiveTab(path: string): void {
   const tab: Tab = {
     id: "t1",
     panes: [
-      { path, entries: [], selection: null, loading: false, error: null },
+      { path, entries: [], selection: [], anchor: null, cursor: null, loading: false, error: null },
     ],
     activePaneIndex: 0,
   };

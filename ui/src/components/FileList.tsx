@@ -1,23 +1,58 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 
 import { formatDate, formatSize } from "../format";
 import { fileIcons, getEntryMetaBulk, type Entry } from "../fs/api";
 import { fileIconKind } from "../icons/fileIcon";
 import { colorToken, isFolderColor } from "../meta/meta";
+import { bandIndexes } from "../state/band";
 import { useStore } from "../state/store";
 import { FileIcon } from "./FileIcon";
 
 interface FileListProps {
   entries: Entry[];
-  selection: string | null;
+  selection: string[];
   onActivate: (entry: Entry) => void;
-  onSelectionChange: (path: string) => void;
+  /** Plain click: replaces the selection with this row. */
+  onSelect: (path: string) => void;
+  /** Ctrl/Cmd-click: adds or removes the row. */
+  onToggleSelect: (path: string) => void;
+  /** Shift-click: selects the range from the anchor to this row. */
+  onSelectRange: (path: string) => void;
+  /** Rubber-band selection: replaces the selection with these paths. */
+  onSelectPaths: (paths: string[]) => void;
+  /** Click on the empty area: clears the selection. */
+  onClearSelection: () => void;
   /** Right-click on a row: the row gets selected first, then this fires with
    * the cursor position. */
   onContextMenuEntry?: (entry: Entry, x: number, y: number) => void;
   /** Right-click on the empty area (or the header) of the list. */
   onContextMenuBackground?: (x: number, y: number) => void;
+}
+
+interface Band {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+interface BandDrag {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  base: string[];
+  moved: boolean;
+  lastKey: string;
 }
 
 /** Row height comes from the theme token so themes stay in charge of density. */
@@ -38,12 +73,18 @@ export function FileList({
   entries,
   selection,
   onActivate,
-  onSelectionChange,
+  onSelect,
+  onToggleSelect,
+  onSelectRange,
+  onSelectPaths,
+  onClearSelection,
   onContextMenuEntry,
   onContextMenuBackground,
 }: FileListProps) {
   const rowHeight = useRowHeight();
   const scrollRef = useRef<HTMLDivElement>(null);
+  const innerRef = useRef<HTMLDivElement>(null);
+  const selectedSet = useMemo(() => new Set(selection), [selection]);
 
   const virtualizer = useVirtualizer({
     count: entries.length,
@@ -51,6 +92,14 @@ export function FileList({
     estimateSize: () => rowHeight,
     overscan: 20,
   });
+  // The band hit-test reads the latest entries/selection without re-binding
+  // window listeners on every store update.
+  const entriesRef = useRef(entries);
+  entriesRef.current = entries;
+  const selectionRef = useRef(selection);
+  selectionRef.current = selection;
+  const rowHeightRef = useRef(rowHeight);
+  rowHeightRef.current = rowHeight;
 
   // Metadata of the visible rows only: the virtualizer already knows which
   // indices are on screen, so every scroll/listing change re-queries just that
@@ -129,11 +178,146 @@ export function FileList({
     };
   }, [visibleKey, metaVersion]);
 
+  // Rubber-band selection: starts on the empty area, paints a rectangle and
+  // selects every row whose vertical span it crosses.
+  const [band, setBand] = useState<Band | null>(null);
+  const dragRef = useRef<BandDrag | null>(null);
+  const onPointerMoveRef = useRef<(event: PointerEvent) => void>(() => {});
+  const onPointerUpRef = useRef<(event: PointerEvent) => void>(() => {});
+
+  const applyBand = useCallback(
+    (drag: BandDrag): void => {
+      const inner = innerRef.current;
+      if (inner === null) {
+        return;
+      }
+      const rect = inner.getBoundingClientRect();
+      const top = Math.min(drag.y0, drag.y1) - rect.top;
+      const bottom = Math.max(drag.y0, drag.y1) - rect.top;
+      const list = entriesRef.current;
+      const hit = bandIndexes(top, bottom, rowHeightRef.current, list.length)
+        .map((index) => list[index]?.path)
+        .filter((path): path is string => path !== undefined);
+      const present = new Set(drag.base);
+      const merged = [...drag.base, ...hit.filter((path) => !present.has(path))];
+      const key = merged.join("\u0000");
+      if (key === drag.lastKey) {
+        return;
+      }
+      drag.lastKey = key;
+      onSelectPaths(merged);
+    },
+    [onSelectPaths],
+  );
+
+  onPointerMoveRef.current = (event: PointerEvent): void => {
+    const drag = dragRef.current;
+    if (drag === null) {
+      return;
+    }
+    drag.x1 = event.clientX;
+    drag.y1 = event.clientY;
+    if (!drag.moved) {
+      if (Math.hypot(drag.x1 - drag.x0, drag.y1 - drag.y0) < 4) {
+        return;
+      }
+      drag.moved = true;
+    }
+    const left = Math.min(drag.x0, drag.x1);
+    const top = Math.min(drag.y0, drag.y1);
+    setBand({
+      left,
+      top,
+      width: Math.abs(drag.x1 - drag.x0),
+      height: Math.abs(drag.y1 - drag.y0),
+    });
+    applyBand(drag);
+  };
+
+  onPointerUpRef.current = (event: PointerEvent): void => {
+    const drag = dragRef.current;
+    if (drag === null) {
+      return;
+    }
+    dragRef.current = null;
+    setBand(null);
+    window.removeEventListener("pointermove", handleWindowPointerMove);
+    window.removeEventListener("pointerup", handleWindowPointerUp);
+    window.removeEventListener("pointercancel", handleWindowPointerUp);
+    if (!drag.moved) {
+      // A plain click on the empty area clears the selection.
+      if (!event.ctrlKey && !event.metaKey) {
+        onClearSelection();
+      }
+      return;
+    }
+    applyBand(drag);
+  };
+
+  function handleWindowPointerMove(event: PointerEvent): void {
+    onPointerMoveRef.current(event);
+  }
+
+  function handleWindowPointerUp(event: PointerEvent): void {
+    onPointerUpRef.current(event);
+  }
+
+  // Stop listening if the list unmounts mid-drag.
+  useEffect(() => {
+    return () => {
+      dragRef.current = null;
+      window.removeEventListener("pointermove", handleWindowPointerMove);
+      window.removeEventListener("pointerup", handleWindowPointerUp);
+      window.removeEventListener("pointercancel", handleWindowPointerUp);
+    };
+  }, []);
+
+  function startBand(event: ReactPointerEvent<HTMLDivElement>): void {
+    if (event.button !== 0) {
+      return;
+    }
+    const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest(".row") != null) {
+      return;
+    }
+    // Do not start on the scrollbar itself.
+    const body = event.currentTarget;
+    if (event.clientX >= body.getBoundingClientRect().right - 10 && body.scrollHeight > body.clientHeight) {
+      return;
+    }
+    const withBase = event.ctrlKey || event.metaKey;
+    dragRef.current = {
+      x0: event.clientX,
+      y0: event.clientY,
+      x1: event.clientX,
+      y1: event.clientY,
+      base: withBase ? [...selectionRef.current] : [],
+      moved: false,
+      lastKey: withBase ? selectionRef.current.join("\u0000") : "\u0001",
+    };
+    window.addEventListener("pointermove", handleWindowPointerMove);
+    window.addEventListener("pointerup", handleWindowPointerUp);
+    window.addEventListener("pointercancel", handleWindowPointerUp);
+  }
+
+  function rowClick(event: ReactMouseEvent, entry: Entry): void {
+    if (event.shiftKey) {
+      onSelectRange(entry.path);
+      return;
+    }
+    if (event.ctrlKey || event.metaKey) {
+      onToggleSelect(entry.path);
+      return;
+    }
+    onSelect(entry.path);
+  }
+
   return (
     <div
       className="file-list"
       role="listbox"
       aria-label="Файлы"
+      aria-multiselectable="true"
       onContextMenu={(event) => {
         event.preventDefault();
         onContextMenuBackground?.(event.clientX, event.clientY);
@@ -144,14 +328,17 @@ export function FileList({
         <span className="col-size">Размер</span>
         <span className="col-date">Изменён</span>
       </div>
-      <div className="file-list__body" ref={scrollRef}>
-        <div style={{ height: `${virtualizer.getTotalSize()}px`, position: "relative" }}>
+      <div className="file-list__body" ref={scrollRef} onPointerDown={startBand}>
+        <div
+          ref={innerRef}
+          style={{ height: `${virtualizer.getTotalSize()}px`, position: "relative" }}
+        >
           {virtualizer.getVirtualItems().map((item) => {
             const entry = entries[item.index];
             if (entry === undefined) {
               return null;
             }
-            const selected = entry.path === selection;
+            const selected = selectedSet.has(entry.path);
             const color = colors[entry.path];
             return (
               <div
@@ -167,12 +354,14 @@ export function FileList({
                   height: `${item.size}px`,
                   transform: `translateY(${item.start}px)`,
                 }}
-                onClick={() => onSelectionChange(entry.path)}
+                onClick={(event) => rowClick(event, entry)}
                 onDoubleClick={() => onActivate(entry)}
                 onContextMenu={(event) => {
                   event.preventDefault();
                   event.stopPropagation();
-                  onSelectionChange(entry.path);
+                  if (!selectedSet.has(entry.path)) {
+                    onSelect(entry.path);
+                  }
                   onContextMenuEntry?.(entry, event.clientX, event.clientY);
                 }}
               >
@@ -194,6 +383,18 @@ export function FileList({
           })}
         </div>
       </div>
+      {band !== null && (
+        <div
+          className="file-band"
+          aria-hidden="true"
+          style={{
+            left: `${band.left}px`,
+            top: `${band.top}px`,
+            width: `${band.width}px`,
+            height: `${band.height}px`,
+          }}
+        />
+      )}
     </div>
   );
 }

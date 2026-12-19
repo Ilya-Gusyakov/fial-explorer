@@ -27,6 +27,7 @@ const ALL_ACTIONS = [
   "file.rename",
   "file.delete",
   "file.deletePermanent",
+  "select.all",
 ];
 
 describe("ACTION_DEFAULTS", () => {
@@ -56,6 +57,7 @@ describe("ACTION_DEFAULTS", () => {
       "file.rename": "F2",
       "file.delete": "Delete",
       "file.deletePermanent": "Shift+Delete",
+      "select.all": "Ctrl+A",
     });
   });
 

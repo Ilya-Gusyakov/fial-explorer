@@ -76,6 +76,23 @@ describe("buildEntryMenu", () => {
     expect(byId(items, "delete").hint).toBe("Delete");
   });
 
+  it("hides single-target actions when several entries are selected", () => {
+    const items = buildEntryMenu({ isDir: false, multiple: true, ...handlers });
+    const ids = actions(items).map((item) => item.id);
+    expect(ids).toEqual(
+      expect.arrayContaining(["copy", "cut", "copyPath", "delete", "deletePermanent"]),
+    );
+    expect(ids).not.toContain("open");
+    expect(ids).not.toContain("openTab");
+    expect(ids).not.toContain("rename");
+    expect(ids).not.toContain("properties");
+    expect(ids).not.toContain("reveal");
+    expect(ids).not.toContain("shellMenu");
+    // No empty groups left behind: first and last items are actions.
+    expect(items[0]?.kind).toBe("action");
+    expect(items[items.length - 1]?.kind).toBe("action");
+  });
+
   it("separates the groups of actions", () => {
     const items = buildEntryMenu({ isDir: false, ...handlers });
     expect(items[0]?.kind).toBe("action");

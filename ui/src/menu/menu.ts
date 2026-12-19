@@ -53,6 +53,8 @@ export function placeMenu(
 
 export interface EntryMenuOptions {
   isDir: boolean;
+  /** Several entries are selected: single-target verbs are hidden. */
+  multiple?: boolean;
   hints?: {
     copy?: string;
     cut?: string;
@@ -75,19 +77,27 @@ export interface EntryMenuOptions {
 
 /** Context menu of a file or folder row. */
 export function buildEntryMenu(options: EntryMenuOptions): MenuItem[] {
-  const items: MenuItem[] = [
-    { kind: "action", id: "open", label: "Открыть", hint: "Enter", run: options.onOpen },
-  ];
-  if (options.isDir) {
+  const single = options.multiple !== true;
+  const items: MenuItem[] = [];
+  if (single) {
     items.push({
       kind: "action",
-      id: "openTab",
-      label: "Открыть в новой вкладке",
-      run: options.onOpenTab,
+      id: "open",
+      label: "Открыть",
+      hint: "Enter",
+      run: options.onOpen,
     });
+    if (options.isDir) {
+      items.push({
+        kind: "action",
+        id: "openTab",
+        label: "Открыть в новой вкладке",
+        run: options.onOpenTab,
+      });
+    }
+    items.push({ kind: "separator" });
   }
   items.push(
-    { kind: "separator" },
     {
       kind: "action",
       id: "copy",
@@ -104,13 +114,17 @@ export function buildEntryMenu(options: EntryMenuOptions): MenuItem[] {
     },
     { kind: "action", id: "copyPath", label: "Копировать путь", run: options.onCopyPath },
     { kind: "separator" },
-    {
+  );
+  if (single) {
+    items.push({
       kind: "action",
       id: "rename",
       label: "Переименовать",
       hint: options.hints?.rename ?? "F2",
       run: options.onRename,
-    },
+    });
+  }
+  items.push(
     {
       kind: "action",
       id: "delete",
@@ -126,11 +140,15 @@ export function buildEntryMenu(options: EntryMenuOptions): MenuItem[] {
       danger: true,
       run: options.onDeletePermanent,
     },
-    { kind: "separator" },
-    { kind: "action", id: "properties", label: "Свойства", run: options.onProperties },
-    { kind: "action", id: "reveal", label: "Показать в Проводнике", run: options.onReveal },
-    { kind: "action", id: "shellMenu", label: "Меню Windows…", run: options.onShellMenu },
   );
+  if (single) {
+    items.push(
+      { kind: "separator" },
+      { kind: "action", id: "properties", label: "Свойства", run: options.onProperties },
+      { kind: "action", id: "reveal", label: "Показать в Проводнике", run: options.onReveal },
+      { kind: "action", id: "shellMenu", label: "Меню Windows…", run: options.onShellMenu },
+    );
+  }
   return items;
 }
 

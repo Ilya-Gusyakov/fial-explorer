@@ -15,7 +15,12 @@ import { PERSONALIZE_PATH } from "../personalize/personalize";
 export interface Pane {
   path: string;
   entries: Entry[];
-  selection: string | null;
+  /** Selected entry paths, in listing order for ranges, click order otherwise. */
+  selection: string[];
+  /** Where a Shift-click range starts (the last plain/Ctrl-clicked row). */
+  anchor: string | null;
+  /** The focused row the keyboard arrows move from. */
+  cursor: string | null;
   loading: boolean;
   error: string | null;
 }
@@ -65,9 +70,18 @@ interface ExplorerState {
   /** Directories and symlinks navigate; plain files are ignored for now. */
   activateEntry(entry: Entry): Promise<void>;
   goUp(): Promise<void>;
+  /** Replaces the selection with a single path (plain click / keyboard). */
   select(path: string): void;
-  selectNext(): void;
-  selectPrev(): void;
+  /** Ctrl-click: adds the path to the selection or removes it from it. */
+  toggleSelection(path: string): void;
+  /** Shift-click: selects the range from the anchor to `path`. */
+  selectRange(path: string): void;
+  selectAll(): void;
+  clearSelection(): void;
+  /** Replaces the selection with the given paths (rubber-band selection). */
+  selectPaths(paths: string[]): void;
+  selectNext(extend?: boolean): void;
+  selectPrev(extend?: boolean): void;
   copySelection(): void;
   cutSelection(): void;
   paste(): Promise<void>;
@@ -82,7 +96,15 @@ interface ExplorerState {
 let nextTabId = 0;
 
 function newPane(path: string): Pane {
-  return { path, entries: [], selection: null, loading: false, error: null };
+  return {
+    path,
+    entries: [],
+    selection: [],
+    anchor: null,
+    cursor: null,
+    loading: false,
+    error: null,
+  };
 }
 
 function newTab(id: string, path: string): Tab {
@@ -117,14 +139,15 @@ export function selectActivePane(state: PaneSource): Pane | null {
 }
 
 const EMPTY_ENTRIES: Entry[] = [];
+const EMPTY_SELECTION: string[] = [];
 
 /** Entries of the active pane. */
 export const selectEntries: (state: PaneSource) => Entry[] = (state) =>
   selectActivePane(state)?.entries ?? EMPTY_ENTRIES;
 
-/** Selection of the active pane. */
-export const selectSelection: (state: PaneSource) => string | null = (state) =>
-  selectActivePane(state)?.selection ?? null;
+/** Selected paths of the active pane. */
+export const selectSelection: (state: PaneSource) => string[] = (state) =>
+  selectActivePane(state)?.selection ?? EMPTY_SELECTION;
 
 /** Loading flag of the active pane. */
 export const selectLoading: (state: PaneSource) => boolean = (state) =>
@@ -311,7 +334,9 @@ export const useStore = create<ExplorerState>()((set, get) => {
           withPane(current, tab.id, target, {
             path,
             entries: [],
-            selection: null,
+            selection: [],
+            anchor: null,
+            cursor: null,
             loading: false,
             error: null,
           }),
@@ -329,7 +354,9 @@ export const useStore = create<ExplorerState>()((set, get) => {
             entries,
             path,
             loading: false,
-            selection: null,
+            selection: [],
+            anchor: null,
+            cursor: null,
           }),
         );
       } catch (error) {
@@ -338,7 +365,9 @@ export const useStore = create<ExplorerState>()((set, get) => {
             loading: false,
             error: String(error),
             entries: [],
-            selection: null,
+            selection: [],
+            anchor: null,
+            cursor: null,
           }),
         );
       }
@@ -368,39 +397,113 @@ export const useStore = create<ExplorerState>()((set, get) => {
     },
 
     select: (path) => {
-      setPane({ selection: path });
+      setPane({ selection: [path], anchor: path, cursor: path });
     },
 
-    selectNext: () => {
+    toggleSelection: (path) => {
       const pane = selectActivePane(get());
       if (pane === null) {
         return;
       }
-      setPane({ selection: shifted(pane.entries, pane.selection, +1) });
+      const selected = pane.selection.includes(path)
+        ? pane.selection.filter((item) => item !== path)
+        : [...pane.selection, path];
+      setPane({ selection: selected, anchor: path, cursor: path });
     },
 
-    selectPrev: () => {
+    selectRange: (path) => {
       const pane = selectActivePane(get());
       if (pane === null) {
         return;
       }
-      setPane({ selection: shifted(pane.entries, pane.selection, -1) });
+      const anchor = pane.anchor ?? pane.cursor ?? path;
+      setPane({
+        selection: rangePaths(pane.entries, anchor, path),
+        anchor,
+        cursor: path,
+      });
+    },
+
+    selectAll: () => {
+      const pane = selectActivePane(get());
+      if (pane === null) {
+        return;
+      }
+      const first = pane.entries[0]?.path ?? null;
+      const last = pane.entries[pane.entries.length - 1]?.path ?? null;
+      setPane({
+        selection: pane.entries.map((entry) => entry.path),
+        anchor: first,
+        cursor: last,
+      });
+    },
+
+    clearSelection: () => {
+      setPane({ selection: [], anchor: null, cursor: null });
+    },
+
+    selectPaths: (paths) => {
+      setPane({
+        selection: [...paths],
+        anchor: paths[0] ?? null,
+        cursor: paths[paths.length - 1] ?? null,
+      });
+    },
+
+    selectNext: (extend = false) => {
+      const pane = selectActivePane(get());
+      if (pane === null) {
+        return;
+      }
+      const from = pane.cursor ?? pane.selection[pane.selection.length - 1] ?? null;
+      const next = movedCursor(pane.entries, from, +1);
+      if (next === null) {
+        return;
+      }
+      if (extend && pane.anchor !== null) {
+        setPane({
+          selection: rangePaths(pane.entries, pane.anchor, next),
+          cursor: next,
+        });
+      } else {
+        setPane({ selection: [next], anchor: next, cursor: next });
+      }
+    },
+
+    selectPrev: (extend = false) => {
+      const pane = selectActivePane(get());
+      if (pane === null) {
+        return;
+      }
+      const from = pane.cursor ?? pane.selection[0] ?? null;
+      const prev = movedCursor(pane.entries, from, -1);
+      if (prev === null) {
+        return;
+      }
+      if (extend && pane.anchor !== null) {
+        setPane({
+          selection: rangePaths(pane.entries, pane.anchor, prev),
+          cursor: prev,
+        });
+      } else {
+        setPane({ selection: [prev], anchor: prev, cursor: prev });
+      }
     },
 
     copySelection: () => {
       const pane = selectActivePane(get());
-      if (pane === null || pane.selection === null) {
+      if (pane === null || pane.selection.length === 0) {
         return;
       }
-      set({ clipboard: { mode: "copy", paths: [pane.selection] } });
+      set({ clipboard: { mode: "copy", paths: [...pane.selection] } });
     },
 
     cutSelection: () => {
       const pane = selectActivePane(get());
-      if (pane === null || pane.selection === null) {
+      if (pane === null || pane.selection.length === 0) {
         return;
       }
-      set({ clipboard: { mode: "cut", paths: [pane.selection] } });
+      set({ clipboard: { mode: "cut", paths: [...pane.selection] } });
     },
 
     paste: async () => {
@@ -448,10 +551,13 @@ export const useStore = create<ExplorerState>()((set, get) => {
 
     renameSelection: async (newName) => {
       const pane = selectActivePane(get());
-      if (pane === null || pane.selection === null) {
+      if (pane === null || pane.selection.length !== 1) {
         return;
       }
-      const selection = pane.selection;
+      const selection = pane.selection[0];
+      if (selection === undefined) {
+        return;
+      }
       const dst = pane.path;
 
       let failure: string | null = null;
@@ -481,20 +587,31 @@ export const useStore = create<ExplorerState>()((set, get) => {
   };
 });
 
-function shifted(
+/** Moves the keyboard cursor by `delta` rows, clamping at both ends. */
+function movedCursor(
   entries: Entry[],
-  selection: string | null,
+  cursor: string | null,
   delta: number,
 ): string | null {
   if (entries.length === 0) {
     return null;
   }
-  const index =
-    selection === null
-      ? delta > 0
-        ? -1
-        : entries.length
-      : entries.findIndex((entry) => entry.path === selection);
+  const found = cursor === null ? -1 : entries.findIndex((entry) => entry.path === cursor);
+  // From "nothing selected" down starts at the first row, up at the last.
+  const index = found !== -1 ? found : delta > 0 ? -1 : entries.length;
   const next = Math.min(entries.length - 1, Math.max(0, index + delta));
   return entries[next]?.path ?? null;
+}
+
+/** All entry paths between `anchor` and `target` (listing order, inclusive). */
+function rangePaths(entries: Entry[], anchor: string | null, target: string): string[] {
+  const to = entries.findIndex((entry) => entry.path === target);
+  if (to === -1) {
+    return [target];
+  }
+  const from = anchor === null ? -1 : entries.findIndex((entry) => entry.path === anchor);
+  const start = from === -1 ? to : from;
+  const low = Math.min(start, to);
+  const high = Math.max(start, to);
+  return entries.slice(low, high + 1).map((entry) => entry.path);
 }

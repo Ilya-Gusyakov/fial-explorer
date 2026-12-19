@@ -152,6 +152,11 @@ export default function App() {
   const activateEntry = useStore((state) => state.activateEntry);
   const goUp = useStore((state) => state.goUp);
   const select = useStore((state) => state.select);
+  const toggleSelect = useStore((state) => state.toggleSelection);
+  const selectRange = useStore((state) => state.selectRange);
+  const selectAll = useStore((state) => state.selectAll);
+  const selectPaths = useStore((state) => state.selectPaths);
+  const clearSelection = useStore((state) => state.clearSelection);
   const selectNext = useStore((state) => state.selectNext);
   const selectPrev = useStore((state) => state.selectPrev);
   const activeOp = useStore((state) => state.activeOp);
@@ -184,7 +189,13 @@ export default function App() {
 
   // The path bar and search work on the pane navigation acts on.
   const activePath = activePane?.path ?? "";
-  const selectedEntry = entries.find((entry) => entry.path === selection) ?? null;
+  // Several rows can be selected; the preview and single-target dialogs work
+  // off the first one (in listing order). `selectionKey` lets effects depend
+  // on the selected set instead of an array identity.
+  const selectionKey = selection.join("\u0000");
+  const selectedEntries = entries.filter((entry) => selection.includes(entry.path));
+  const selectedEntry = selectedEntries[0] ?? null;
+  const singleSelection = selection.length === 1 ? selectedEntry : null;
   const activeTab = tabs.find((tab) => tab.id === activeId) ?? null;
   const panes = activeTab?.panes ?? [];
   // The preview dock slides in only when there is something to show: a
@@ -302,11 +313,12 @@ export default function App() {
 
   useEffect(() => {
     // A different selection starts collapsed again; the meta flag is re-sent
-    // by PreviewPane once the new record's meta is loaded.
+    // by PreviewPane once the new record's meta is loaded. Depend on the
+    // joined key: the selection array gets a new identity on every update.
     setForcePreviewOpen(false);
     setHasMetaContent(false);
     setPreviewCollapsed(false);
-  }, [selection]);
+  }, [selectionKey]);
 
   // Swipe the preview dock to the right: the panel folds toward the droplet
   // as the pointer moves (progress drives --fx-p), and a release past the
@@ -627,9 +639,8 @@ export default function App() {
       "nav.down": () => selectNext(),
       "nav.up": () => selectPrev(),
       "nav.enter": () => {
-        const selected = entries.find((entry) => entry.path === selection);
-        if (selected !== undefined) {
-          void activateEntry(selected);
+        if (singleSelection !== null) {
+          void activateEntry(singleSelection);
         }
       },
       "nav.upDir": () => void goUp(),
@@ -648,16 +659,17 @@ export default function App() {
       "clip.cut": () => cutSelection(),
       "clip.paste": () => void paste(),
       "file.rename": () => {
-        if (selectedEntry !== null) {
+        if (singleSelection !== null) {
           setDialog({ kind: "rename" });
         }
       },
       "file.delete": () => void deleteSelection(false),
       "file.deletePermanent": () => {
-        if (selectedEntry !== null) {
+        if (selection.length > 0) {
           setDialog({ kind: "delete" });
         }
       },
+      "select.all": () => selectAll(),
     };
     for (const [actionId, chord] of Object.entries(
       resolveChords(ACTION_DEFAULTS, configKeymap),
@@ -694,10 +706,12 @@ export default function App() {
     entries,
     goUp,
     paste,
+    selectAll,
     selectNext,
     selectPrev,
-    selectedEntry,
     selection,
+    selectionKey,
+    singleSelection,
     splitToggle,
     tabs,
   ]);
@@ -773,8 +787,17 @@ export default function App() {
   /** Context menu of a file/folder row. */
   function entryMenuItems(entry: Entry): MenuItem[] {
     const chords = resolveChords(ACTION_DEFAULTS, configKeymap);
+    const multiple = selection.length > 1;
+    // Right-clicking an unselected row selects it first (FileList does this);
+    // a row inside a multi-selection keeps the whole selection for the verbs.
+    const ensureSelected = (): void => {
+      if (!selection.includes(entry.path)) {
+        select(entry.path);
+      }
+    };
     return buildEntryMenu({
       isDir: entry.kind === "dir",
+      multiple,
       hints: {
         copy: chords["clip.copy"],
         cut: chords["clip.cut"],
@@ -782,27 +805,34 @@ export default function App() {
         remove: chords["file.delete"],
         removePermanent: chords["file.deletePermanent"],
       },
-      onOpen: () => void activateEntry(entry),
+      onOpen: () => {
+        select(entry.path);
+        void activateEntry(entry);
+      },
       onOpenTab: () => void openTab(entry.path),
       onCopy: () => {
-        select(entry.path);
+        ensureSelected();
         copySelection();
       },
       onCut: () => {
-        select(entry.path);
+        ensureSelected();
         cutSelection();
       },
-      onCopyPath: () => copyTextToClipboard(entry.path, "Путь скопирован"),
+      onCopyPath: () =>
+        copyTextToClipboard(
+          multiple ? selection.join("\r\n") : entry.path,
+          multiple ? "Пути скопированы" : "Путь скопирован",
+        ),
       onRename: () => {
         select(entry.path);
         setDialog({ kind: "rename" });
       },
       onDelete: () => {
-        select(entry.path);
+        ensureSelected();
         void deleteSelection(false);
       },
       onDeletePermanent: () => {
-        select(entry.path);
+        ensureSelected();
         setDialog({ kind: "delete" });
       },
       onProperties: () => runShellAction(showProperties(entry.path)),
@@ -877,18 +907,23 @@ export default function App() {
     }
   }
 
-  /** Deletes the current selection, then refreshes the listing. */
+  /** Deletes every selected entry, then refreshes the listing. */
   async function deleteSelection(permanent: boolean): Promise<void> {
-    if (selection === null || activePane === null) {
+    // Read from the store, not the render closure: a context-menu verb may
+    // have just selected its row right before calling this.
+    const state = useStore.getState();
+    const paths = selectSelection(state);
+    const pane = selectActivePane(state);
+    if (paths.length === 0 || pane === null) {
       return;
     }
     let failure: string | null = null;
     try {
-      await deleteEntries([selection], permanent);
+      await deleteEntries([...paths], permanent);
     } catch (err) {
       failure = String(err);
     }
-    await useStore.getState().loadDir(activePane.path);
+    await useStore.getState().loadDir(pane.path);
     // loadDir resets `error`, so the delete failure is applied after it.
     if (failure !== null) {
       useStore.getState().setError(failure);
@@ -996,7 +1031,11 @@ export default function App() {
                 entries={pane.entries}
                 selection={pane.selection}
                 onActivate={(entry) => void activateEntry(entry)}
-                onSelectionChange={select}
+                onSelect={select}
+                onToggleSelect={toggleSelect}
+                onSelectRange={selectRange}
+                onSelectPaths={selectPaths}
+                onClearSelection={clearSelection}
                 onContextMenuEntry={(entry, x, y) => {
                   setMenu({ x, y, target: { kind: "entry", entry } });
                 }}
@@ -1088,7 +1127,7 @@ export default function App() {
               ? "Персонализация"
               : isHome
                 ? "Домой — обзор системы"
-                : `Записей: ${entries.length}${selection !== null ? " · выделено: 1" : ""}`}
+                : `Записей: ${entries.length}${selection.length > 0 ? ` · выделено: ${selection.length}` : ""}`}
           </span>
         ) : (
           <>
@@ -1119,10 +1158,10 @@ export default function App() {
         root={activePath}
         onClose={() => setSearchOpen(false)}
       />
-      {dialog?.kind === "rename" && selectedEntry !== null && (
+      {dialog?.kind === "rename" && singleSelection !== null && (
         <PromptDialog
           title="Переименовать"
-          value={selectedEntry.name}
+          value={singleSelection.name}
           onConfirm={(newName) => {
             setDialog(null);
             void renameSelection(newName);
@@ -1130,10 +1169,14 @@ export default function App() {
           onClose={() => setDialog(null)}
         />
       )}
-      {dialog?.kind === "delete" && selectedEntry !== null && (
+      {dialog?.kind === "delete" && selection.length > 0 && (
         <PromptDialog
           title="Удалить навсегда"
-          description={`Не будет отправлено в корзину: ${selectedEntry.name}`}
+          description={
+            selection.length === 1 && selectedEntry !== null
+              ? `Не будет отправлено в корзину: ${selectedEntry.name}`
+              : `Не будет отправлено в корзину: ${selection.length} объектов`
+          }
           confirmLabel="Удалить"
           onConfirm={() => {
             setDialog(null);

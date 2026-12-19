@@ -23,6 +23,7 @@ export const ACTION_DEFAULTS: Record<string, string> = {
   "file.rename": "F2",
   "file.delete": "Delete",
   "file.deletePermanent": "Shift+Delete",
+  "select.all": "Ctrl+A",
 };
 
 /** Human-readable names for the settings dialog, keyed like ACTION_DEFAULTS. */
@@ -44,6 +45,7 @@ export const ACTION_LABELS: Record<string, string> = {
   "file.rename": "Переименовать",
   "file.delete": "Удалить в корзину",
   "file.deletePermanent": "Удалить навсегда",
+  "select.all": "Выделить всё",
 };
 
 /** Applies user overrides on top of the defaults; unknown ids are ignored. */

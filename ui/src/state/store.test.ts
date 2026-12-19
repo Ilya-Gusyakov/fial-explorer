@@ -46,7 +46,9 @@ function seedTab(pane: Partial<Pane> = {}): void {
           {
             path: "C:\\a",
             entries: [],
-            selection: null,
+            selection: [],
+            anchor: null,
+            cursor: null,
             loading: false,
             error: null,
             ...pane,
@@ -158,7 +160,7 @@ describe("closeTab", () => {
     expect(useStore.getState().activeId).toBeNull();
     // A tabless workspace must not show ghost rows of the closed folder.
     expect(selectEntries(useStore.getState())).toEqual([]);
-    expect(selectSelection(useStore.getState())).toBeNull();
+    expect(selectSelection(useStore.getState())).toEqual([]);
   });
 });
 
@@ -168,7 +170,7 @@ describe("selection", () => {
 
     useStore.getState().selectNext();
 
-    expect(selectSelection(useStore.getState())).toBe("x1");
+    expect(selectSelection(useStore.getState())).toEqual(["x1"]);
   });
 
   it("selectPrev from nothing lands on the last entry", () => {
@@ -176,25 +178,105 @@ describe("selection", () => {
 
     useStore.getState().selectPrev();
 
-    expect(selectSelection(useStore.getState())).toBe("x3");
+    expect(selectSelection(useStore.getState())).toEqual(["x3"]);
   });
 
   it("clamps at both ends", () => {
     seedTab({ entries: [entry("x1"), entry("x2"), entry("x3")] });
-    patchActivePane({ selection: "x3" });
+    patchActivePane({ selection: ["x3"], cursor: "x3", anchor: "x3" });
     useStore.getState().selectNext();
-    expect(selectSelection(useStore.getState())).toBe("x3");
-    patchActivePane({ selection: "x1" });
+    expect(selectSelection(useStore.getState())).toEqual(["x3"]);
+    patchActivePane({ selection: ["x1"], cursor: "x1", anchor: "x1" });
     useStore.getState().selectPrev();
-    expect(selectSelection(useStore.getState())).toBe("x1");
+    expect(selectSelection(useStore.getState())).toEqual(["x1"]);
   });
 
-  it("stays null for an empty listing", () => {
+  it("stays empty for an empty listing", () => {
     seedTab();
 
     useStore.getState().selectNext();
 
-    expect(selectSelection(useStore.getState())).toBeNull();
+    expect(selectSelection(useStore.getState())).toEqual([]);
+  });
+
+  it("select replaces the selection and sets the range anchor", () => {
+    seedTab({ entries: [entry("x1"), entry("x2"), entry("x3")] });
+    useStore.getState().select("x1");
+    useStore.getState().select("x2");
+
+    const pane = onlyTab().panes[0];
+    expect(selectSelection(useStore.getState())).toEqual(["x2"]);
+    expect(pane?.anchor).toBe("x2");
+    expect(pane?.cursor).toBe("x2");
+  });
+
+  it("toggleSelection adds and removes paths (Ctrl-click)", () => {
+    seedTab({ entries: [entry("x1"), entry("x2"), entry("x3")] });
+    useStore.getState().select("x1");
+    useStore.getState().toggleSelection("x3");
+    expect(selectSelection(useStore.getState())).toEqual(["x1", "x3"]);
+
+    useStore.getState().toggleSelection("x1");
+    expect(selectSelection(useStore.getState())).toEqual(["x3"]);
+    expect(onlyTab().panes[0]?.anchor).toBe("x1");
+  });
+
+  it("selectRange selects everything between the anchor and the target", () => {
+    seedTab({
+      entries: [entry("x1"), entry("x2"), entry("x3"), entry("x4")],
+      anchor: "x2",
+      cursor: "x2",
+      selection: ["x2"],
+    });
+
+    useStore.getState().selectRange("x4");
+
+    expect(selectSelection(useStore.getState())).toEqual(["x2", "x3", "x4"]);
+    // The anchor stays put, so a second Shift-click shrinks the range again.
+    useStore.getState().selectRange("x1");
+    expect(selectSelection(useStore.getState())).toEqual(["x1", "x2"]);
+  });
+
+  it("selectRange without an anchor selects just the target", () => {
+    seedTab({ entries: [entry("x1"), entry("x2"), entry("x3")] });
+
+    useStore.getState().selectRange("x2");
+
+    expect(selectSelection(useStore.getState())).toEqual(["x2"]);
+    expect(onlyTab().panes[0]?.anchor).toBe("x2");
+  });
+
+  it("Shift+arrow extends the range from the anchor", () => {
+    seedTab({
+      entries: [entry("x1"), entry("x2"), entry("x3"), entry("x4")],
+      selection: ["x2"],
+      anchor: "x2",
+      cursor: "x2",
+    });
+
+    useStore.getState().selectNext(true);
+    expect(selectSelection(useStore.getState())).toEqual(["x2", "x3"]);
+    useStore.getState().selectNext(true);
+    useStore.getState().selectNext(true); // clamped at x4
+    expect(selectSelection(useStore.getState())).toEqual(["x2", "x3", "x4"]);
+    useStore.getState().selectPrev(true);
+    expect(selectSelection(useStore.getState())).toEqual(["x2", "x3"]);
+  });
+
+  it("selectAll and clearSelection cover the listing", () => {
+    seedTab({ entries: [entry("x1"), entry("x2"), entry("x3")] });
+
+    useStore.getState().selectAll();
+    expect(selectSelection(useStore.getState())).toEqual(["x1", "x2", "x3"]);
+    expect(onlyTab().panes[0]?.cursor).toBe("x3");
+
+    useStore.getState().clearSelection();
+    expect(selectSelection(useStore.getState())).toEqual([]);
+    expect(onlyTab().panes[0]?.anchor).toBeNull();
+
+    useStore.getState().selectPaths(["x2", "x3"]);
+    expect(selectSelection(useStore.getState())).toEqual(["x2", "x3"]);
+    expect(onlyTab().panes[0]?.cursor).toBe("x3");
   });
 });
 
@@ -250,7 +332,7 @@ describe("navigation", () => {
 
 describe("clipboard", () => {
   it("copySelection remembers the selection as copy", () => {
-    seedTab({ selection: "C:\\a\\x.txt" });
+    seedTab({ selection: ["C:\\a\\x.txt"] });
 
     useStore.getState().copySelection();
 
@@ -260,8 +342,24 @@ describe("clipboard", () => {
     });
   });
 
+  it("copySelection and cutSelection carry every selected path", () => {
+    seedTab({ selection: ["C:\\a\\x.txt", "C:\\a\\y.txt"] });
+
+    useStore.getState().copySelection();
+    expect(useStore.getState().clipboard).toEqual({
+      mode: "copy",
+      paths: ["C:\\a\\x.txt", "C:\\a\\y.txt"],
+    });
+
+    useStore.getState().cutSelection();
+    expect(useStore.getState().clipboard).toEqual({
+      mode: "cut",
+      paths: ["C:\\a\\x.txt", "C:\\a\\y.txt"],
+    });
+  });
+
   it("cutSelection remembers the selection as cut", () => {
-    seedTab({ selection: "C:\\a\\x.txt" });
+    seedTab({ selection: ["C:\\a\\x.txt"] });
 
     useStore.getState().cutSelection();
 
@@ -357,7 +455,7 @@ describe("clipboard", () => {
 describe("renameSelection", () => {
   it("renames the selection and reloads the listing", async () => {
     await useStore.getState().openTab("C:\\a");
-    patchActivePane({ selection: "C:\\a\\old.txt" });
+    patchActivePane({ selection: ["C:\\a\\old.txt"] });
     renameEntry.mockResolvedValue("C:\\a\\new.txt");
 
     await useStore.getState().renameSelection("new.txt");
@@ -374,9 +472,18 @@ describe("renameSelection", () => {
     expect(renameEntry).not.toHaveBeenCalled();
   });
 
+  it("does nothing when several entries are selected", async () => {
+    await useStore.getState().openTab("C:\\a");
+    patchActivePane({ selection: ["C:\\a\\a.txt", "C:\\a\\b.txt"] });
+
+    await useStore.getState().renameSelection("new.txt");
+
+    expect(renameEntry).not.toHaveBeenCalled();
+  });
+
   it("reports failures through error", async () => {
     await useStore.getState().openTab("C:\\a");
-    patchActivePane({ selection: "C:\\a\\old.txt" });
+    patchActivePane({ selection: ["C:\\a\\old.txt"] });
     renameEntry.mockRejectedValue(new Error("invalid name"));
 
     await useStore.getState().renameSelection("");
@@ -454,7 +561,7 @@ describe("splitToggle", () => {
     useStore.getState().splitToggle();
     await until(() => onlyTab().panes.length === 2);
     useStore.getState().focusPane(1);
-    patchActivePane({ selection: "C:\\a\\x.txt" });
+    patchActivePane({ selection: ["C:\\a\\x.txt"], cursor: "C:\\a\\x.txt", anchor: "C:\\a\\x.txt" });
 
     useStore.getState().splitToggle();
 
@@ -462,7 +569,7 @@ describe("splitToggle", () => {
     expect(tab.panes).toHaveLength(1);
     expect(tab.activePaneIndex).toBe(0);
     expect(tab.panes[0]?.entries.map((e) => e.path)).toEqual(["C:\\a\\x.txt"]);
-    expect(tab.panes[0]?.selection).toBeNull();
+    expect(tab.panes[0]?.selection).toEqual([]);
   });
 
   it("is a no-op without an active tab", () => {
@@ -483,8 +590,8 @@ describe("focusPane", () => {
     useStore.getState().selectNext();
 
     const tab = onlyTab();
-    expect(tab.panes[1]?.selection).toBe("p1");
-    expect(tab.panes[0]?.selection).toBeNull();
+    expect(tab.panes[1]?.selection).toEqual(["p1"]);
+    expect(tab.panes[0]?.selection).toEqual([]);
   });
 
   it("ignores focusing a pane that does not exist", async () => {

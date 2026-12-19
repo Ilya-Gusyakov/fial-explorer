@@ -2548,3 +2548,14 @@ body,
   background: rgba(18, 28, 34, 0.55);
   clip-path: inset(0 round var(--fx-radius-xl));
 }
+
+/* Rubber-band selection rectangle drawn while dragging over the empty area
+ * of the file list (FileList.tsx). */
+.file-band {
+  position: fixed;
+  z-index: 5;
+  border: 1px solid var(--fx-accent);
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--fx-accent) 14%, transparent);
+  pointer-events: none;
+}
