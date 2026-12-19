@@ -1,12 +1,14 @@
-//! Plain-text extraction from `.docx` (Office Open XML) files.
+//! `.docx` (Office Open XML): plain text and paged HTML extraction.
 //!
 //! A docx is a ZIP archive; the readable text lives in `word/document.xml`.
 //! This module carries a tiny ZIP reader (central directory walk + stored /
 //! deflate entries via `flate2`) and a tag stripper that keeps paragraphs and
-//! tabs, so the preview pane can show a document's text without a full Office
-//! stack.
+//! tabs, so the preview pane and the Alt-drag converter can show a document's
+//! text without a full Office stack.
 
 use std::io::Read;
+
+use super::text::{unescape_entities, wrap_html};
 
 const EOCD_SIGNATURE: u32 = 0x0605_4b50;
 const CENTRAL_SIGNATURE: u32 = 0x0201_4b50;
@@ -100,27 +102,6 @@ fn zip_entry(data: &[u8], wanted: &str) -> Result<Option<Vec<u8>>, String> {
     Ok(None)
 }
 
-fn decode_entity(entity: &str) -> Option<char> {
-    match entity {
-        "amp" => Some('&'),
-        "lt" => Some('<'),
-        "gt" => Some('>'),
-        "quot" => Some('"'),
-        "apos" => Some('\''),
-        "nbsp" => Some(' '),
-        _ => {
-            if let Some(hex) = entity
-                .strip_prefix("#x")
-                .or_else(|| entity.strip_prefix("#X"))
-            {
-                return char::from_u32(u32::from_str_radix(hex, 16).ok()?);
-            }
-            let decimal = entity.strip_prefix('#')?;
-            char::from_u32(decimal.parse::<u32>().ok()?)
-        }
-    }
-}
-
 // ---------------------------------------------------------------------------
 // Rich (paged) rendering: document.xml → small safe HTML fragment.
 // ---------------------------------------------------------------------------
@@ -195,36 +176,6 @@ fn tokenize(xml: &str) -> Vec<Token> {
         }
     }
     tokens
-}
-
-/// Decodes the XML entities found in text nodes.
-fn unescape_entities(text: &str) -> String {
-    if !text.contains('&') {
-        return text.to_owned();
-    }
-    let mut out = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some(at) = rest.find('&') {
-        out.push_str(&rest[..at]);
-        rest = &rest[at + 1..];
-        let Some(end) = rest.find(';') else {
-            out.push('&');
-            out.push_str(rest);
-            return out;
-        };
-        let entity = &rest[..end];
-        match decode_entity(entity) {
-            Some(ch) => out.push(ch),
-            None => {
-                out.push('&');
-                out.push_str(entity);
-                out.push(';');
-            }
-        }
-        rest = &rest[end + 1..];
-    }
-    out.push_str(rest);
-    out
 }
 
 fn heading_tag(style: &str) -> Option<&'static str> {
@@ -429,62 +380,70 @@ pub fn docx_html(data: &[u8]) -> Result<String, String> {
     Ok(xml_to_html(&xml))
 }
 
+/// Standalone HTML document for a converted `.docx` file: the same markup the
+/// preview shows, wrapped in a minimal UTF-8 page.
+pub fn document_html(data: &[u8]) -> Result<String, String> {
+    let fragment = docx_html(data)?;
+    Ok(wrap_html(&fragment))
+}
+
+#[cfg(test)]
+pub(crate) fn build_zip(entries: &[(&str, u16, Vec<u8>)]) -> Vec<u8> {
+    let mut out: Vec<u8> = Vec::new();
+    let mut central: Vec<u8> = Vec::new();
+    for (name, method, payload) in entries {
+        let local_offset = out.len() as u32;
+        out.extend_from_slice(&LOCAL_SIGNATURE.to_le_bytes());
+        out.extend_from_slice(&20u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&method.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u32.to_le_bytes());
+        out.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+        out.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+        out.extend_from_slice(&(name.len() as u16).to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(name.as_bytes());
+        out.extend_from_slice(payload);
+
+        central.extend_from_slice(&CENTRAL_SIGNATURE.to_le_bytes());
+        central.extend_from_slice(&20u16.to_le_bytes());
+        central.extend_from_slice(&20u16.to_le_bytes());
+        central.extend_from_slice(&0u16.to_le_bytes());
+        central.extend_from_slice(&method.to_le_bytes());
+        central.extend_from_slice(&0u16.to_le_bytes());
+        central.extend_from_slice(&0u16.to_le_bytes());
+        central.extend_from_slice(&0u32.to_le_bytes());
+        central.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+        central.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+        central.extend_from_slice(&(name.len() as u16).to_le_bytes());
+        central.extend_from_slice(&0u16.to_le_bytes());
+        central.extend_from_slice(&0u16.to_le_bytes());
+        central.extend_from_slice(&0u16.to_le_bytes());
+        central.extend_from_slice(&0u16.to_le_bytes());
+        central.extend_from_slice(&0u32.to_le_bytes());
+        central.extend_from_slice(&local_offset.to_le_bytes());
+        central.extend_from_slice(name.as_bytes());
+    }
+    let cd_offset = out.len() as u32;
+    let cd_size = central.len() as u32;
+    out.extend_from_slice(&central);
+    out.extend_from_slice(&EOCD_SIGNATURE.to_le_bytes());
+    out.extend_from_slice(&0u16.to_le_bytes());
+    out.extend_from_slice(&0u16.to_le_bytes());
+    out.extend_from_slice(&(entries.len() as u16).to_le_bytes());
+    out.extend_from_slice(&(entries.len() as u16).to_le_bytes());
+    out.extend_from_slice(&cd_size.to_le_bytes());
+    out.extend_from_slice(&cd_offset.to_le_bytes());
+    out.extend_from_slice(&0u16.to_le_bytes());
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::io::Write;
-
-    fn build_zip(entries: &[(&str, u16, Vec<u8>)]) -> Vec<u8> {
-        let mut out: Vec<u8> = Vec::new();
-        let mut central: Vec<u8> = Vec::new();
-        for (name, method, payload) in entries {
-            let local_offset = out.len() as u32;
-            out.extend_from_slice(&LOCAL_SIGNATURE.to_le_bytes());
-            out.extend_from_slice(&20u16.to_le_bytes());
-            out.extend_from_slice(&0u16.to_le_bytes());
-            out.extend_from_slice(&method.to_le_bytes());
-            out.extend_from_slice(&0u16.to_le_bytes());
-            out.extend_from_slice(&0u16.to_le_bytes());
-            out.extend_from_slice(&0u32.to_le_bytes());
-            out.extend_from_slice(&(payload.len() as u32).to_le_bytes());
-            out.extend_from_slice(&(payload.len() as u32).to_le_bytes());
-            out.extend_from_slice(&(name.len() as u16).to_le_bytes());
-            out.extend_from_slice(&0u16.to_le_bytes());
-            out.extend_from_slice(name.as_bytes());
-            out.extend_from_slice(payload);
-
-            central.extend_from_slice(&CENTRAL_SIGNATURE.to_le_bytes());
-            central.extend_from_slice(&20u16.to_le_bytes());
-            central.extend_from_slice(&20u16.to_le_bytes());
-            central.extend_from_slice(&0u16.to_le_bytes());
-            central.extend_from_slice(&method.to_le_bytes());
-            central.extend_from_slice(&0u16.to_le_bytes());
-            central.extend_from_slice(&0u16.to_le_bytes());
-            central.extend_from_slice(&0u32.to_le_bytes());
-            central.extend_from_slice(&(payload.len() as u32).to_le_bytes());
-            central.extend_from_slice(&(payload.len() as u32).to_le_bytes());
-            central.extend_from_slice(&(name.len() as u16).to_le_bytes());
-            central.extend_from_slice(&0u16.to_le_bytes());
-            central.extend_from_slice(&0u16.to_le_bytes());
-            central.extend_from_slice(&0u16.to_le_bytes());
-            central.extend_from_slice(&0u16.to_le_bytes());
-            central.extend_from_slice(&0u32.to_le_bytes());
-            central.extend_from_slice(&local_offset.to_le_bytes());
-            central.extend_from_slice(name.as_bytes());
-        }
-        let cd_offset = out.len() as u32;
-        let cd_size = central.len() as u32;
-        out.extend_from_slice(&central);
-        out.extend_from_slice(&EOCD_SIGNATURE.to_le_bytes());
-        out.extend_from_slice(&0u16.to_le_bytes());
-        out.extend_from_slice(&0u16.to_le_bytes());
-        out.extend_from_slice(&(entries.len() as u16).to_le_bytes());
-        out.extend_from_slice(&(entries.len() as u16).to_le_bytes());
-        out.extend_from_slice(&cd_size.to_le_bytes());
-        out.extend_from_slice(&cd_offset.to_le_bytes());
-        out.extend_from_slice(&0u16.to_le_bytes());
-        out
-    }
 
     const DOC: &str = r#"<w:document><w:body><w:p><w:r><w:t>Hello</w:t></w:r><w:r><w:t xml:space="preserve"> world</w:t></w:r></w:p><w:p><w:r><w:t>A &amp; B</w:t><w:tab/><w:t>end</w:t></w:r></w:p></w:body></w:document>"#;
 

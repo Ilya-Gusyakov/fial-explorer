@@ -3,7 +3,6 @@
 mod clipboard;
 mod commands;
 mod convert;
-mod docx;
 mod icons;
 mod plugins;
 mod shell;

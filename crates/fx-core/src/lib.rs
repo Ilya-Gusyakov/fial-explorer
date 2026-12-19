@@ -13,7 +13,7 @@ pub mod ops;
 pub mod path;
 pub mod search;
 
-pub use convert::{convert_file, convert_targets};
+pub use convert::{convert_file, convert_targets, docx_html};
 pub use drives::{Drive, DriveKind, list_drives};
 pub use entry::{Entry, FileKind, ListOptions, SortKey};
 pub use error::FsError;
