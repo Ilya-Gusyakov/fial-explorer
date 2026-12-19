@@ -163,6 +163,7 @@ export default function App() {
   const copySelection = useStore((state) => state.copySelection);
   const cutSelection = useStore((state) => state.cutSelection);
   const paste = useStore((state) => state.paste);
+  const dropEntries = useStore((state) => state.dropEntries);
   const renameSelection = useStore((state) => state.renameSelection);
   const splitToggle = useStore((state) => state.splitToggle);
   const focusPane = useStore((state) => state.focusPane);
@@ -981,6 +982,7 @@ export default function App() {
         onActivate={activateTab}
         onClose={closeTab}
         onNew={() => void openTab("")}
+        onDropEntries={(paths, dst, mode) => void dropEntries(paths, dst, mode)}
       />
       {error !== null && <div className="error" role="alert">{error}</div>}
       {loading && <div className="loading">Читаю папку…</div>}
@@ -1004,6 +1006,7 @@ export default function App() {
           onOpen={(path) => void useStore.getState().loadDir(path)}
           onAddBookmark={() => addCurrentBookmark(activePath)}
           onRemoveBookmark={removeCurrentBookmark}
+          onDropEntries={(paths, dst, mode) => void dropEntries(paths, dst, mode)}
         />
         {isPersonalize ? (
           <PersonalizeView
@@ -1029,6 +1032,7 @@ export default function App() {
             >
               <FileList
                 entries={pane.entries}
+                dirPath={pane.path}
                 selection={pane.selection}
                 onActivate={(entry) => void activateEntry(entry)}
                 onSelect={select}
@@ -1036,6 +1040,7 @@ export default function App() {
                 onSelectRange={selectRange}
                 onSelectPaths={selectPaths}
                 onClearSelection={clearSelection}
+                onDropEntries={(paths, dst, mode) => void dropEntries(paths, dst, mode)}
                 onContextMenuEntry={(entry, x, y) => {
                   setMenu({ x, y, target: { kind: "entry", entry } });
                 }}

@@ -9,6 +9,17 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 
+import {
+  DRAG_MIME,
+  clearDragPayload,
+  getDragPayload,
+  setDragPayload,
+} from "../dnd/drag";
+import {
+  canDropInto,
+  transferMode,
+  type TransferMode,
+} from "../dnd/transfer";
 import { formatDate, formatSize } from "../format";
 import { fileIcons, getEntryMetaBulk, type Entry } from "../fs/api";
 import { fileIconKind } from "../icons/fileIcon";
@@ -19,6 +30,8 @@ import { FileIcon } from "./FileIcon";
 
 interface FileListProps {
   entries: Entry[];
+  /** Directory this list shows: drop target for the list background. */
+  dirPath: string;
   selection: string[];
   onActivate: (entry: Entry) => void;
   /** Plain click: replaces the selection with this row. */
@@ -31,6 +44,8 @@ interface FileListProps {
   onSelectPaths: (paths: string[]) => void;
   /** Click on the empty area: clears the selection. */
   onClearSelection: () => void;
+  /** Dropped entries: transfer into a folder (row, tab or pane background). */
+  onDropEntries?: (paths: string[], dst: string, mode: TransferMode) => void;
   /** Right-click on a row: the row gets selected first, then this fires with
    * the cursor position. */
   onContextMenuEntry?: (entry: Entry, x: number, y: number) => void;
@@ -71,6 +86,7 @@ function useRowHeight(): number {
 
 export function FileList({
   entries,
+  dirPath,
   selection,
   onActivate,
   onSelect,
@@ -78,9 +94,14 @@ export function FileList({
   onSelectRange,
   onSelectPaths,
   onClearSelection,
+  onDropEntries,
   onContextMenuEntry,
   onContextMenuBackground,
 }: FileListProps) {
+  // Drag-and-drop: the dragged row path highlighted as a folder target, and
+  // whether the list background (the current directory) is the target.
+  const [dropPath, setDropPath] = useState<string | null>(null);
+  const [listDrop, setListDrop] = useState(false);
   const rowHeight = useRowHeight();
   const scrollRef = useRef<HTMLDivElement>(null);
   const innerRef = useRef<HTMLDivElement>(null);
@@ -314,13 +335,52 @@ export function FileList({
 
   return (
     <div
-      className="file-list"
+      className={listDrop ? "file-list drop-target" : "file-list"}
       role="listbox"
       aria-label="Файлы"
       aria-multiselectable="true"
       onContextMenu={(event) => {
         event.preventDefault();
         onContextMenuBackground?.(event.clientX, event.clientY);
+      }}
+      onDragOver={(event) => {
+        const payload = getDragPayload();
+        if (payload === null || !canDropInto(payload.paths, dirPath)) {
+          return;
+        }
+        event.preventDefault();
+        event.dataTransfer.dropEffect = transferMode(
+          payload.paths,
+          dirPath,
+          event.ctrlKey,
+          event.shiftKey,
+        );
+        if (!listDrop) {
+          setListDrop(true);
+        }
+      }}
+      onDragLeave={(event) => {
+        if (event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          return;
+        }
+        setListDrop(false);
+      }}
+      onDrop={(event) => {
+        event.preventDefault();
+        const payload = getDragPayload();
+        setListDrop(false);
+        setDropPath(null);
+        clearDragPayload();
+        if (payload === null || !canDropInto(payload.paths, dirPath)) {
+          return;
+        }
+        const mode = transferMode(
+          payload.paths,
+          dirPath,
+          event.ctrlKey,
+          event.shiftKey,
+        );
+        onDropEntries?.(payload.paths, dirPath, mode);
       }}
     >
       <div className="file-list__head">
@@ -340,12 +400,88 @@ export function FileList({
             }
             const selected = selectedSet.has(entry.path);
             const color = colors[entry.path];
+            const isDropTarget = entry.kind === "dir" && dropPath === entry.path;
             return (
               <div
                 key={entry.path}
                 role="option"
                 aria-selected={selected}
-                className={selected ? "row selected" : "row"}
+                className={
+                  (selected ? "row selected" : "row") +
+                  (isDropTarget ? " drop-target" : "")
+                }
+                draggable
+                onDragStart={(event) => {
+                  const paths = selectedSet.has(entry.path)
+                    ? [...selection]
+                    : [entry.path];
+                  if (!selectedSet.has(entry.path)) {
+                    onSelect(entry.path);
+                  }
+                  setDragPayload({ paths });
+                  event.dataTransfer.effectAllowed = "copyMove";
+                  event.dataTransfer.setData(DRAG_MIME, JSON.stringify(paths));
+                }}
+                onDragEnd={() => {
+                  clearDragPayload();
+                  setDropPath(null);
+                  setListDrop(false);
+                }}
+                onDragOver={(event) => {
+                  if (entry.kind !== "dir") {
+                    return;
+                  }
+                  const payload = getDragPayload();
+                  if (payload === null || !canDropInto(payload.paths, entry.path)) {
+                    return;
+                  }
+                  event.preventDefault();
+                  event.stopPropagation();
+                  event.dataTransfer.dropEffect = transferMode(
+                    payload.paths,
+                    entry.path,
+                    event.ctrlKey,
+                    event.shiftKey,
+                  );
+                  if (listDrop) {
+                    setListDrop(false);
+                  }
+                  if (dropPath !== entry.path) {
+                    setDropPath(entry.path);
+                  }
+                }}
+                onDragLeave={(event) => {
+                  if (entry.kind !== "dir") {
+                    return;
+                  }
+                  if (event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                    return;
+                  }
+                  if (dropPath === entry.path) {
+                    setDropPath(null);
+                  }
+                }}
+                onDrop={(event) => {
+                  if (entry.kind !== "dir") {
+                    return;
+                  }
+                  event.preventDefault();
+                  event.stopPropagation();
+                  const payload = getDragPayload();
+                  setDropPath(null);
+                  setListDrop(false);
+                  clearDragPayload();
+                  if (payload === null || !canDropInto(payload.paths, entry.path)) {
+                    return;
+                  }
+                  const mode = transferMode(
+                    payload.paths,
+                    entry.path,
+                    event.ctrlKey,
+                    event.shiftKey,
+                  );
+                  onDropEntries?.(payload.paths, entry.path, mode);
+                }}
                 style={{
                   position: "absolute",
                   top: 0,

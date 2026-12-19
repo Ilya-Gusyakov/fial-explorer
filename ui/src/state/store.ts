@@ -10,6 +10,12 @@ import { create } from "zustand";
 import { listDir, openEntry, type Entry } from "../fs/api";
 import { renameEntry, runOps } from "../fs/ops";
 import { PERSONALIZE_PATH } from "../personalize/personalize";
+import {
+  droppablePaths,
+  isInsideOrSame,
+  parentDir,
+  type TransferMode,
+} from "../dnd/transfer";
 
 /** One half of a split listing inside a tab. */
 export interface Pane {
@@ -85,6 +91,8 @@ interface ExplorerState {
   copySelection(): void;
   cutSelection(): void;
   paste(): Promise<void>;
+  /** Copies or moves `paths` into `dst` (drag & drop) and reloads panes. */
+  dropEntries(paths: string[], dst: string, mode: TransferMode): Promise<void>;
   renameSelection(newName: string): Promise<void>;
   setOpProgress(op: ActiveOp | null): void;
   /** Surfaces an operation failure on the active pane for the UI to show. */
@@ -213,6 +221,44 @@ export const useStore = create<ExplorerState>()((set, get) => {
       return;
     }
     set((current) => withPane(current, tab.id, tab.activePaneIndex, patch));
+  }
+
+  /** Relists every pane (in any tab) whose directory is in `dirs`. */
+  async function reloadPanes(dirs: string[]): Promise<void> {
+    const wanted = new Set(dirs.map(dirKey));
+    const tabs = get().tabs;
+    for (const tab of tabs) {
+      for (let index = 0; index < tab.panes.length; index += 1) {
+        const pane = tab.panes[index];
+        if (pane === undefined || !wanted.has(dirKey(pane.path))) {
+          continue;
+        }
+        try {
+          const entries = await listDir(pane.path);
+          set((current) =>
+            withPane(current, tab.id, index, {
+              entries,
+              loading: false,
+              error: null,
+              selection: [],
+              anchor: null,
+              cursor: null,
+            }),
+          );
+        } catch (error) {
+          set((current) =>
+            withPane(current, tab.id, index, {
+              loading: false,
+              error: String(error),
+              entries: [],
+              selection: [],
+              anchor: null,
+              cursor: null,
+            }),
+          );
+        }
+      }
+    }
   }
 
   return {
@@ -549,6 +595,39 @@ export const useStore = create<ExplorerState>()((set, get) => {
       }
     },
 
+    dropEntries: async (paths, dst, mode) => {
+      if (paths.length === 0 || dst === "") {
+        return;
+      }
+      if (paths.some((path) => isInsideOrSame(path, dst))) {
+        setPane({ error: "Нельзя вставить папку внутрь самой себя" });
+        return;
+      }
+      const moving = droppablePaths(paths, dst);
+      if (moving.length === 0) {
+        return;
+      }
+      let failure: string | null = null;
+      try {
+        await runOps(mode === "copy" ? "copy" : "move", moving, dst);
+      } catch (error) {
+        failure = String(error);
+      } finally {
+        set({ activeOp: null });
+      }
+      const dirs = new Set<string>([dst]);
+      for (const path of moving) {
+        const parent = parentDir(path);
+        if (parent !== null) {
+          dirs.add(parent);
+        }
+      }
+      await reloadPanes([...dirs]);
+      if (failure !== null) {
+        setPane({ error: failure });
+      }
+    },
+
     renameSelection: async (newName) => {
       const pane = selectActivePane(get());
       if (pane === null || pane.selection.length !== 1) {
@@ -586,6 +665,11 @@ export const useStore = create<ExplorerState>()((set, get) => {
     },
   };
 });
+
+/** Directory key for comparisons: backslashes, no trailing separator, lower. */
+function dirKey(path: string): string {
+  return path.replace(/\//g, "\\").replace(/\\+$/, "").toLowerCase();
+}
 
 /** Moves the keyboard cursor by `delta` rows, clamping at both ends. */
 function movedCursor(

@@ -2559,3 +2559,18 @@ body,
   background: color-mix(in srgb, var(--fx-accent) 14%, transparent);
   pointer-events: none;
 }
+
+/* Internal drag-and-drop targets: a folder row, the list background, a tab or
+ * a sidebar destination lights up while dragged entries hover over it. */
+.row.drop-target,
+.tab.drop-target,
+.sidebar__item.drop-target,
+.sidebar__bookmark.drop-target {
+  outline: 1px solid var(--fx-accent);
+  outline-offset: -1px;
+  background: var(--fx-selection);
+}
+
+.file-list.drop-target {
+  box-shadow: inset 0 0 0 1px var(--fx-accent);
+}

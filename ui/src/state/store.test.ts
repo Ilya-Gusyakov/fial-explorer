@@ -492,6 +492,119 @@ describe("renameSelection", () => {
   });
 });
 
+describe("dropEntries", () => {
+  it("moves the dragged paths into a folder and reloads the panes", async () => {
+    seedTab({
+      path: "C:\\a",
+      entries: [entry("C:\\a\\x.txt")],
+      selection: ["C:\\a\\x.txt"],
+    });
+    runOps.mockResolvedValue(["done"]);
+
+    await useStore.getState().dropEntries(["C:\\a\\x.txt"], "C:\\a\\sub", "move");
+
+    expect(runOps).toHaveBeenCalledExactlyOnceWith(
+      "move",
+      ["C:\\a\\x.txt"],
+      "C:\\a\\sub",
+    );
+    // The pane showing the source folder gets relisted (the destination is
+    // not open in this tab, so only the source pane is refreshed).
+    const calls = listDir.mock.calls.map((call) => call[0]);
+    expect(calls).toContain("C:\\a");
+    expect(useStore.getState().activeOp).toBeNull();
+    expect(selectSelection(useStore.getState())).toEqual([]);
+  });
+
+  it("copies with the copy mode", async () => {
+    seedTab({ path: "C:\\a", entries: [entry("C:\\a\\x.txt")] });
+    runOps.mockResolvedValue(["done"]);
+
+    await useStore.getState().dropEntries(["C:\\a\\x.txt"], "D:\\backup", "copy");
+
+    expect(runOps).toHaveBeenCalledExactlyOnceWith(
+      "copy",
+      ["C:\\a\\x.txt"],
+      "D:\\backup",
+    );
+  });
+
+  it("refuses to drop a folder into itself or its subtree", async () => {
+    seedTab({ path: "C:\\a", entries: [] });
+
+    await useStore.getState().dropEntries(["C:\\a"], "C:\\a\\sub", "move");
+
+    expect(runOps).not.toHaveBeenCalled();
+    expect(selectError(useStore.getState())).toContain("самой себя");
+  });
+
+  it("ignores paths that already sit in the destination folder", async () => {
+    seedTab({ path: "C:\\a", entries: [entry("C:\\a\\x.txt")] });
+
+    await useStore.getState().dropEntries(["C:\\a\\x.txt"], "C:\\a", "move");
+
+    expect(runOps).not.toHaveBeenCalled();
+  });
+
+  it("reports failures through error and clears the operation", async () => {
+    seedTab({ path: "C:\\a", entries: [entry("C:\\a\\x.txt")] });
+    runOps.mockRejectedValue(new Error("disk full"));
+
+    await useStore.getState().dropEntries(["C:\\a\\x.txt"], "D:\\dst", "copy");
+
+    expect(selectError(useStore.getState())).toContain("disk full");
+    expect(useStore.getState().activeOp).toBeNull();
+  });
+
+  it("updates a destination pane living in another tab", async () => {
+    useStore.setState({
+      tabs: [
+        {
+          id: "tab-src",
+          panes: [
+            {
+              path: "D:\\src",
+              entries: [entry("D:\\src\\a.txt")],
+              selection: ["D:\\src\\a.txt"],
+              anchor: "D:\\src\\a.txt",
+              cursor: "D:\\src\\a.txt",
+              loading: false,
+              error: null,
+            },
+          ],
+          activePaneIndex: 0,
+        },
+        {
+          id: "tab-dst",
+          panes: [
+            {
+              path: "D:\\dst",
+              entries: [],
+              selection: [],
+              anchor: null,
+              cursor: null,
+              loading: false,
+              error: null,
+            },
+          ],
+          activePaneIndex: 0,
+        },
+      ],
+      activeId: "tab-src",
+    });
+    listDir.mockImplementation(async (path: string) =>
+      path === "D:\\dst" ? [entry("D:\\dst\\a.txt")] : [],
+    );
+    runOps.mockResolvedValue(["done"]);
+
+    await useStore.getState().dropEntries(["D:\\src\\a.txt"], "D:\\dst", "move");
+
+    const dst = useStore.getState().tabs[1]?.panes[0];
+    expect(dst?.entries.map((item) => item.path)).toEqual(["D:\\dst\\a.txt"]);
+    expect(useStore.getState().tabs[1]?.panes[0]?.selection).toEqual([]);
+  });
+});
+
 describe("activeOp", () => {
   it("tracks and clears the running operation", () => {
     useStore
