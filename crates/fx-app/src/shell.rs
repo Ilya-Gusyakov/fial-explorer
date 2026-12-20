@@ -25,6 +25,21 @@ impl StartupArgs {
     }
 }
 
+/// Event sent to the running window when a second launch passes paths: the
+/// new process connects to the first one and exits, while the paths arrive
+/// here as `StartupTarget`s to open as tabs.
+pub const OPEN_TARGETS_EVENT: &str = "fx://open-targets";
+
+/// Resolves command-line arguments (argv[0] already stripped) into startup
+/// targets; shared by the first launch and second-instance handoff.
+pub fn targets_for_args<I: IntoIterator<Item = OsString>>(args: I) -> Vec<StartupTarget> {
+    StartupArgs::from_args(args)
+        .0
+        .iter()
+        .map(|arg| resolve_target(arg))
+        .collect()
+}
+
 /// Where a command-line argument should open: the folder to list and, when
 /// the argument is a file, the entry to select in it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -855,6 +870,31 @@ mod tests {
             args.0,
             vec![r"C:\Work\Proj".to_owned(), "Кириллица".to_owned()]
         );
+    }
+
+    #[test]
+    fn targets_for_args_resolves_dirs_files_and_skips_blanks() {
+        let dir = std::env::temp_dir().join("fx-shell-targets-test");
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("note.txt");
+        std::fs::write(&file, b"x").unwrap();
+
+        let targets = targets_for_args([
+            OsString::from("  "),
+            dir.clone().into_os_string(),
+            file.clone().into_os_string(),
+        ]);
+        assert_eq!(targets.len(), 2);
+        assert_eq!(targets[0].dir, dir.to_string_lossy());
+        assert_eq!(targets[0].select, None);
+        assert_eq!(targets[1].dir, dir.to_string_lossy());
+        assert_eq!(
+            targets[1].select.as_deref(),
+            Some(file.to_string_lossy().as_ref())
+        );
+        assert!(targets_for_args(Vec::<OsString>::new()).is_empty());
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

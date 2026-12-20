@@ -69,6 +69,7 @@ import {
   type Drive,
   type Entry,
   type SortKey,
+  type StartupTarget,
 } from "./fs/api";
 import {
   buildBackgroundMenu,
@@ -435,12 +436,7 @@ export default function App() {
       // Paths passed on the command line (Explorer's "Открыть в Fial Explorer")
       // open as tabs; a file argument opens its folder and selects the file.
       const targets = await startupArgs().catch(() => []);
-      for (const target of targets) {
-        await openTab(target.dir);
-        if (target.select !== null) {
-          useStore.getState().select(target.select);
-        }
-      }
+      await useStore.getState().openTargets(targets);
 
       // Plugins: one rescan at startup loads the accepted ones into the
       // sandbox and adds palette commands for the rest.
@@ -517,6 +513,29 @@ export default function App() {
       });
     })();
     return () => disposeEvents?.();
+  }, []);
+
+  // A second launch does not start another process: the running instance is
+  // focused and receives the new launch's paths (Explorer verb, CLI) here.
+  useEffect(() => {
+    let disposed = false;
+    let dispose: (() => void) | null = null;
+    void listen<StartupTarget[]>("fx://open-targets", (event) => {
+      const targets = Array.isArray(event.payload) ? event.payload : [];
+      if (targets.length > 0) {
+        void useStore.getState().openTargets(targets);
+      }
+    }).then((unlisten) => {
+      if (disposed) {
+        unlisten();
+      } else {
+        dispose = unlisten;
+      }
+    });
+    return () => {
+      disposed = true;
+      dispose?.();
+    };
   }, []);
 
   // Closing the window flushes a config save still waiting in the debounce

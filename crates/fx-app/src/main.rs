@@ -61,6 +61,21 @@ fn main() {
         .manage(MetaState::default())
         .manage(icons::IconCache::default())
         .manage(sysmetrics::SysMetricsState::default())
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            // A second launch just focuses the running explorer window and
+            // hands its paths over (Explorer verb, command line); the new
+            // process exits inside the plugin.
+            if let Some(window) = tauri::Manager::get_webview_window(app, "main") {
+                let _ = window.unminimize();
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+            let targets =
+                shell::targets_for_args(argv.into_iter().skip(1).map(std::ffi::OsString::from));
+            if !targets.is_empty() {
+                let _ = tauri::Emitter::emit(app, shell::OPEN_TARGETS_EVENT, &targets);
+            }
+        }))
         .plugin(tauri_plugin_opener::init())
         // The hidden plugin-sandbox webview counts as an open window, so Tauri
         // would keep the process alive after the explorer window is closed.

@@ -136,6 +136,32 @@ describe("openTab", () => {
   });
 });
 
+describe("openTargets", () => {
+  it("opens a tab for every target and selects the requested entry", async () => {
+    listDir.mockImplementation(async (path: string) =>
+      path === "C:\\docs" ? [entry("C:\\docs\\a.txt"), entry("C:\\docs\\b.txt")] : [],
+    );
+
+    await useStore.getState().openTargets([
+      { dir: "C:\\docs", select: "C:\\docs\\b.txt" },
+      { dir: "D:\\games", select: null },
+    ]);
+
+    const tabs = useStore.getState().tabs;
+    expect(tabs.map(tabPath)).toEqual(["C:\\docs", "D:\\games"]);
+    const docs = tabs[0]?.panes[0];
+    expect(docs?.selection).toEqual(["C:\\docs\\b.txt"]);
+    expect(useStore.getState().activeId).toBe(tabs[1]?.id);
+  });
+
+  it("does nothing for an empty target list", async () => {
+    await useStore.getState().openTargets([]);
+
+    expect(useStore.getState().tabs).toEqual([]);
+    expect(listDir).not.toHaveBeenCalled();
+  });
+});
+
 describe("closeTab", () => {
   it("activates a neighbour when the active tab closes", async () => {
     await useStore.getState().openTab("C:\\a");

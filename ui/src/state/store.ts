@@ -14,6 +14,7 @@ import {
   type ConvertReply,
   type Entry,
   type SortKey,
+  type StartupTarget,
 } from "../fs/api";
 import { renameEntry, runOps } from "../fs/ops";
 import { PERSONALIZE_PATH } from "../personalize/personalize";
@@ -75,6 +76,9 @@ interface ExplorerState {
 
   /** Opens the path in a tab (reusing one that already shows it) and lists it. */
   openTab(path: string): Promise<void>;
+  /** Opens every command-line target as a tab and selects the requested file
+   * (first launch arguments and paths from a second instance share this). */
+  openTargets(targets: StartupTarget[]): Promise<void>;
   closeTab(id: string): void;
   activateTab(id: string): void;
   /** Grows the active tab to two panes or collapses it back to one. */
@@ -303,6 +307,15 @@ export const useStore = create<ExplorerState>()((set, get) => {
         set({ tabs: [...get().tabs, newTab(id, path)], activeId: id });
       }
       await get().loadDir(path);
+    },
+
+    openTargets: async (targets) => {
+      for (const target of targets) {
+        await get().openTab(target.dir);
+        if (target.select !== null) {
+          get().select(target.select);
+        }
+      }
     },
 
     closeTab: (id) => {
