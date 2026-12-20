@@ -38,7 +38,6 @@ import {
   saveHotkeys,
   searchContent,
   searchDir,
-  setAcrylic,
   setColor,
   convertFiles,
   convertTargets,
@@ -618,19 +617,5 @@ describe("cleanup commands", () => {
     await cleanupCancel();
 
     expect(invokeMock).toHaveBeenCalledExactlyOnceWith("fx_cleanup_cancel");
-  });
-});
-
-describe("setAcrylic", () => {
-  it("sends the enabled flag to the backend", async () => {
-    await setAcrylic(true);
-    expect(invokeMock).toHaveBeenCalledExactlyOnceWith("fx_set_acrylic", {
-      enabled: true,
-    });
-
-    await setAcrylic(false);
-    expect(invokeMock).toHaveBeenLastCalledWith("fx_set_acrylic", {
-      enabled: false,
-    });
   });
 });

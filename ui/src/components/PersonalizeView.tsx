@@ -88,49 +88,8 @@ export function PersonalizeView({ settings, onChange, onReset }: PersonalizeView
             </label>
             <label className="personalize__row">
               <span className="personalize__label">
-                Акриловый фон
-                <span className="personalize__hint">
-                  Размывает рабочий стол за окном (Windows 11)
-                </span>
-              </span>
-              <span className="personalize__control">
-                <input
-                  type="checkbox"
-                  className="personalize__switch"
-                  checked={settings.acrylic}
-                  onChange={(event) => onChange({ acrylic: event.target.checked })}
-                />
-              </span>
-            </label>
-            <label className="personalize__row">
-              <span className="personalize__label">
-                Матовость
-                <span className="personalize__hint">
-                  Плотность тонировки поверх размытого фона
-                </span>
-              </span>
-              <span className="personalize__control">
-                <input
-                  type="range"
-                  className="personalize__range"
-                  min={0}
-                  max={1}
-                  step={0.01}
-                  value={settings.matte}
-                  disabled={!settings.acrylic}
-                  onChange={(event) => onChange({ matte: Number(event.target.value) })}
-                />
-                <code className="personalize__value">
-                  {Math.round(settings.matte * 100)}%
-                </code>
-              </span>
-            </label>
-            <label className="personalize__row">
-              <span className="personalize__label">
                 Плотность
-                <span className="personalize__hint">
-                  Плоская заливка без акрила: больше — темнее и плотнее
-                </span>
+                <span className="personalize__hint">Больше — окно темнее и менее прозрачное</span>
               </span>
               <span className="personalize__control">
                 <input
@@ -140,7 +99,6 @@ export function PersonalizeView({ settings, onChange, onReset }: PersonalizeView
                   max={0.95}
                   step={0.01}
                   value={settings.windowOpacity}
-                  disabled={settings.acrylic}
                   onChange={(event) =>
                     onChange({ windowOpacity: Number(event.target.value) })
                   }

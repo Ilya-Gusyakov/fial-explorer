@@ -66,7 +66,6 @@ import {
   OP_ERROR_EVENT,
   revealPath,
   saveHotkeys,
-  setAcrylic,
   shellContextMenu,
   showProperties,
   startupArgs,
@@ -418,7 +417,6 @@ export default function App() {
       const custom = normalizeSettings(config.personalize);
       setPersonalize(custom);
       applyPersonalize(custom);
-      syncAcrylic(custom.acrylic);
       rememberPersonalize(settingsToRecord(custom));
       setConfigKeymap(keymapOverrides);
 
@@ -1064,20 +1062,10 @@ export default function App() {
   }
 
   /** Personalization edit: applied to <html> immediately and persisted. */
-  /** Tells the backend to enable or clear the native acrylic backdrop. */
-  function syncAcrylic(enabled: boolean): void {
-    void setAcrylic(enabled).catch((err) => {
-      console.error("fx_set_acrylic failed", err);
-    });
-  }
-
   function updatePersonalize(patch: Partial<PersonalizeSettings>): void {
     const next = { ...personalize, ...patch };
     setPersonalize(next);
     applyPersonalize(next);
-    if (next.acrylic !== personalize.acrylic) {
-      syncAcrylic(next.acrylic);
-    }
     rememberPersonalize(settingsToRecord(next));
     persistConfig(() => snapshotConfig(currentThemeName()));
   }
@@ -1085,7 +1073,6 @@ export default function App() {
   function resetPersonalize(): void {
     setPersonalize(DEFAULT_PERSONALIZE);
     applyPersonalize(DEFAULT_PERSONALIZE);
-    syncAcrylic(DEFAULT_PERSONALIZE.acrylic);
     rememberPersonalize(settingsToRecord(DEFAULT_PERSONALIZE));
     persistConfig(() => snapshotConfig(currentThemeName()));
   }
