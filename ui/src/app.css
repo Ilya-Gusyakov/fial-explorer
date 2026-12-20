@@ -3558,12 +3558,42 @@ a:focus-visible {
   transition: none !important;
 }
 
-/* Hidden entries (shown only while the toggle is on) read one step quieter. */
-.row--hidden .file-icon,
-.row--hidden .col-name-text,
-.row--hidden .col-size,
-.row--hidden .col-date {
-  opacity: 0.62;
+/* Hidden entries (shown only while Ctrl+H is on) get their own marking rather
+ * than plain dimming: the name turns italic and a small dashed "скрыт" tag
+ * follows it, so they read as a different kind of row at a glance. */
+.row--hidden .file-icon {
+  opacity: 0.6;
+}
+
+.row--hidden .col-name-text {
+  font-style: italic;
+  color: color-mix(in srgb, var(--fx-fg) 80%, transparent);
+}
+
+.row--hidden .col-name::after {
+  content: "скрыт";
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  border: 1px dashed color-mix(in srgb, var(--fx-muted) 62%, transparent);
+  border-radius: 999px;
+  color: var(--fx-muted);
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 500;
+  line-height: 1.45;
+  letter-spacing: 0.02em;
+  opacity: 0.85;
+  pointer-events: none;
+  transition:
+    opacity 160ms var(--fx-ease-smooth),
+    border-color 160ms var(--fx-ease-smooth),
+    color 160ms var(--fx-ease-smooth);
+}
+
+.row--hidden:hover .col-name::after {
+  opacity: 1;
+  border-color: color-mix(in srgb, var(--fx-muted) 88%, transparent);
+  color: var(--fx-fg);
 }
 
 /* Toolbar toggle in its "on" state (hidden entries visible). */
