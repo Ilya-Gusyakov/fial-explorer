@@ -191,14 +191,38 @@ export function snapshotConfig(theme: string): AppConfig {
 }
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingState: (() => Partial<AppConfig>) | null = null;
+
+/** Writes the pending state now; a failed save is logged, never thrown. */
+function writePending(): Promise<void> {
+  const build = pendingState;
+  pendingState = null;
+  if (build === null) {
+    return Promise.resolve();
+  }
+  return saveConfig(JSON.stringify(build())).catch((error: unknown) => {
+    console.error("fx_save_config failed", error);
+  });
+}
 
 /** Debounced save: calls saveConfig once, 500 ms after the last call. */
 export function persistConfig(getState: () => Partial<AppConfig>): void {
+  pendingState = getState;
   if (saveTimer !== null) {
     clearTimeout(saveTimer);
   }
   saveTimer = setTimeout(() => {
     saveTimer = null;
-    void saveConfig(JSON.stringify(getState()));
+    void writePending();
   }, 500);
+}
+
+/** Writes a pending debounced save right now and cancels the timer (the
+ * window is closing, so a save still waiting in the debounce would be lost). */
+export function flushConfig(): Promise<void> {
+  if (saveTimer !== null) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+  return writePending();
 }

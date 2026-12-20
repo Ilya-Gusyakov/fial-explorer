@@ -7,6 +7,7 @@ vi.mock("../fs/api", () => ({
 
 import { loadConfig, saveConfig } from "../fs/api";
 import {
+  flushConfig,
   loadAppConfig,
   persistConfig,
   rememberAcceptedPlugins,
@@ -241,5 +242,40 @@ describe("persistConfig", () => {
     expect(saveConfigMock).toHaveBeenCalledExactlyOnceWith(
       JSON.stringify({ theme: "paper" }),
     );
+  });
+});
+
+describe("flushConfig", () => {
+  it("writes a pending debounced save right away and cancels the timer", async () => {
+    persistConfig(() => ({ theme: "first" }));
+    persistConfig(() => ({ theme: "latest" }));
+
+    await flushConfig();
+
+    expect(saveConfigMock).toHaveBeenCalledExactlyOnceWith(
+      JSON.stringify({ theme: "latest" }),
+    );
+    vi.advanceTimersByTime(1000);
+    expect(saveConfigMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("does nothing when there is no pending save", async () => {
+    await flushConfig();
+    saveConfigMock.mockClear();
+
+    await flushConfig();
+
+    expect(saveConfigMock).not.toHaveBeenCalled();
+  });
+
+  it("resolves even when the save fails and logs the error", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    saveConfigMock.mockRejectedValueOnce(new Error("disk full"));
+    persistConfig(() => ({ theme: "paper" }));
+
+    await expect(flushConfig()).resolves.toBeUndefined();
+
+    expect(errorSpy).toHaveBeenCalled();
+    errorSpy.mockRestore();
   });
 });

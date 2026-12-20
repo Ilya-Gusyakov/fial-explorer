@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 
 import { ContextMenu } from "./components/ContextMenu";
@@ -20,6 +21,7 @@ import { CommandPalette } from "./commands/CommandPalette";
 import {
   loadAppConfig,
   persistConfig,
+  flushConfig,
   rememberAcceptedPlugins,
   rememberBookmarks,
   rememberKeymap,
@@ -515,6 +517,29 @@ export default function App() {
       });
     })();
     return () => disposeEvents?.();
+  }, []);
+
+  // Closing the window flushes a config save still waiting in the debounce
+  // and only then closes for real; the backend exits the process once the
+  // main window is destroyed (the hidden plugin sandbox would keep it alive).
+  useEffect(() => {
+    let closing = false;
+    let dispose: (() => void) | null = null;
+    void getCurrentWindow()
+      .onCloseRequested((event) => {
+        if (closing) {
+          return;
+        }
+        event.preventDefault();
+        void flushConfig().finally(() => {
+          closing = true;
+          void getCurrentWindow().close();
+        });
+      })
+      .then((unlisten) => {
+        dispose = unlisten;
+      });
+    return () => dispose?.();
   }, []);
 
   // Tab changes land in the persisted config (debounced, see persistConfig).

@@ -62,6 +62,15 @@ fn main() {
         .manage(icons::IconCache::default())
         .manage(sysmetrics::SysMetricsState::default())
         .plugin(tauri_plugin_opener::init())
+        // The hidden plugin-sandbox webview counts as an open window, so Tauri
+        // would keep the process alive after the explorer window is closed.
+        // Exit explicitly once the main window is gone; the frontend flushes a
+        // pending debounced config save in `onCloseRequested` beforehand.
+        .on_window_event(|window, event| {
+            if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
+                tauri::Manager::app_handle(window).exit(0);
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             commands::fx_list_dir,
             commands::fx_list_drives,
