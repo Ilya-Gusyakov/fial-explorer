@@ -350,7 +350,7 @@ export function PreviewPane({
     // No preview: the panel is only shown when the record has meta or the
     // user opened it explicitly (palette command); then it is just the meta.
     return (
-      <div className="preview">
+      <div className="preview" key={entry.path}>
         <div className="preview__name">{entry.name}</div>
         <MetaSection path={entry.path} onMetaChange={onMetaContentChange} />
       </div>
@@ -359,7 +359,7 @@ export function PreviewPane({
 
   if (kind === "image") {
     return (
-      <div className="preview">
+      <div className="preview" key={entry.path}>
         <div className="preview__name">{entry.name}</div>
         <div className="preview__body preview__body--image">
           <img
@@ -377,7 +377,7 @@ export function PreviewPane({
     // The webview's built-in PDF viewer renders the document over the asset
     // protocol URL, so pages, zoom and scrolling come for free.
     return (
-      <div className="preview">
+      <div className="preview" key={entry.path}>
         <div className="preview__name">{entry.name}</div>
         <div className="preview__body preview__body--pdf">
           <iframe
@@ -395,7 +395,7 @@ export function PreviewPane({
     // Word documents render as A4 sheets (headings, formatting, lists,
     // tables) — paginated on the client from the backend's HTML fragment.
     return (
-      <div className="preview">
+      <div className="preview" key={entry.path}>
         <div className="preview__name">{entry.name}</div>
         <div className="preview__body preview__body--docx">
           <DocxPreview path={entry.path} />
@@ -406,7 +406,7 @@ export function PreviewPane({
   }
 
   return (
-    <div className="preview">
+    <div className="preview" key={entry.path}>
       <div className="preview__name">{entry.name}</div>
       {entry.size > PREVIEW_MAX_BYTES && (
         <div className="preview__note">Показаны первые 256 КиБ</div>

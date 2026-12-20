@@ -284,6 +284,7 @@ export function ConvertDonut({ onConvert }: ConvertDonutProps) {
                 width: DONUT_ITEM_RADIUS * 2,
                 height: DONUT_ITEM_RADIUS * 2,
                 fontSize,
+                animationDelay: `${index * 22}ms`,
               }}
             >
               {labelOf(id)}

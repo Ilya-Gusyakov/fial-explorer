@@ -55,6 +55,14 @@
   --fx-font-ui: "Segoe UI", system-ui, sans-serif;
   --fx-font-mono: "Cascadia Mono", Consolas, monospace;
 
+  /* Motion: one easing family for the whole app. `--fx-ease-out` decelerates
+   * (panels, menus, rows), `--fx-ease-spring` slightly overshoots (hover
+   * loupe, droplets, new slices), `--fx-ease-smooth` is the soft symmetric
+   * curve for colours and small state changes. */
+  --fx-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --fx-ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --fx-ease-smooth: cubic-bezier(0.4, 0, 0.2, 1);
+
   /* Liquid glass surface tokens. The :root defaults keep the classic themes
    * flat and opaque; the "glass*" themes override them with translucent
    * layers, blur and larger radii. */
@@ -2692,4 +2700,611 @@ body,
   box-shadow: var(--fx-glass-shadow);
   font-size: 12px;
   white-space: nowrap;
+}
+
+/* ==========================================================================
+ * Motion & polish: soft easing family, hover/press feedback and entrance
+ * animations. Everything is transform/opacity based so blurred glass panels
+ * stay composited; entrance keyframes use `backwards` fill only, so a hover
+ * or active transform on the same element keeps working once the entrance
+ * ends. All of it collapses under `prefers-reduced-motion` at the bottom.
+ * ======================================================================== */
+
+/* Text selection picks up the theme accent instead of the browser blue. */
+::selection {
+  background: color-mix(in srgb, var(--fx-accent) 38%, transparent);
+  color: var(--fx-fg);
+}
+
+/* One transition recipe for every interactive control: the springy loupe for
+ * transforms, soft colour fades and a gentle shadow ease. */
+.titlebar__btn,
+.tool-btn,
+.tab,
+.crumbs__btn,
+.sidebar__add,
+.sidebar__item,
+.sidebar__remove,
+.col-sort,
+.meta__swatch,
+.home__link,
+.disk,
+.dialog__button,
+.statusbar__cancel,
+.ctx-menu__item,
+.palette__item,
+.personalize__row,
+.meta__tag-remove {
+  transition:
+    transform 260ms var(--fx-ease-spring),
+    background-color 180ms var(--fx-ease-smooth),
+    color 160ms var(--fx-ease-smooth),
+    border-color 160ms var(--fx-ease-smooth),
+    box-shadow 240ms var(--fx-ease-out),
+    opacity 180ms var(--fx-ease-smooth);
+}
+
+/* Press feedback: controls give a little under the click. */
+.titlebar__btn:active,
+.tool-btn:active:not(:disabled),
+.sidebar__add:active,
+.home__link:active,
+.dialog__button:active,
+.statusbar__cancel:active,
+.ctx-menu__item:active:not(:disabled),
+.palette__item:active {
+  transform: scale(0.93);
+  transition-duration: 90ms;
+}
+
+.tab:active {
+  transform: scale(0.97);
+  transition-duration: 90ms;
+}
+
+/* Keyboard focus ring: a soft accent halo, never the browser default. */
+button:focus-visible,
+[role="button"]:focus-visible,
+a:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--fx-accent) 80%, transparent);
+  outline-offset: 1px;
+}
+
+/* The little window logo breathes its accent glow now and then. */
+.titlebar__logo {
+  animation: fx-logo-breathe 5.5s var(--fx-ease-smooth) infinite;
+}
+
+@keyframes fx-logo-breathe {
+  0%,
+  100% {
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 35%),
+      0 0 0 0 transparent;
+  }
+  50% {
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 35%),
+      0 0 10px 1px color-mix(in srgb, var(--fx-accent) 50%, transparent);
+  }
+}
+
+/* Tabs glide in, lift on hover and carry a sliding accent underline. */
+.tab {
+  position: relative;
+  animation: fx-tab-in 260ms var(--fx-ease-out) backwards;
+}
+
+.tab::after {
+  content: "";
+  position: absolute;
+  left: 9px;
+  right: 9px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--fx-accent);
+  opacity: 0;
+  transform: scaleX(0.2);
+  pointer-events: none;
+  transition:
+    transform 300ms var(--fx-ease-out),
+    opacity 200ms var(--fx-ease-smooth);
+}
+
+.tab.active::after {
+  opacity: 0.95;
+  transform: scaleX(1);
+}
+
+.tab:hover:not(.active) {
+  background: color-mix(in srgb, var(--fx-selection) 60%, transparent);
+}
+
+@keyframes fx-tab-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Sidebar rows slide a hair toward the cursor; the active item's accent bar
+ * glows softly; the remove cross fades in instead of popping. */
+.sidebar__item {
+  transition:
+    transform 220ms var(--fx-ease-out),
+    background-color 180ms var(--fx-ease-smooth),
+    color 160ms var(--fx-ease-smooth),
+    box-shadow 260ms var(--fx-ease-out);
+}
+
+.sidebar__item:hover {
+  transform: translateX(2px);
+}
+
+.sidebar__item svg {
+  transition:
+    opacity 180ms var(--fx-ease-smooth),
+    transform 260ms var(--fx-ease-spring);
+}
+
+.sidebar__item:hover svg,
+.sidebar__item.active svg {
+  opacity: 1;
+}
+
+.sidebar__item:hover svg {
+  transform: scale(1.1);
+}
+
+.sidebar__item.active {
+  box-shadow:
+    inset 2px 0 0 var(--fx-accent),
+    0 0 0 1px color-mix(in srgb, var(--fx-accent) 16%, transparent);
+}
+
+.sidebar__remove {
+  opacity: 0;
+  transition:
+    opacity 160ms var(--fx-ease-smooth),
+    background-color 160ms var(--fx-ease-smooth),
+    color 160ms var(--fx-ease-smooth);
+}
+
+.sidebar__bookmark:hover .sidebar__remove,
+.sidebar__remove:focus-visible {
+  opacity: 1;
+}
+
+/* File rows ease their highlight; the drag-highlighted targets breathe. */
+.row {
+  transition:
+    background-color 160ms var(--fx-ease-smooth),
+    box-shadow 240ms var(--fx-ease-out),
+    color 160ms var(--fx-ease-smooth);
+}
+
+.row.drop-target,
+.tab.drop-target,
+.sidebar__item.drop-target,
+.sidebar__bookmark.drop-target {
+  animation: fx-drop-pulse 1.5s var(--fx-ease-smooth) infinite;
+}
+
+.file-list.drop-target {
+  animation: fx-list-drop-pulse 1.5s var(--fx-ease-smooth) infinite;
+}
+
+@keyframes fx-drop-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+  50% {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--fx-accent) 16%, transparent);
+  }
+}
+
+@keyframes fx-list-drop-pulse {
+  0%,
+  100% {
+    box-shadow:
+      inset 0 0 0 1px var(--fx-accent),
+      0 0 0 0 transparent;
+  }
+  50% {
+    box-shadow:
+      inset 0 0 0 1px var(--fx-accent),
+      0 0 0 6px color-mix(in srgb, var(--fx-accent) 10%, transparent);
+  }
+}
+
+/* Sort header: the active column picks up the accent. */
+.col-sort.active {
+  color: var(--fx-accent);
+}
+
+.col-sort:active {
+  transform: scale(0.96);
+}
+
+/* Loading pill: slides in with a small accent spinner. */
+.loading {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  align-self: flex-start;
+  margin: 6px 10px 0;
+  padding: 4px 12px 4px 10px;
+  border: 1px solid var(--fx-glass-border);
+  border-radius: 999px;
+  background: var(--fx-glass-bg-strong);
+  color: var(--fx-muted);
+  font-size: 12px;
+  animation: fx-drop-in 260ms var(--fx-ease-out) backwards;
+}
+
+.loading::before {
+  content: "";
+  width: 11px;
+  height: 11px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--fx-accent) 26%, transparent);
+  border-top-color: var(--fx-accent);
+  animation: fx-spin 700ms linear infinite;
+}
+
+@keyframes fx-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Error banner: a tinted glass pill with a warning badge, dropping in. */
+.error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 10px 0;
+  padding: 6px 12px;
+  border: 1px solid color-mix(in srgb, #e5484d 45%, transparent);
+  border-radius: var(--fx-radius-lg, 10px);
+  background: color-mix(in srgb, #e5484d 14%, var(--fx-glass-bg-strong));
+  backdrop-filter: var(--fx-glass-filter);
+  -webkit-backdrop-filter: var(--fx-glass-filter);
+  color: #ffb3b3;
+  font-size: 12.5px;
+  animation: fx-banner-in 300ms var(--fx-ease-spring) backwards;
+}
+
+.error::before {
+  content: "!";
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, #e5484d 72%, transparent);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+@keyframes fx-banner-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Status-bar toast pops up from the bottom edge; an active operation's label
+ * breathes so progress reads as alive. */
+.toast {
+  padding: 3px 11px;
+  border-radius: 999px;
+  animation: fx-toast-in 320ms var(--fx-ease-spring) backwards;
+}
+
+.statusbar__op {
+  animation: fx-soft-pulse 2.2s var(--fx-ease-smooth) infinite;
+}
+
+@keyframes fx-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(9px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes fx-soft-pulse {
+  0%,
+  100% {
+    opacity: 0.72;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* Overlays fade in; dialogs and the palette spring up from slightly below. */
+.dialog__overlay,
+.settings__overlay,
+.plugin-review__overlay {
+  animation: fx-fade-in 180ms var(--fx-ease-out) backwards;
+}
+
+.dialog,
+.settings,
+.plugin-review {
+  animation: fx-pop-in 300ms var(--fx-ease-spring) backwards;
+}
+
+.palette {
+  animation: fx-palette-in 300ms var(--fx-ease-spring) backwards;
+}
+
+@keyframes fx-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes fx-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes fx-palette-in {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(-10px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) scale(1);
+  }
+}
+
+/* Context menu and tooltips: a little quicker, a little softer. */
+.ctx-menu {
+  transform-origin: top left;
+  animation: fx-menu-in 190ms var(--fx-ease-out) backwards;
+}
+
+@keyframes fx-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.ctx-menu__item:hover:not(:disabled),
+.ctx-menu__item.active:not(:disabled) {
+  box-shadow: inset 2px 0 0 var(--fx-accent);
+}
+
+.tip {
+  animation: fx-tip-in 180ms var(--fx-ease-out) backwards;
+}
+
+@keyframes fx-tip-in {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+/* Command palette rows and text fields: soft fades and an accent caret. */
+.palette__item.active {
+  box-shadow: inset 2px 0 0 var(--fx-accent);
+}
+
+.dialog__input,
+.palette__input,
+.meta__note,
+.meta__tag-input {
+  caret-color: var(--fx-accent);
+  transition:
+    background-color 180ms var(--fx-ease-smooth),
+    border-color 180ms var(--fx-ease-smooth),
+    box-shadow 240ms var(--fx-ease-out);
+}
+
+.meta__note:focus,
+.meta__tag-input:focus {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--fx-accent) 22%, transparent);
+}
+
+/* Preview: each selection swaps in with a gentle rise; pictures ease in. */
+.preview-dock .preview {
+  animation: fx-preview-swap 260ms var(--fx-ease-out) backwards;
+}
+
+.preview__image {
+  animation: fx-image-in 360ms var(--fx-ease-out) backwards;
+}
+
+.meta__tag {
+  animation: fx-tag-in 260ms var(--fx-ease-spring) backwards;
+}
+
+@keyframes fx-preview-swap {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes fx-image-in {
+  from {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes fx-tag-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px) scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Splitting a tab slides the new pane in; the active-pane ring eases. */
+.workspace.split .pane + .pane {
+  animation: fx-pane-in 320ms var(--fx-ease-out) backwards;
+}
+
+.workspace.split .pane {
+  transition: box-shadow 260ms var(--fx-ease-out);
+}
+
+@keyframes fx-pane-in {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Home dashboard: sections rise in one after another, drive bars glide. */
+.home__section {
+  animation: fx-rise-in 440ms var(--fx-ease-out) backwards;
+}
+
+.home__section:nth-child(2) {
+  animation-delay: 60ms;
+}
+
+.home__section:nth-child(3) {
+  animation-delay: 120ms;
+}
+
+.home__section:nth-child(4) {
+  animation-delay: 180ms;
+}
+
+@keyframes fx-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.disk:hover {
+  box-shadow: 0 10px 26px rgb(0 0 0 / 16%);
+}
+
+.disk__fill {
+  transition: width 560ms var(--fx-ease-out);
+}
+
+/* Alt-drag conversion donut: slices pop in from the hub (staggered from the
+ * component), the centre chip settles, the "no formats" note slides down. */
+.convert-donut__center {
+  animation: fx-pop-in 240ms var(--fx-ease-spring) backwards;
+}
+
+.convert-donut__item {
+  animation: fx-donut-pop 280ms var(--fx-ease-spring) backwards;
+  transition:
+    transform 170ms var(--fx-ease-spring),
+    background-color 150ms var(--fx-ease-smooth),
+    color 150ms var(--fx-ease-smooth),
+    border-color 150ms var(--fx-ease-smooth);
+}
+
+.convert-donut__note {
+  animation: fx-drop-in 260ms var(--fx-ease-out) backwards;
+}
+
+@keyframes fx-donut-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.45);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes fx-drop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Window content fades in once on launch instead of snapping on screen. */
+.app {
+  animation: fx-fade-in 300ms var(--fx-ease-out) backwards;
+}
+
+/* Accessibility: honour the system "reduce motion" switch — everything
+ * becomes an instant state change. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    transition-delay: 0ms !important;
+  }
 }
