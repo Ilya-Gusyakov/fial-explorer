@@ -4,6 +4,7 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import "../search.css";
 
 import {
+  filterFiles,
   fuzzySearch,
   metaSearch,
   readPreview,
@@ -35,6 +36,10 @@ const MAX_META_RESULTS = 8;
 const DEBOUNCE_MS = 150;
 /** Content search scans files on the backend, so it waits a bit longer. */
 const CONTENT_DEBOUNCE_MS = 250;
+/** Preliminary listing (filters only, no query) waits a touch as well. */
+const PRELIMINARY_DEBOUNCE_MS = 200;
+/** Upper bound of preliminary results shown while only filters are set. */
+const PRELIMINARY_MAX = 50;
 /** One follow-up ask after a `ready: false` reply; each not-ready reply
  * schedules the next one, so the overlay polls until the build finishes. */
 const RETRY_MS = 400;
@@ -175,6 +180,8 @@ export function SearchOverlay({ open, root, onClose }: SearchOverlayProps) {
   );
   const hasFilters =
     extensions.length > 0 || sizeFilter > 0 || dateFilter !== null;
+  /** Filters are set but no query yet: show the matching files right away. */
+  const preliminary = needle === "" && hasFilters;
 
   // Opening the overlay starts fresh: name mode, no query, no filters.
   useEffect(() => {
@@ -200,11 +207,54 @@ export function SearchOverlay({ open, root, onClose }: SearchOverlayProps) {
       return;
     }
     if (needle === "") {
-      setResults([]);
+      if (!hasFilters) {
+        setResults([]);
+        setFailed(false);
+        setIndexing(false);
+        setSearching(false);
+        return;
+      }
+      // Only filters typed so far: list the files under the root that match
+      // them (size and date are applied client-side by `visible` below, the
+      // extension filter narrows the walk on the backend).
+      const id = ++requestSeq.current;
+      const stopTimer = (): void => {
+        if (retryTimer.current !== null) {
+          window.clearTimeout(retryTimer.current);
+          retryTimer.current = null;
+        }
+      };
+      const fresh = (): boolean => requestSeq.current === id;
+      setSearching(true);
       setFailed(false);
       setIndexing(false);
-      setSearching(false);
-      return;
+      setResults([]);
+      setActive(0);
+      retryTimer.current = window.setTimeout(() => {
+        retryTimer.current = null;
+        if (!fresh()) {
+          return;
+        }
+        filterFiles(root, { extensions, maxResults: PRELIMINARY_MAX })
+          .then((entries) => {
+            if (!fresh()) {
+              return;
+            }
+            setResults(entries.map(hitOf));
+            setActive(0);
+            setFailed(false);
+            setSearching(false);
+          })
+          .catch(() => {
+            if (!fresh()) {
+              return;
+            }
+            setResults([]);
+            setFailed(true);
+            setSearching(false);
+          });
+      }, PRELIMINARY_DEBOUNCE_MS);
+      return stopTimer;
     }
 
     const id = ++requestSeq.current;
@@ -673,14 +723,21 @@ export function SearchOverlay({ open, root, onClose }: SearchOverlayProps) {
           {tagQuery !== null && (
             <li className="palette__tag">Тег: #{tagQuery}</li>
           )}
+          {preliminary && !failed && (
+            <li className="search-overlay__prelim">
+              Предварительные результаты по фильтру
+            </li>
+          )}
           {list}
           {indexing && needle !== "" && !failed && (
             <li className="palette__empty">Индексирую…</li>
           )}
-          {searching && needle !== "" && !failed && (
-            <li className="palette__empty">Ищу в файлах…</li>
+          {searching && !failed && (
+            <li className="palette__empty">
+              {mode === "content" && needle !== "" ? "Ищу в файлах…" : "Ищу файлы…"}
+            </li>
           )}
-          {needle !== "" &&
+          {(needle !== "" || preliminary) &&
             visible.length === 0 &&
             !indexing &&
             !searching &&

@@ -395,3 +395,29 @@ export function searchContent(
 export function dirSizes(paths: string[]): Promise<Record<string, number>> {
   return invoke<Record<string, number>>("fx_dir_sizes", { paths });
 }
+
+/** Options of the preliminary file listing shown while only search filters
+ * are typed and the query field is still empty. */
+export interface FilterFilesOptions {
+  maxResults: number;
+  includeHidden: boolean;
+  extensions: string[];
+}
+
+export const DEFAULT_FILTER_FILES_OPTIONS: FilterFilesOptions = {
+  maxResults: 100,
+  includeHidden: false,
+  extensions: [],
+};
+
+/** Regular files under `root` matching the extension filter (preliminary
+ * results of the search overlay before any query is typed). */
+export function filterFiles(
+  root: string,
+  options: Partial<FilterFilesOptions> = {},
+): Promise<Entry[]> {
+  return invoke<Entry[]>("fx_filter_files", {
+    root,
+    options: { ...DEFAULT_FILTER_FILES_OPTIONS, ...options },
+  });
+}

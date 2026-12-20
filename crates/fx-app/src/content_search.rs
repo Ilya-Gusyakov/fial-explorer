@@ -6,6 +6,7 @@ use std::io::Read;
 use std::path::Path;
 use std::time::UNIX_EPOCH;
 
+use fx_core::{Entry, FileKind};
 use ignore::WalkBuilder;
 use serde::{Deserialize, Serialize};
 
@@ -51,6 +52,103 @@ pub struct ContentHit {
     pub modified_ms: Option<i64>,
     pub line: usize,
     pub snippet: String,
+}
+
+/// Options of the preliminary file listing shown while only search filters
+/// (extensions, size, date) are set and no query has been typed yet.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FilterFilesOptions {
+    pub max_results: usize,
+    pub include_hidden: bool,
+    pub extensions: Vec<String>,
+}
+
+impl Default for FilterFilesOptions {
+    fn default() -> Self {
+        Self {
+            max_results: DEFAULT_MAX_RESULTS,
+            include_hidden: false,
+            extensions: Vec::new(),
+        }
+    }
+}
+
+/// Walks `root` and returns regular files matching the extension filter (or
+/// every regular file when it is empty), sorted by path. Symlinks are never
+/// followed; unreadable entries are skipped.
+pub fn filter_files(root: &Path, options: &FilterFilesOptions) -> Vec<Entry> {
+    let Ok(root_meta) = std::fs::metadata(root) else {
+        return Vec::new();
+    };
+    if !root_meta.is_dir() {
+        return Vec::new();
+    }
+    let max_results = if options.max_results == 0 {
+        DEFAULT_MAX_RESULTS
+    } else {
+        options.max_results.clamp(1, MAX_RESULTS_CAP)
+    };
+    let extensions: HashSet<String> = options
+        .extensions
+        .iter()
+        .filter_map(|ext| normalize_extension(ext))
+        .collect();
+    let walker = WalkBuilder::new(root)
+        .hidden(!options.include_hidden)
+        .git_ignore(false)
+        .git_global(false)
+        .git_exclude(false)
+        .ignore(false)
+        .parents(false)
+        .require_git(false)
+        .follow_links(false)
+        .build();
+    let mut entries = Vec::new();
+    for item in walker {
+        if entries.len() >= max_results {
+            break;
+        }
+        let Ok(item) = item else {
+            continue;
+        };
+        if item.depth() == 0 {
+            continue;
+        }
+        let Some(file_type) = item.file_type() else {
+            continue;
+        };
+        if file_type.is_symlink() || !file_type.is_file() {
+            continue;
+        }
+        let path = item.path();
+        if !extensions.is_empty() {
+            let ext = path
+                .extension()
+                .map(|ext| ext.to_string_lossy().to_lowercase())
+                .unwrap_or_default();
+            if !extensions.contains(&ext) {
+                continue;
+            }
+        }
+        let Ok(metadata) = item.metadata() else {
+            continue;
+        };
+        if !metadata.is_file() {
+            continue;
+        }
+        let name = item.file_name().to_string_lossy().into_owned();
+        entries.push(Entry {
+            hidden: name.starts_with('.'),
+            name,
+            path: path.to_string_lossy().into_owned(),
+            kind: FileKind::File,
+            size: metadata.len(),
+            modified_ms: modified_ms(&metadata),
+        });
+    }
+    entries.sort_by(|left, right| left.path.cmp(&right.path));
+    entries
 }
 
 fn modified_ms(metadata: &std::fs::Metadata) -> Option<i64> {
@@ -263,6 +361,15 @@ pub async fn fx_search_content(
         .unwrap_or_default()
 }
 
+/// Preliminary results for the Ctrl+P overlay: files under `root` matching the
+/// extension filter while the query field is still empty.
+#[tauri::command]
+pub async fn fx_filter_files(root: String, options: FilterFilesOptions) -> Vec<Entry> {
+    tauri::async_runtime::spawn_blocking(move || filter_files(Path::new(&root), &options))
+        .await
+        .unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -386,6 +493,67 @@ mod tests {
             )
             .is_empty()
         );
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn filter_files_returns_files_by_extension_sorted_by_path() {
+        let dir = temp_dir("filter");
+        fs::create_dir_all(dir.join("sub")).unwrap();
+        fs::write(dir.join("b.pdf"), b"12345").unwrap();
+        fs::write(dir.join("a.txt"), b"12").unwrap();
+        fs::write(dir.join("sub").join("c.PDF"), b"123").unwrap();
+        fs::write(dir.join("sub").join("d.log"), b"1").unwrap();
+
+        let pdf_only = filter_files(
+            &dir,
+            &FilterFilesOptions {
+                extensions: vec![".pdf".to_owned(), "txt".to_owned()],
+                ..Default::default()
+            },
+        );
+        let names: Vec<&str> = pdf_only.iter().map(|entry| entry.name.as_str()).collect();
+        assert_eq!(names, vec!["a.txt", "b.pdf", "c.PDF"]);
+        assert!(pdf_only.iter().all(|entry| entry.kind == FileKind::File));
+        assert!(pdf_only.iter().any(|entry| entry.size == 5));
+        assert!(pdf_only.iter().all(|entry| entry.modified_ms.is_some()));
+
+        let all = filter_files(&dir, &FilterFilesOptions::default());
+        assert_eq!(all.len(), 4);
+
+        let limited = filter_files(
+            &dir,
+            &FilterFilesOptions {
+                max_results: 2,
+                ..Default::default()
+            },
+        );
+        assert_eq!(limited.len(), 2);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn filter_files_skips_hidden_by_default_and_handles_missing_root() {
+        let dir = temp_dir("filter-hidden");
+        fs::write(dir.join(".secret.txt"), b"x").unwrap();
+        fs::write(dir.join("visible.txt"), b"y").unwrap();
+
+        let visible = filter_files(&dir, &FilterFilesOptions::default());
+        assert_eq!(visible.len(), 1);
+        assert_eq!(visible[0].name, "visible.txt");
+
+        let with_hidden = filter_files(
+            &dir,
+            &FilterFilesOptions {
+                include_hidden: true,
+                ..Default::default()
+            },
+        );
+        assert_eq!(with_hidden.len(), 2);
+        assert!(filter_files(&dir.join("missing"), &FilterFilesOptions::default()).is_empty());
+        assert!(filter_files(&dir.join("visible.txt"), &FilterFilesOptions::default()).is_empty());
 
         let _ = fs::remove_dir_all(&dir);
     }

@@ -14,6 +14,7 @@ import {
   deletePath,
   dirSizes,
   fileIcons,
+  filterFiles,
   fuzzySearch,
   getEntryMeta,
   getEntryMetaBulk,
@@ -523,6 +524,40 @@ describe("searchContent", () => {
         includeHidden: false,
         extensions: ["md", "txt"],
       },
+    });
+  });
+});
+
+describe("filterFiles", () => {
+  it("sends the default options and returns the entries", async () => {
+    const entries = [
+      {
+        name: "a.pdf",
+        path: "C:\\tmp\\a.pdf",
+        kind: "file",
+        size: 2,
+        modifiedMs: null,
+        hidden: false,
+      },
+    ];
+    invokeMock.mockResolvedValueOnce(entries);
+
+    await expect(filterFiles("C:\\tmp")).resolves.toEqual(entries);
+
+    expect(invokeMock).toHaveBeenCalledExactlyOnceWith("fx_filter_files", {
+      root: "C:\\tmp",
+      options: { maxResults: 100, includeHidden: false, extensions: [] },
+    });
+  });
+
+  it("merges overrides over the defaults", async () => {
+    invokeMock.mockResolvedValueOnce([]);
+
+    await filterFiles("C:\\tmp", { maxResults: 50, extensions: ["pdf"] });
+
+    expect(invokeMock).toHaveBeenCalledExactlyOnceWith("fx_filter_files", {
+      root: "C:\\tmp",
+      options: { maxResults: 50, includeHidden: false, extensions: ["pdf"] },
     });
   });
 });

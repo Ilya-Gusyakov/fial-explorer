@@ -141,6 +141,7 @@ fn main() {
             clipboard::fx_clipboard_write,
             sizes::fx_dir_sizes,
             content_search::fx_search_content,
+            content_search::fx_filter_files,
         ])
         .setup(|app| {
             // One hidden sandbox webview runs the accepted plugin code; the
