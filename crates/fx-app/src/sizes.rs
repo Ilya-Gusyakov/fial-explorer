@@ -49,11 +49,14 @@ pub struct DirSizeCache(pub Arc<Mutex<HashMap<String, (u64, Instant)>>>);
 
 /// Computes sizes of `paths`, reusing cache entries younger than 10 seconds.
 ///
+/// With `fresh` the cached values are ignored and recomputed (then stored),
+/// which is how the frontend refreshes sizes after file operations.
 /// The returned map always contains every requested path; missing paths and
 /// paths that are not directories map to 0 and are cached as such.
 pub fn cached_dir_sizes(
     paths: &[String],
     cache: &Mutex<HashMap<String, (u64, Instant)>>,
+    fresh: bool,
 ) -> HashMap<String, u64> {
     let mut result = HashMap::with_capacity(paths.len());
     let mut computed: Vec<(String, u64)> = Vec::new();
@@ -62,7 +65,9 @@ pub fn cached_dir_sizes(
         if result.contains_key(path) {
             continue;
         }
-        let cached = {
+        let cached = if fresh {
+            None
+        } else {
             let guard = cache.lock().unwrap_or_else(|err| err.into_inner());
             guard
                 .get(path)
@@ -96,13 +101,17 @@ pub fn cached_dir_sizes(
 }
 
 #[tauri::command]
-pub async fn fx_dir_sizes(paths: Vec<String>, app: tauri::AppHandle) -> HashMap<String, u64> {
+pub async fn fx_dir_sizes(
+    paths: Vec<String>,
+    fresh: bool,
+    app: tauri::AppHandle,
+) -> HashMap<String, u64> {
     // An async Tauri command that borrows `State<'_, T>` must return `Result`;
     // taking the owned `AppHandle` keeps the plain map return type while the
     // work still runs on the blocking pool.
     use tauri::Manager;
     let inner = Arc::clone(&app.state::<DirSizeCache>().0);
-    tauri::async_runtime::spawn_blocking(move || cached_dir_sizes(&paths, &inner))
+    tauri::async_runtime::spawn_blocking(move || cached_dir_sizes(&paths, &inner, fresh))
         .await
         .unwrap_or_default()
 }
@@ -147,13 +156,13 @@ mod tests {
         let missing = dir.join("nope");
         let paths = vec![missing.to_string_lossy().into_owned()];
         let cache = Mutex::new(HashMap::new());
-        let sizes = cached_dir_sizes(&paths, &cache);
+        let sizes = cached_dir_sizes(&paths, &cache, false);
         assert_eq!(sizes.get(&paths[0]), Some(&0));
 
         let file = dir.join("file.txt");
         fs::write(&file, b"abc").unwrap();
         let file_path = file.to_string_lossy().into_owned();
-        let sizes = cached_dir_sizes(std::slice::from_ref(&file_path), &cache);
+        let sizes = cached_dir_sizes(std::slice::from_ref(&file_path), &cache, false);
         assert_eq!(sizes.get(&file_path), Some(&0));
 
         let _ = fs::remove_dir_all(&dir);
@@ -166,16 +175,18 @@ mod tests {
         let path = dir.to_string_lossy().into_owned();
         let cache = Mutex::new(HashMap::new());
 
-        let first = cached_dir_sizes(std::slice::from_ref(&path), &cache);
+        let first = cached_dir_sizes(std::slice::from_ref(&path), &cache, false);
         assert_eq!(first.get(&path), Some(&4));
 
         fs::write(dir.join("b.txt"), b"56789").unwrap();
-        let second = cached_dir_sizes(std::slice::from_ref(&path), &cache);
+        let second = cached_dir_sizes(std::slice::from_ref(&path), &cache, false);
         assert_eq!(second.get(&path), Some(&4));
 
-        cache.lock().unwrap().clear();
-        let third = cached_dir_sizes(std::slice::from_ref(&path), &cache);
-        assert_eq!(third.get(&path), Some(&9));
+        // A fresh request ignores the cached value and updates the cache.
+        let fresh = cached_dir_sizes(std::slice::from_ref(&path), &cache, true);
+        assert_eq!(fresh.get(&path), Some(&9));
+        let after = cached_dir_sizes(std::slice::from_ref(&path), &cache, false);
+        assert_eq!(after.get(&path), Some(&9));
 
         let _ = fs::remove_dir_all(&dir);
     }

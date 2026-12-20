@@ -75,8 +75,12 @@ interface ExplorerState {
   sort: SortState;
   /** Asynchronously computed folder sizes (bytes), keyed by folder path. */
   folderSizes: Record<string, number>;
-  /** Requests sizes for folders not fetched yet (one backend call per path). */
-  requestDirSizes(paths: string[]): void;
+  /** Requests sizes for folders not fetched yet (one backend call per path);
+   * `fresh` recomputes even known folders (after file operations). */
+  requestDirSizes(paths: string[], fresh?: boolean): void;
+  /** Drops cached sizes of `dirs` and their ancestors and recomputes them
+   * right away, so a folder's number follows copy/delete/convert at once. */
+  invalidateDirSizes(dirs: string[]): void;
   /**
    * Nonce of entry-meta changes (note, color, tags). Any successful meta
    * write increments it; live views of meta (the list's color dots) watch
@@ -407,8 +411,31 @@ export const useStore = create<ExplorerState>()((set, get) => {
     }
   }
 
-  // Folder sizes already requested from the backend and still in flight.
-  const requestedSizes = new Set<string>();
+  // In-flight folder size requests: path → token. A newer request for the same
+  // path (fresh refresh after a file operation) supersedes older answers.
+  const sizeRequests = new Map<string, number>();
+  let nextSizeToken = 0;
+
+  /** Cached folders whose size changes when something inside `dirs` changes:
+   * the directories themselves plus every ancestor that is already cached. */
+  function affectedSizes(dirs: string[]): string[] {
+    const known = get().folderSizes;
+    const affected = new Set<string>();
+    for (const dir of dirs) {
+      let current: string | null = dir;
+      for (let depth = 0; current !== null && current !== "" && depth < 64; depth += 1) {
+        if (current in known) {
+          affected.add(current);
+        }
+        const parent = parentOf(current);
+        if (parent === null || parent === current) {
+          break;
+        }
+        current = parent;
+      }
+    }
+    return [...affected];
+  }
 
   return {
     tabs: [],
@@ -419,34 +446,72 @@ export const useStore = create<ExplorerState>()((set, get) => {
     folderSizes: {},
     metaVersion: 0,
 
-    requestDirSizes: (paths) => {
+    requestDirSizes: (paths, fresh = false) => {
       const known = get().folderSizes;
-      const fresh: string[] = [];
+      const wanted: string[] = [];
+      const seen = new Set<string>();
       for (const path of paths) {
-        if (path in known || requestedSizes.has(path)) {
+        if (seen.has(path)) {
           continue;
         }
-        requestedSizes.add(path);
-        fresh.push(path);
+        seen.add(path);
+        if (!fresh && (path in known || sizeRequests.has(path))) {
+          continue;
+        }
+        wanted.push(path);
       }
-      if (fresh.length === 0) {
+      if (wanted.length === 0) {
         return;
       }
-      dirSizes(fresh)
-        .then((sizes) => {
-          for (const path of fresh) {
-            requestedSizes.delete(path);
+      if (fresh) {
+        set((current) => {
+          const next = { ...current.folderSizes };
+          for (const path of wanted) {
+            delete next[path];
           }
-          set((current) => ({
-            folderSizes: { ...current.folderSizes, ...sizes },
-          }));
+          return { folderSizes: next };
+        });
+      }
+      const tokens = wanted.map((path) => {
+        const token = ++nextSizeToken;
+        sizeRequests.set(path, token);
+        return [path, token] as const;
+      });
+      dirSizes(wanted, fresh)
+        .then((sizes) => {
+          const updates: Record<string, number> = {};
+          let any = false;
+          for (const [path, token] of tokens) {
+            if (sizeRequests.get(path) !== token) {
+              continue;
+            }
+            sizeRequests.delete(path);
+            if (path in sizes) {
+              updates[path] = sizes[path] as number;
+              any = true;
+            }
+          }
+          if (any) {
+            set((current) => ({
+              folderSizes: { ...current.folderSizes, ...updates },
+            }));
+          }
         })
         .catch((error: unknown) => {
-          for (const path of fresh) {
-            requestedSizes.delete(path);
+          for (const [path, token] of tokens) {
+            if (sizeRequests.get(path) === token) {
+              sizeRequests.delete(path);
+            }
           }
           console.error("fx_dir_sizes failed", error);
         });
+    },
+
+    invalidateDirSizes: (dirs) => {
+      const affected = affectedSizes(dirs);
+      if (affected.length > 0) {
+        get().requestDirSizes(affected, true);
+      }
     },
 
     openTab: async (path) => {
@@ -788,6 +853,14 @@ export const useStore = create<ExplorerState>()((set, get) => {
         failure = String(error);
       } finally {
         set({ activeOp: null });
+        const touched = new Set<string>([dst]);
+        for (const path of clipboard.paths) {
+          const parent = parentOf(path);
+          if (parent !== null) {
+            touched.add(parent);
+          }
+        }
+        get().invalidateDirSizes([...touched]);
         await get().loadDir(dst);
       }
       // loadDir resets `error`, so the operation failure is applied after it.
@@ -823,6 +896,7 @@ export const useStore = create<ExplorerState>()((set, get) => {
           dirs.add(parent);
         }
       }
+      get().invalidateDirSizes([...dirs]);
       await reloadPanes([...dirs]);
       if (failure !== null) {
         setPane({ error: failure });
@@ -848,6 +922,7 @@ export const useStore = create<ExplorerState>()((set, get) => {
         }
       }
       if (dirs.size > 0) {
+        get().invalidateDirSizes([...dirs]);
         await reloadPanes([...dirs]);
       }
       if (reply.failed.length > 0) {

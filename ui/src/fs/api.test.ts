@@ -571,6 +571,18 @@ describe("dirSizes", () => {
 
     expect(invokeMock).toHaveBeenCalledExactlyOnceWith("fx_dir_sizes", {
       paths: ["C:\\a", "C:\\b"],
+      fresh: false,
+    });
+  });
+
+  it("asks for a fresh recomputation when requested", async () => {
+    invokeMock.mockResolvedValueOnce({ "C:\\a": 2048 });
+
+    await expect(dirSizes(["C:\\a"], true)).resolves.toEqual({ "C:\\a": 2048 });
+
+    expect(invokeMock).toHaveBeenCalledExactlyOnceWith("fx_dir_sizes", {
+      paths: ["C:\\a"],
+      fresh: true,
     });
   });
 });

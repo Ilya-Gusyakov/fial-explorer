@@ -1053,7 +1053,7 @@ describe("requestDirSizes", () => {
     await vi.waitFor(() =>
       expect(useStore.getState().folderSizes["C:\\a"]).toBe(300),
     );
-    expect(dirSizes).toHaveBeenCalledExactlyOnceWith(["C:\\a"]);
+    expect(dirSizes).toHaveBeenCalledExactlyOnceWith(["C:\\a"], false);
     expect(useStore.getState().folderSizes).toEqual({
       "C:\\known": 10,
       "C:\\a": 300,
@@ -1076,6 +1076,55 @@ describe("requestDirSizes", () => {
       expect(useStore.getState().folderSizes["C:\\b"]).toBe(5),
     );
     errorSpy.mockRestore();
+  });
+
+  it("invalidateDirSizes refreshes cached ancestors with fresh=true", async () => {
+    useStore.setState({
+      folderSizes: { "C:\\root": 100, "C:\\root\\sub": 40, "D:\\other": 7 },
+    });
+    dirSizes.mockResolvedValue({ "C:\\root": 150, "C:\\root\\sub": 90 });
+
+    useStore.getState().invalidateDirSizes(["C:\\root\\sub\\deep"]);
+
+    // The deep folder itself is not cached; its cached ancestors are.
+    expect(dirSizes).toHaveBeenCalledExactlyOnceWith(
+      ["C:\\root\\sub", "C:\\root"],
+      true,
+    );
+    await vi.waitFor(() =>
+      expect(useStore.getState().folderSizes["C:\\root"]).toBe(150),
+    );
+    expect(useStore.getState().folderSizes["C:\\root\\sub"]).toBe(90);
+    expect(useStore.getState().folderSizes["D:\\other"]).toBe(7);
+  });
+
+  it("does nothing when none of the invalidated ancestors is cached", async () => {
+    useStore.setState({ folderSizes: {} });
+    useStore.getState().invalidateDirSizes(["C:\\unknown"]);
+    expect(dirSizes).not.toHaveBeenCalled();
+  });
+
+  it("a fresh request supersedes an older in-flight answer", async () => {
+    let resolveOld: (value: Record<string, number>) => void = () => {};
+    dirSizes.mockImplementationOnce(
+      () =>
+        new Promise<Record<string, number>>((resolve) => {
+          resolveOld = resolve;
+        }),
+    );
+    useStore.getState().requestDirSizes(["C:\\x"]);
+    dirSizes.mockResolvedValueOnce({ "C:\\x": 50 });
+    useStore.setState({ folderSizes: { "C:\\x": 10 } });
+
+    useStore.getState().requestDirSizes(["C:\\x"], true);
+    await vi.waitFor(() =>
+      expect(useStore.getState().folderSizes["C:\\x"]).toBe(50),
+    );
+
+    resolveOld({ "C:\\x": 10 });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(useStore.getState().folderSizes["C:\\x"]).toBe(50);
   });
 });
 

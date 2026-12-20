@@ -391,9 +391,13 @@ export function searchContent(
   });
 }
 
-/** Recursive sizes in bytes of folders, keyed by the requested path. */
-export function dirSizes(paths: string[]): Promise<Record<string, number>> {
-  return invoke<Record<string, number>>("fx_dir_sizes", { paths });
+/** Recursive sizes in bytes of folders, keyed by the requested path. `fresh`
+ * skips the backend cache and recomputes (used after file operations). */
+export function dirSizes(
+  paths: string[],
+  fresh = false,
+): Promise<Record<string, number>> {
+  return invoke<Record<string, number>>("fx_dir_sizes", { paths, fresh });
 }
 
 /** Options of the preliminary file listing shown while only search filters

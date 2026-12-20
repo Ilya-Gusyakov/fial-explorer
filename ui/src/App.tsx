@@ -621,6 +621,7 @@ export default function App() {
           const state = useStore.getState();
           const pane = selectActivePane(state);
           if (pane !== null && pane.path !== "" && pane.path !== PERSONALIZE_PATH) {
+            state.invalidateDirSizes([pane.path]);
             void state.loadDir(pane.path);
           }
           refreshDrives();
@@ -1029,6 +1030,7 @@ export default function App() {
     } catch (err) {
       failure = String(err);
     }
+    useStore.getState().invalidateDirSizes([pane.path]);
     await useStore.getState().loadDir(pane.path);
     // loadDir resets `error`, so the delete failure is applied after it.
     if (failure !== null) {
