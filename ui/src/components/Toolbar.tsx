@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
+import { CLEANUP_PATH } from "../cleanup/cleanup";
 import { PERSONALIZE_PATH } from "../personalize/personalize";
 import { splitPath } from "../path/breadcrumbs";
 import { normalizePathInput } from "../path/input";
@@ -49,7 +50,9 @@ export function Toolbar({
       ? [{ label: "Домой", path: "" }]
       : path === PERSONALIZE_PATH
         ? [{ label: "Персонализация", path: PERSONALIZE_PATH }]
-        : splitPath(path);
+        : path === CLEANUP_PATH
+          ? [{ label: "Очистка", path: CLEANUP_PATH }]
+          : splitPath(path);
 
   // Ctrl+L (the `nav.gotoPath` action) opens the editable field.
   useEffect(() => {

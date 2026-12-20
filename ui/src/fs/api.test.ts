@@ -7,6 +7,9 @@ import { invoke } from "@tauri-apps/api/core";
 import {
   addTag,
   cancelOp,
+  cleanupCancel,
+  cleanupRun,
+  cleanupScan,
   clipboardRead,
   clipboardWrite,
   copyPath,
@@ -584,5 +587,35 @@ describe("dirSizes", () => {
       paths: ["C:\\a"],
       fresh: true,
     });
+  });
+});
+
+describe("cleanup commands", () => {
+  it("scan returns the backend categories", async () => {
+    const categories = [
+      { id: "user-temp", bytes: 10, files: 1, available: true },
+    ];
+    invokeMock.mockResolvedValueOnce(categories);
+
+    await expect(cleanupScan()).resolves.toEqual(categories);
+
+    expect(invokeMock).toHaveBeenCalledExactlyOnceWith("fx_cleanup_scan");
+  });
+
+  it("run sends the selected category ids", async () => {
+    const result = { freedBytes: 10, removedFiles: 1, skippedFiles: 0, cancelled: false };
+    invokeMock.mockResolvedValueOnce(result);
+
+    await expect(cleanupRun(["user-temp", "recycle-bin"])).resolves.toEqual(result);
+
+    expect(invokeMock).toHaveBeenCalledExactlyOnceWith("fx_cleanup_run", {
+      ids: ["user-temp", "recycle-bin"],
+    });
+  });
+
+  it("cancel invokes the stop command", async () => {
+    await cleanupCancel();
+
+    expect(invokeMock).toHaveBeenCalledExactlyOnceWith("fx_cleanup_cancel");
   });
 });

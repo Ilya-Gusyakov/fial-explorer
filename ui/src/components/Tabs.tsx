@@ -1,5 +1,6 @@
 import { useState, type DragEvent } from "react";
 
+import { CLEANUP_PATH } from "../cleanup/cleanup";
 import { PERSONALIZE_PATH } from "../personalize/personalize";
 import { clearDragPayload, getDragPayload } from "../dnd/drag";
 import { canDropInto, transferMode, type TransferMode } from "../dnd/transfer";
@@ -25,6 +26,9 @@ function title(path: string): string {
   if (path === PERSONALIZE_PATH) {
     return "Персонализация";
   }
+  if (path === CLEANUP_PATH) {
+    return "Очистка";
+  }
   const trimmed = path.replace(/[\\/]+$/, "");
   const cut = Math.max(trimmed.lastIndexOf("\\"), trimmed.lastIndexOf("/"));
   return cut === -1 ? trimmed : trimmed.slice(cut + 1);
@@ -44,7 +48,8 @@ export function Tabs({
     <div className="tabs" role="tablist">
       {tabs.map((tab) => {
         const path = tabPath(tab);
-        const droppable = path !== "" && path !== PERSONALIZE_PATH;
+        const droppable =
+          path !== "" && path !== PERSONALIZE_PATH && path !== CLEANUP_PATH;
         const handlers = {
           onDragOver: (event: DragEvent<HTMLButtonElement>) => {
             if (!droppable) {
@@ -106,7 +111,9 @@ export function Tabs({
                 ? "Домой"
                 : path === PERSONALIZE_PATH
                   ? "Персонализация"
-                  : path
+                  : path === CLEANUP_PATH
+                    ? "Очистка мусора"
+                    : path
             }
             onClick={() => onActivate(tab.id)}
             {...handlers}

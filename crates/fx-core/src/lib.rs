@@ -3,6 +3,7 @@
 //! Deliberately free of Tauri and async runtimes: everything here is synchronous
 //! so it can be unit-tested against temporary directories in milliseconds.
 
+pub mod cleanup;
 pub mod convert;
 pub mod drives;
 pub mod entry;
@@ -13,6 +14,10 @@ pub mod ops;
 pub mod path;
 pub mod search;
 
+pub use cleanup::{
+    ALL_CATEGORIES as CLEANUP_CATEGORIES, CleanupCategory, CleanupProgress, CleanupResult,
+    CleanupRoots, browser_cache_roots, clean_categories, scan_cleanup,
+};
 pub use convert::{convert_file, convert_targets, docx_html};
 pub use drives::{Drive, DriveKind, list_drives};
 pub use entry::{Entry, FileKind, ListOptions, SortKey};

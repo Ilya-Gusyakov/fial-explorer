@@ -5,6 +5,11 @@
 // `rename_all = "camelCase"` attributes on the Rust side).
 import { invoke } from "@tauri-apps/api/core";
 
+import type { CleanupCategory, CleanupResult } from "../cleanup/cleanup";
+
+/** Progress event of the running cleanup (payload: `CleanupProgress`). */
+export const CLEANUP_PROGRESS_EVENT = "fx://cleanup-progress";
+
 export type FileKind = "dir" | "file" | "symlink";
 export type SortKey = "name" | "size" | "modified";
 
@@ -424,4 +429,19 @@ export function filterFiles(
     root,
     options: { ...DEFAULT_FILTER_FILES_OPTIONS, ...options },
   });
+}
+
+/** Sizes and file counts of the disposable junk categories. */
+export function cleanupScan(): Promise<CleanupCategory[]> {
+  return invoke<CleanupCategory[]>("fx_cleanup_scan");
+}
+
+/** Deletes the selected junk categories and returns what was freed/skipped. */
+export function cleanupRun(ids: string[]): Promise<CleanupResult> {
+  return invoke<CleanupResult>("fx_cleanup_run", { ids });
+}
+
+/** Asks the running cleanup to stop after the current file. */
+export function cleanupCancel(): Promise<void> {
+  return invoke<void>("fx_cleanup_cancel");
 }

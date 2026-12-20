@@ -12,6 +12,7 @@ import {
 } from "./store";
 import type { DeleteHooks, OpsHooks, OpStatus } from "../fs/ops";
 import type { Entry } from "../fs/api";
+import { CLEANUP_PATH } from "../cleanup/cleanup";
 
 vi.mock("../fs/api", () => ({
   listDir: vi.fn(),
@@ -1131,6 +1132,17 @@ describe("split navigation", () => {
 });
 
 describe("home tab", () => {
+  it("openTab on the cleanup page opens a page tab without listing anything", async () => {
+    listDir.mockClear();
+
+    await useStore.getState().openTab(CLEANUP_PATH);
+
+    expect(listDir).not.toHaveBeenCalled();
+    const state = useStore.getState();
+    expect(tabPath(onlyTab())).toBe(CLEANUP_PATH);
+    expect(selectEntries(state)).toEqual([]);
+  });
+
   it("openTab('') opens the dashboard without listing anything", async () => {
     useStore.setState({ tabs: [], activeId: null });
     listDir.mockClear();

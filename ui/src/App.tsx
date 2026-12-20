@@ -33,7 +33,9 @@ import {
 import { addBookmark, removeBookmark } from "./bookmarks/bookmarks";
 import { attachGlassBend } from "./glass/bend";
 import { HomeView } from "./components/HomeView";
+import { CleanupView } from "./components/CleanupView";
 import { PersonalizeView } from "./components/PersonalizeView";
+import { CLEANUP_PATH } from "./cleanup/cleanup";
 import {
   DEFAULT_PERSONALIZE,
   PERSONALIZE_PATH,
@@ -208,6 +210,7 @@ export default function App() {
   // An empty active path is the home tab: the dashboard replaces the listing.
   const isHome = activePath === "";
   const isPersonalize = activePath === PERSONALIZE_PATH;
+  const isCleanup = activePath === CLEANUP_PATH;
   const filterActive = (activePane?.filter ?? "") !== "";
   const visibleCount =
     activePane === null ? entries.length : visibleEntries(activePane).length;
@@ -524,6 +527,16 @@ export default function App() {
     return () => unregister("view.hidden");
   }, []);
 
+  // The palette command opening the junk cleanup page.
+  useEffect(() => {
+    register({
+      id: "tools.cleanup",
+      title: "Очистка мусора",
+      run: () => void useStore.getState().loadDir(CLEANUP_PATH),
+    });
+    return () => unregister("tools.cleanup");
+  }, []);
+
   // The plugin rescan palette command; re-registered on remounts.
   useEffect(() => {
     return registerRescanCommand();
@@ -618,7 +631,12 @@ export default function App() {
         await listen("fx://context-menu-done", () => {
           const state = useStore.getState();
           const pane = selectActivePane(state);
-          if (pane !== null && pane.path !== "" && pane.path !== PERSONALIZE_PATH) {
+          if (
+            pane !== null &&
+            pane.path !== "" &&
+            pane.path !== PERSONALIZE_PATH &&
+            pane.path !== CLEANUP_PATH
+          ) {
             state.invalidateDirSizes([pane.path]);
             void state.loadDir(pane.path);
           }
@@ -1139,6 +1157,8 @@ export default function App() {
             onChange={updatePersonalize}
             onReset={resetPersonalize}
           />
+        ) : isCleanup ? (
+          <CleanupView onFinished={refreshDrives} />
         ) : isHome ? (
           <HomeView
             drives={drives}
@@ -1277,11 +1297,13 @@ export default function App() {
         <span className="statusbar__count">
           {isPersonalize
             ? "Персонализация"
-            : isHome
-              ? "Домой — обзор системы"
-              : filterActive
-                ? `Показано: ${visibleCount} из ${entries.length}${selection.length > 0 ? ` · выделено: ${selection.length}` : ""}`
-                : `Записей: ${entries.length}${selection.length > 0 ? ` · выделено: ${selection.length}` : ""}`}
+            : isCleanup
+              ? "Очистка мусора"
+              : isHome
+                ? "Домой — обзор системы"
+                : filterActive
+                  ? `Показано: ${visibleCount} из ${entries.length}${selection.length > 0 ? ` · выделено: ${selection.length}` : ""}`
+                  : `Записей: ${entries.length}${selection.length > 0 ? ` · выделено: ${selection.length}` : ""}`}
         </span>
       </div>
       <OpPanel />

@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod cleanup;
 mod clipboard;
 mod commands;
 mod content_search;
@@ -66,6 +67,7 @@ fn main() {
         .manage(MetaState::default())
         .manage(icons::IconCache::default())
         .manage(sizes::DirSizeCache::default())
+        .manage(cleanup::CleanupCancel::default())
         .manage(sysmetrics::SysMetricsState::default());
     if !separate_window {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
@@ -142,6 +144,9 @@ fn main() {
             sizes::fx_dir_sizes,
             content_search::fx_search_content,
             content_search::fx_filter_files,
+            cleanup::fx_cleanup_scan,
+            cleanup::fx_cleanup_run,
+            cleanup::fx_cleanup_cancel,
         ])
         .setup(|app| {
             // One hidden sandbox webview runs the accepted plugin code; the

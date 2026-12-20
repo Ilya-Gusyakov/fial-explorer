@@ -4,6 +4,7 @@ import { clearDragPayload, getDragPayload } from "../dnd/drag";
 import { canDropInto, transferMode, type TransferMode } from "../dnd/transfer";
 import type { Drive } from "../fs/api";
 import { formatSize } from "../format";
+import { CLEANUP_PATH } from "../cleanup/cleanup";
 import { PERSONALIZE_PATH } from "../personalize/personalize";
 import { splitPath } from "../path/breadcrumbs";
 
@@ -273,6 +274,26 @@ export function Sidebar({
             />
           </svg>
           <span className="sidebar__label">Персонализация</span>
+        </button>
+        <button
+          type="button"
+          className={
+            activePath === CLEANUP_PATH ? "sidebar__item active" : "sidebar__item"
+          }
+          data-tip="Очистка мусора"
+          onClick={() => onOpen(CLEANUP_PATH)}
+        >
+          <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+            <path
+              d="M9.8 2.2 5.6 6.4M10.8 3.2l1.1 1.1M4.2 6.6l4.4 4.4M3.4 7.4c-.9 1-1.5 2.7-1.7 5 2.3-.2 4-.8 5-1.7.8-.8.8-1.6 0-2.4l-1-1c-.8-.8-1.6-.8-2.3.1Z"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+          <span className="sidebar__label">Очистка</span>
         </button>
       </section>
     </aside>

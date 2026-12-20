@@ -19,6 +19,7 @@ import {
   type StartupTarget,
 } from "../fs/api";
 import { deleteEntries, renameEntry, runOps, type OpsHooks } from "../fs/ops";
+import { CLEANUP_PATH } from "../cleanup/cleanup";
 import { PERSONALIZE_PATH } from "../personalize/personalize";
 import { baseNameOf, type OpJob, type OpState } from "./opJob";
 import { DEFAULT_SORT, nextSort, sortOptions, type SortState } from "./sort";
@@ -147,6 +148,11 @@ interface ExplorerState {
 }
 
 let nextTabId = 0;
+
+/** Paths that render an in-app page instead of a directory listing. */
+function isSpecialPage(path: string): boolean {
+  return path === PERSONALIZE_PATH || path === CLEANUP_PATH;
+}
 
 /** `listDir` options from the hidden-files flag and the given sort. */
 function listOptionsFor(
@@ -360,8 +366,8 @@ export const useStore = create<ExplorerState>()((set, get) => {
       record &&
       previous !== undefined &&
       previous.path !== path &&
-      previous.path !== PERSONALIZE_PATH &&
-      path !== PERSONALIZE_PATH
+      !isSpecialPage(previous.path) &&
+      !isSpecialPage(path)
     ) {
       const back = [...(tab.historyBack ?? []), previous.path];
       set((current) => ({
@@ -374,10 +380,10 @@ export const useStore = create<ExplorerState>()((set, get) => {
       }));
     }
 
-    if (path === "" || path === PERSONALIZE_PATH) {
+    if (path === "" || isSpecialPage(path)) {
       // The home tab is the dashboard, not a directory: clear the listing
-      // and let the UI render the overview for an empty path. The
-      // personalization tab is a settings page, also without a listing.
+      // and let the UI render the overview for an empty path. Special pages
+      // (personalization, cleanup) have no listing either.
       set((current) =>
         withPane(current, tab.id, target, {
           path,
@@ -565,7 +571,7 @@ export const useStore = create<ExplorerState>()((set, get) => {
       const options = listOptionsFor(next, get().sort);
       for (let index = 0; index < tab.panes.length; index += 1) {
         const pane = tab.panes[index];
-        if (pane === undefined || pane.path === "" || pane.path === PERSONALIZE_PATH) {
+        if (pane === undefined || pane.path === "" || isSpecialPage(pane.path)) {
           continue;
         }
         void listDir(pane.path, options)
@@ -1180,7 +1186,7 @@ export const useStore = create<ExplorerState>()((set, get) => {
       const options = listOptionsFor(get().showHidden, next);
       for (let index = 0; index < tab.panes.length; index += 1) {
         const pane = tab.panes[index];
-        if (pane === undefined || pane.path === "" || pane.path === PERSONALIZE_PATH) {
+        if (pane === undefined || pane.path === "" || isSpecialPage(pane.path)) {
           continue;
         }
         void listDir(pane.path, options)
