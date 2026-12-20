@@ -566,8 +566,15 @@ export function SearchOverlay({ open, root, onClose }: SearchOverlayProps) {
       data-tip={hit.path}
       onMouseDown={(event) => {
         event.preventDefault();
-        commit(index);
+        // The first click on a row only selects it (the preview follows the
+        // selection); the second click on the already-selected row opens it.
+        if (index === active) {
+          commit(index);
+        } else {
+          setActive(index);
+        }
       }}
+      onDoubleClick={() => commit(index)}
     >
       {hit.name}
       <span className="palette__item-path">{hit.path}</span>
@@ -747,7 +754,7 @@ export function SearchOverlay({ open, root, onClose }: SearchOverlayProps) {
         {previewPanel}
       </div>
       <div className="search-overlay__hint">
-        ↑↓ выбрать · Enter открыть · Ctrl+Enter в новой вкладке · Esc закрыть
+        ↑↓ выбрать · клик — превью, второй клик или Enter — открыть · Ctrl+Enter — в новой вкладке · Esc — закрыть
       </div>
     </div>
   );
