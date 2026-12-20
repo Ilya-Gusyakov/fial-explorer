@@ -73,6 +73,12 @@ interface ExplorerState {
   activeOp: ActiveOp | null;
   /** File list column sort (name/size/modified, ascending/descending). */
   sort: SortState;
+  /** Show dot-files and Windows hidden-attribute entries in listings. */
+  showHidden: boolean;
+  /** Applies the hidden-files flag without relisting (config load). */
+  setShowHidden(showHidden: boolean): void;
+  /** Flips the hidden-files flag and relists the active tab's panes. */
+  toggleHidden(): void;
   /** Asynchronously computed folder sizes (bytes), keyed by folder path. */
   folderSizes: Record<string, number>;
   /** Requests sizes for folders not fetched yet (one backend call per path);
@@ -142,6 +148,14 @@ interface ExplorerState {
 }
 
 let nextTabId = 0;
+
+/** `listDir` options from the hidden-files flag and the given sort. */
+function listOptionsFor(
+  showHidden: boolean,
+  sort: SortState,
+): { showHidden: boolean; sort: SortKey; descending: boolean } {
+  return { showHidden, ...sortOptions(sort) };
+}
 
 function newPane(path: string): Pane {
   return {
@@ -282,7 +296,7 @@ export const useStore = create<ExplorerState>()((set, get) => {
   /** Relists every pane (in any tab) whose directory is in `dirs`. */
   async function reloadPanes(dirs: string[], clearSelection = true): Promise<void> {
     const wanted = new Set(dirs.map(dirKey));
-    const options = sortOptions(get().sort);
+    const options = listOptionsFor(get().showHidden, get().sort);
     const tabs = get().tabs;
     for (const tab of tabs) {
       for (let index = 0; index < tab.panes.length; index += 1) {
@@ -383,7 +397,7 @@ export const useStore = create<ExplorerState>()((set, get) => {
     set((current) =>
       withPane(current, tab.id, target, { loading: true, error: null }),
     );
-    const options = sortOptions(get().sort);
+    const options = listOptionsFor(get().showHidden, get().sort);
     try {
       const entries = await listDir(path, options);
       set((current) =>
@@ -443,8 +457,50 @@ export const useStore = create<ExplorerState>()((set, get) => {
     clipboard: null,
     activeOp: null,
     sort: { ...DEFAULT_SORT },
+    showHidden: false,
     folderSizes: {},
     metaVersion: 0,
+
+    setShowHidden: (showHidden) => {
+      set({ showHidden });
+    },
+
+    toggleHidden: () => {
+      const next = !get().showHidden;
+      set({ showHidden: next });
+      const tab = selectActiveTab(get());
+      if (tab === null) {
+        return;
+      }
+      const options = listOptionsFor(next, get().sort);
+      for (let index = 0; index < tab.panes.length; index += 1) {
+        const pane = tab.panes[index];
+        if (pane === undefined || pane.path === "" || pane.path === PERSONALIZE_PATH) {
+          continue;
+        }
+        void listDir(pane.path, options)
+          .then((entries) => {
+            set((current) =>
+              withPane(current, tab.id, index, {
+                entries,
+                loading: false,
+                error: null,
+                selection: [],
+                anchor: null,
+                cursor: null,
+              }),
+            );
+          })
+          .catch((error: unknown) => {
+            set((current) =>
+              withPane(current, tab.id, index, {
+                loading: false,
+                error: String(error),
+              }),
+            );
+          });
+      }
+    },
 
     requestDirSizes: (paths, fresh = false) => {
       const known = get().folderSizes;
@@ -971,12 +1027,13 @@ export const useStore = create<ExplorerState>()((set, get) => {
       if (tab === null) {
         return;
       }
+      const options = listOptionsFor(get().showHidden, next);
       for (let index = 0; index < tab.panes.length; index += 1) {
         const pane = tab.panes[index];
         if (pane === undefined || pane.path === "" || pane.path === PERSONALIZE_PATH) {
           continue;
         }
-        void listDir(pane.path, sortOptions(next))
+        void listDir(pane.path, options)
           .then((entries) => {
             set((current) =>
               withPane(current, tab.id, index, {

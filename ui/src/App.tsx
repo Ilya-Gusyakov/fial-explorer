@@ -26,6 +26,7 @@ import {
   rememberBookmarks,
   rememberKeymap,
   rememberPersonalize,
+  rememberShowHidden,
   rememberSort,
   snapshotConfig,
 } from "./config/config";
@@ -178,6 +179,7 @@ export default function App() {
   const focusPane = useStore((state) => state.focusPane);
   const clipboard = useStore((state) => state.clipboard);
   const sort = useStore((state) => state.sort);
+  const showHidden = useStore((state) => state.showHidden);
   const folderSizes = useStore((state) => state.folderSizes);
 
   const [configKeymap, setConfigKeymap] = useState<Record<string, string>>({});
@@ -418,6 +420,8 @@ export default function App() {
       rememberAcceptedPlugins(config.acceptedPlugins);
       rememberSort(config.sort);
       useStore.getState().setSort(config.sort);
+      rememberShowHidden(config.showHidden);
+      useStore.getState().setShowHidden(config.showHidden);
       setBookmarks(config.bookmarks);
       if (!applyThemeByName(config.theme)) {
         // Unknown name in the config: silently stay on the default theme.
@@ -524,6 +528,16 @@ export default function App() {
       },
     });
     return () => unregister("window.new");
+  }, []);
+
+  // The palette's hidden-files toggle: the same switch as Ctrl+H.
+  useEffect(() => {
+    register({
+      id: "view.hidden",
+      title: "Показать/скрыть скрытые",
+      run: () => toggleHiddenFiles(),
+    });
+    return () => unregister("view.hidden");
   }, []);
 
   // The plugin rescan palette command; re-registered on remounts.
@@ -759,6 +773,7 @@ export default function App() {
       "clip.copy": () => copySelection(),
       "clip.cut": () => cutSelection(),
       "clip.paste": () => void paste(),
+      "view.toggleHidden": () => toggleHiddenFiles(),
       "file.rename": () => {
         if (singleSelection !== null) {
           useStore.getState().select(singleSelection.path);
@@ -1085,6 +1100,13 @@ export default function App() {
     persistConfig(() => snapshotConfig(currentThemeName()));
   }
 
+  /** Hidden-files toggle (Ctrl+H, palette, toolbar): flips, relists, saves. */
+  function toggleHiddenFiles(): void {
+    useStore.getState().toggleHidden();
+    rememberShowHidden(useStore.getState().showHidden);
+    persistConfig(() => snapshotConfig(currentThemeName()));
+  }
+
   /** Alt-drag donut: converts the dropped files and confirms in the status bar. */
   function convertDropped(paths: string[], target: string): void {
     void convertEntries(paths, target).then((reply) => {
@@ -1124,6 +1146,8 @@ export default function App() {
         path={activePath}
         homePath={homePath}
         editSignal={pathEditSignal}
+        showHidden={showHidden}
+        onToggleHidden={toggleHiddenFiles}
         onNavigate={(path) => void useStore.getState().loadDir(path)}
         onUp={() => void useStore.getState().goUp()}
         canUp={activePath !== "" && parentOf(activePath) !== null}

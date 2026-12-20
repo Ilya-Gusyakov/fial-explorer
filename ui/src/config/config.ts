@@ -26,6 +26,8 @@ export interface AppConfig {
   personalize: Record<string, string>;
   /** Column sort of the file list (name/size/modified + direction). */
   sort: SortState;
+  /** Show dot-files and entries with the Windows hidden attribute (Ctrl+H). */
+  showHidden: boolean;
 }
 
 export const DEFAULT_CONFIG: AppConfig = {
@@ -38,6 +40,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   acceptedPlugins: {},
   personalize: {},
   sort: DEFAULT_SORT,
+  showHidden: false,
 };
 
 function defaults(): AppConfig {
@@ -133,6 +136,7 @@ export async function loadAppConfig(): Promise<AppConfig> {
     acceptedPlugins: parseAcceptedPlugins(config.acceptedPlugins),
     personalize: parsePersonalize(config.personalize),
     sort: parseSort(config.sort),
+    showHidden: config.showHidden === true,
   };
 }
 
@@ -173,6 +177,13 @@ export function rememberSort(sort: SortState): void {
   storedSort = { ...sort };
 }
 
+/** Hidden-files toggle loaded at startup, carried into every save. */
+let storedShowHidden = false;
+
+export function rememberShowHidden(showHidden: boolean): void {
+  storedShowHidden = showHidden;
+}
+
 /** Full config snapshot for the current app state under the given theme. */
 export function snapshotConfig(theme: string): AppConfig {
   const { tabs, activeId } = useStore.getState();
@@ -187,6 +198,7 @@ export function snapshotConfig(theme: string): AppConfig {
     acceptedPlugins: { ...storedAcceptedPlugins },
     personalize: { ...storedPersonalize },
     sort: { ...storedSort },
+    showHidden: storedShowHidden,
   };
 }
 

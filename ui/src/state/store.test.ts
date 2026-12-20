@@ -110,6 +110,7 @@ beforeEach(() => {
     clipboard: null,
     activeOp: null,
     sort: { key: "name", descending: false },
+    showHidden: false,
     folderSizes: {},
     metaVersion: 0,
   });
@@ -340,7 +341,7 @@ describe("navigation", () => {
 
     await useStore.getState().activateEntry(entry("C:\\a\\sub", "dir"));
 
-    expect(listDir).toHaveBeenCalledWith("C:\\a\\sub", { sort: "name", descending: false });
+    expect(listDir).toHaveBeenCalledWith("C:\\a\\sub", { showHidden: false, sort: "name", descending: false });
     expect(tabPath(onlyTab())).toBe("C:\\a\\sub");
   });
 
@@ -360,7 +361,7 @@ describe("navigation", () => {
 
     await useStore.getState().goUp();
 
-    expect(listDir).toHaveBeenLastCalledWith("C:\\a", { sort: "name", descending: false });
+    expect(listDir).toHaveBeenLastCalledWith("C:\\a", { showHidden: false, sort: "name", descending: false });
     expect(tabPath(onlyTab())).toBe("C:\\a");
   });
 
@@ -459,7 +460,7 @@ describe("clipboard", () => {
       paths: ["C:\\src\\a.txt", "C:\\src\\b.txt"],
     });
     expect(useStore.getState().activeOp).toBeNull();
-    expect(listDir).toHaveBeenLastCalledWith("C:\\dst", { sort: "name", descending: false });
+    expect(listDir).toHaveBeenLastCalledWith("C:\\dst", { showHidden: false, sort: "name", descending: false });
   });
 
   it("paste with cut clears the clipboard after success", async () => {
@@ -514,7 +515,7 @@ describe("renameSelection", () => {
     await useStore.getState().renameSelection("new.txt");
 
     expect(renameEntry).toHaveBeenCalledExactlyOnceWith("C:\\a\\old.txt", "new.txt");
-    expect(listDir).toHaveBeenLastCalledWith("C:\\a", { sort: "name", descending: false });
+    expect(listDir).toHaveBeenLastCalledWith("C:\\a", { showHidden: false, sort: "name", descending: false });
   });
 
   it("does nothing without a selection", async () => {
@@ -726,6 +727,49 @@ describe("convertEntries", () => {
   });
 });
 
+describe("hidden files toggle", () => {
+  it("setShowHidden only changes the flag without relisting", () => {
+    useStore.getState().setShowHidden(true);
+
+    expect(useStore.getState().showHidden).toBe(true);
+    expect(listDir).not.toHaveBeenCalled();
+  });
+
+  it("toggleHidden relists the active tab with showHidden and clears selection", async () => {
+    seedTab({
+      path: "C:\\a",
+      entries: [entry("C:\\a\\visible.txt")],
+      selection: ["C:\\a\\visible.txt"],
+      anchor: "C:\\a\\visible.txt",
+      cursor: "C:\\a\\visible.txt",
+    });
+    listDir.mockResolvedValue([
+      entry("C:\\a\\visible.txt"),
+      entry("C:\\a\\.hidden"),
+    ]);
+
+    useStore.getState().toggleHidden();
+
+    expect(useStore.getState().showHidden).toBe(true);
+    expect(listDir).toHaveBeenCalledExactlyOnceWith("C:\\a", {
+      showHidden: true,
+      sort: "name",
+      descending: false,
+    });
+    await vi.waitFor(() =>
+      expect(useStore.getState().tabs[0]?.panes[0]?.entries).toHaveLength(2),
+    );
+    expect(selectSelection(useStore.getState())).toEqual([]);
+
+    useStore.getState().toggleHidden();
+    expect(listDir).toHaveBeenLastCalledWith("C:\\a", {
+      showHidden: false,
+      sort: "name",
+      descending: false,
+    });
+  });
+});
+
 describe("sort", () => {
   it("defaults to name ascending and passes the sort to listDir", async () => {
     listDir.mockResolvedValue([entry("C:\\a\\x.txt")]);
@@ -733,6 +777,7 @@ describe("sort", () => {
     await useStore.getState().openTab("C:\\a");
 
     expect(listDir).toHaveBeenCalledExactlyOnceWith("C:\\a", {
+      showHidden: false,
       sort: "name",
       descending: false,
     });
@@ -750,7 +795,7 @@ describe("sort", () => {
     useStore.getState().toggleSort("size");
 
     expect(useStore.getState().sort).toEqual({ key: "size", descending: true });
-    expect(listDir).toHaveBeenCalledWith("C:\\a", { sort: "size", descending: true });
+    expect(listDir).toHaveBeenCalledWith("C:\\a", { showHidden: false, sort: "size", descending: true });
     await vi.waitFor(() =>
       expect(useStore.getState().tabs[0]?.panes[0]?.entries).toEqual([]),
     );
@@ -966,7 +1011,7 @@ describe("navigating with no tabs", () => {
 
     await useStore.getState().loadDir("C:\\");
 
-    expect(listDir).toHaveBeenCalledExactlyOnceWith("C:\\", { sort: "name", descending: false });
+    expect(listDir).toHaveBeenCalledExactlyOnceWith("C:\\", { showHidden: false, sort: "name", descending: false });
     const state = useStore.getState();
     expect(state.tabs).toHaveLength(1);
     expect(tabPath(state.tabs[0]!)).toBe("C:\\");

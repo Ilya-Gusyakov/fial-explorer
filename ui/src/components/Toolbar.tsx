@@ -10,6 +10,9 @@ interface ToolbarProps {
   homePath?: string | null;
   /** Bumped by the Ctrl+L action to open the editable address field. */
   editSignal?: number;
+  /** Hidden entries are shown right now (the eye toggle is lit). */
+  showHidden?: boolean;
+  onToggleHidden?: () => void;
   /** Navigate to a crumb (an ancestor folder of the active path). */
   onNavigate: (path: string) => void;
   /** Go to the parent folder; disabled at a drive root. */
@@ -28,6 +31,8 @@ export function Toolbar({
   path,
   homePath = null,
   editSignal = 0,
+  showHidden = false,
+  onToggleHidden,
   onNavigate,
   onUp,
   canUp,
@@ -193,6 +198,41 @@ export function Toolbar({
         </nav>
       )}
       <div className="toolbar__actions">
+        <button
+          type="button"
+          className={showHidden ? "tool-btn tool-btn--on" : "tool-btn"}
+          data-tip="Скрытые файлы (Ctrl+H)"
+          aria-label="Показать скрытые"
+          aria-pressed={showHidden}
+          onClick={onToggleHidden}
+        >
+          <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
+            <path
+              d="M1.5 8s2.4-4 6.5-4 6.5 4 6.5 4-2.4 4-6.5 4S1.5 8 1.5 8Z"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.4"
+              strokeLinejoin="round"
+            />
+            <circle
+              cx="8"
+              cy="8"
+              r="1.9"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.4"
+            />
+            {!showHidden && (
+              <path
+                d="M2.6 13.4 13.4 2.6"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.4"
+                strokeLinecap="round"
+              />
+            )}
+          </svg>
+        </button>
         <button
           type="button"
           className="tool-btn"

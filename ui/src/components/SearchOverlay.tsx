@@ -146,6 +146,7 @@ function previewHint(kind: PreviewKind): string {
  * and tags for the rest of the word; an ordinary query appends meta hits after
  * the fuzzy results. The right column previews the active file or folder. */
 export function SearchOverlay({ open, root, onClose }: SearchOverlayProps) {
+  const showHidden = useStore((state) => state.showHidden);
   const [query, setQuery] = useState("");
   const [mode, setMode] = useState<SearchMode>("name");
   const [extText, setExtText] = useState("");
@@ -235,7 +236,11 @@ export function SearchOverlay({ open, root, onClose }: SearchOverlayProps) {
         if (!fresh()) {
           return;
         }
-        filterFiles(root, { extensions, maxResults: PRELIMINARY_MAX })
+        filterFiles(root, {
+          extensions,
+          maxResults: PRELIMINARY_MAX,
+          includeHidden: showHidden,
+        })
           .then((entries) => {
             if (!fresh()) {
               return;
@@ -277,7 +282,7 @@ export function SearchOverlay({ open, root, onClose }: SearchOverlayProps) {
         if (!fresh()) {
           return;
         }
-        searchContent(root, needle, { extensions })
+        searchContent(root, needle, { extensions, includeHidden: showHidden })
           .then((hits) => {
             if (!fresh()) {
               return;
@@ -343,7 +348,7 @@ export function SearchOverlay({ open, root, onClose }: SearchOverlayProps) {
         if (!fresh()) {
           return;
         }
-        fuzzySearch(root, needle)
+        fuzzySearch(root, needle, { includeHidden: showHidden })
           .then((reply) => {
             if (!fresh()) {
               return;
@@ -403,7 +408,7 @@ export function SearchOverlay({ open, root, onClose }: SearchOverlayProps) {
     return stopTimer;
     // `extKey` stands for `extensions`: the content search refetches only when
     // the parsed extension list changes, not on size/date filter tweaks.
-  }, [open, root, needle, tagQuery, mode, extKey, hasFilters]);
+  }, [open, root, needle, tagQuery, mode, extKey, hasFilters, showHidden]);
 
   // The rendered list is always filtered: size/date never need a backend ask.
   const visible = useMemo(() => {

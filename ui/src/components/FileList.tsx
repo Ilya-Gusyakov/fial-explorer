@@ -720,6 +720,7 @@ export function FileList({
                   (showCursor ? " cursor" : "") +
                   (isDropTarget ? " drop-target" : "") +
                   (isRenaming ? " renaming" : "") +
+                  (entry.hidden ? " row--hidden" : "") +
                   (cascadeDelay !== undefined ? " row--enter" : "")
                 }
                 draggable={!isRenaming}

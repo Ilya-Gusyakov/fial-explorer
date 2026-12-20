@@ -13,6 +13,7 @@ import {
   rememberAcceptedPlugins,
   rememberBookmarks,
   rememberPersonalize,
+  rememberShowHidden,
   rememberSort,
   snapshotConfig,
 } from "./config";
@@ -45,6 +46,7 @@ describe("loadAppConfig", () => {
       acceptedPlugins: {},
       personalize: {},
       sort: { key: "name", descending: false },
+      showHidden: false,
     });
   });
 
@@ -61,6 +63,7 @@ describe("loadAppConfig", () => {
       acceptedPlugins: {},
       personalize: {},
       sort: { key: "name", descending: false },
+      showHidden: false,
     });
   });
 
@@ -79,6 +82,7 @@ describe("loadAppConfig", () => {
       acceptedPlugins: {},
       personalize: {},
       sort: { key: "name", descending: false },
+      showHidden: false,
     });
   });
 
@@ -97,6 +101,7 @@ describe("loadAppConfig", () => {
       acceptedPlugins: {},
       personalize: {},
       sort: { key: "name", descending: false },
+      showHidden: false,
     });
   });
 
@@ -126,6 +131,24 @@ describe("loadAppConfig", () => {
     expect(saved.bookmarks).toEqual(["C:\\docs", "C:\\work"]);
 
     rememberBookmarks([]);
+  });
+});
+
+describe("showHidden", () => {
+  it("reads the flag from the config and falls back to false", async () => {
+    loadConfigMock.mockResolvedValue('{"version":1,"showHidden":true}');
+    await expect(loadAppConfig()).resolves.toMatchObject({ showHidden: true });
+
+    loadConfigMock.mockResolvedValue('{"version":1,"showHidden":"yes"}');
+    await expect(loadAppConfig()).resolves.toMatchObject({ showHidden: false });
+  });
+
+  it("remembers the flag in every snapshot", () => {
+    rememberShowHidden(true);
+    expect(snapshotConfig("glass-clear").showHidden).toBe(true);
+
+    rememberShowHidden(false);
+    expect(snapshotConfig("glass-clear").showHidden).toBe(false);
   });
 });
 

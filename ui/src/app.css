@@ -3558,6 +3558,20 @@ a:focus-visible {
   transition: none !important;
 }
 
+/* Hidden entries (shown only while the toggle is on) read one step quieter. */
+.row--hidden .file-icon,
+.row--hidden .col-name-text,
+.row--hidden .col-size,
+.row--hidden .col-date {
+  opacity: 0.62;
+}
+
+/* Toolbar toggle in its "on" state (hidden entries visible). */
+.tool-btn--on {
+  background: var(--fx-selection);
+  color: var(--fx-fg);
+}
+
 /* The system "reduce motion" switch wins over every intensity mode. */
 @media (prefers-reduced-motion: reduce) {
   *,
