@@ -241,3 +241,91 @@ describe("renameEntry", () => {
     });
   });
 });
+
+describe("queue hooks", () => {
+  it("runOp reports its opId before invoking the command", async () => {
+    const ids: number[] = [];
+    const promise = runOp("copy", "C:\\a", "C:\\b", undefined, (id) => ids.push(id));
+    await flush();
+
+    expect(ids).toEqual([opIdOf(0)]);
+
+    emit("fx://op-done", { opId: opIdOf(0), status: "done" });
+    await expect(promise).resolves.toBe("done");
+  });
+
+  it("runOps reports each source and forwards progress to hooks", async () => {
+    const starts: Array<[number, number, number, string]> = [];
+    const progress: Array<{
+      bytesDone: number;
+      bytesTotal: number | null;
+      current: string;
+    }> = [];
+    const promise = runOps("move", ["C:\\a\\1.txt", "C:\\a\\2.txt"], "C:\\b", {
+      onItemStart: (opId, index, total, src) => starts.push([opId, index, total, src]),
+      onProgress: (item) => progress.push(item),
+    });
+    await flush();
+
+    expect(starts).toEqual([[opIdOf(0), 1, 2, "C:\\a\\1.txt"]]);
+
+    emit("fx://op-progress", { opId: opIdOf(0), bytesDone: 1, bytesTotal: 2, current: "f1" });
+    emit("fx://op-done", { opId: opIdOf(0), status: "done" });
+    await flush();
+
+    expect(starts).toEqual([
+      [opIdOf(0), 1, 2, "C:\\a\\1.txt"],
+      [opIdOf(1), 2, 2, "C:\\a\\2.txt"],
+    ]);
+    expect(progress).toEqual([{ bytesDone: 1, bytesTotal: 2, current: "f1" }]);
+
+    emit("fx://op-done", { opId: opIdOf(1), status: "done" });
+    await expect(promise).resolves.toEqual(["done", "done"]);
+  });
+
+  it("runOps stops the queue when the current item is cancelled", async () => {
+    const starts: number[] = [];
+    const promise = runOps("copy", ["C:\\a\\1", "C:\\a\\2"], "C:\\b", {
+      onItemStart: (_opId, index) => starts.push(index),
+    });
+    await flush();
+
+    emit("fx://op-done", { opId: opIdOf(0), status: "cancelled" });
+
+    await expect(promise).resolves.toEqual(["cancelled"]);
+    expect(invokeMock).toHaveBeenCalledTimes(1);
+    expect(starts).toEqual([1]);
+  });
+
+  it("deleteEntries reports each path before deleting it", async () => {
+    const order: string[] = [];
+    invokeMock.mockImplementationOnce(async () => {
+      order.push("delete");
+      return undefined;
+    });
+    invokeMock.mockImplementationOnce(async () => {
+      order.push("delete");
+      return undefined;
+    });
+
+    await deleteEntries(["C:\\a", "C:\\b"], true, {
+      onItemStart: (index, total, path) => order.push(`${index}/${total}:${path}`),
+    });
+
+    expect(order).toEqual(["1/2:C:\\a", "delete", "2/2:C:\\b", "delete"]);
+  });
+
+  it("deleteEntries stops at the first failure", async () => {
+    const starts: number[] = [];
+    invokeMock.mockRejectedValueOnce(new Error("denied"));
+
+    await expect(
+      deleteEntries(["C:\\a", "C:\\b"], false, {
+        onItemStart: (index) => starts.push(index),
+      }),
+    ).rejects.toThrow("denied");
+
+    expect(invokeMock).toHaveBeenCalledTimes(1);
+    expect(starts).toEqual([1]);
+  });
+});

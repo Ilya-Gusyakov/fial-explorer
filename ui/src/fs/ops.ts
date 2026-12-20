@@ -40,6 +40,20 @@ export type ProgressCallback = (progress: {
   current: string;
 }) => void;
 
+/** Hooks of a queued copy/move (`runOps`): queue position and byte ticks. */
+export interface OpsHooks {
+  /** Called when a source starts, with the backend op id and 1-based index. */
+  onItemStart?: (opId: number, index: number, total: number, src: string) => void;
+  /** Progress of the source currently in flight (bytes of that source). */
+  onProgress?: ProgressCallback;
+}
+
+/** Hooks of a queued delete (`deleteEntries`): queue position only. */
+export interface DeleteHooks {
+  /** Called before `path` is removed, with its 1-based index and the total. */
+  onItemStart?: (index: number, total: number, path: string) => void;
+}
+
 let nextOpId = 0;
 
 /**
@@ -52,8 +66,10 @@ export async function runOp(
   src: string,
   dst: string,
   onProgress?: ProgressCallback,
+  onOpId?: (opId: number) => void,
 ): Promise<OpStatus> {
   const opId = ++nextOpId;
+  onOpId?.(opId);
   const unlisteners: Array<() => void> = [];
   const teardown = () => {
     for (const unlisten of unlisteners) {
@@ -108,7 +124,8 @@ export async function runOp(
   }
 }
 
-/** Runs the queue one entry at a time; the first failure aborts the rest.
+/** Runs the queue one entry at a time; the first failure aborts the rest and
+ * a cancelled item stops the queue before the next source starts.
  *
  * `dst` is the destination DIRECTORY: each source lands in it under its own
  * name, matching clipboard-paste semantics ("copy into folder").
@@ -117,20 +134,40 @@ export async function runOps(
   kind: "copy" | "move",
   srcs: string[],
   dst: string,
-  onProgress?: ProgressCallback,
+  hooks?: OpsHooks,
 ): Promise<OpStatus[]> {
   const statuses: OpStatus[] = [];
-  for (const src of srcs) {
+  for (let index = 0; index < srcs.length; index += 1) {
+    const src = srcs[index];
+    if (src === undefined) {
+      continue;
+    }
     const name = src.replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? src;
     const target = `${dst.replace(/[\\/]+$/, "")}\\${name}`;
-    statuses.push(await runOp(kind, src, target, onProgress));
+    const status = await runOp(kind, src, target, hooks?.onProgress, (opId) =>
+      hooks?.onItemStart?.(opId, index + 1, srcs.length, src),
+    );
+    statuses.push(status);
+    if (status === "cancelled") {
+      break;
+    }
   }
   return statuses;
 }
 
 /** Deletes entries one by one, through the recycle bin or permanently. */
-export async function deleteEntries(paths: string[], permanent: boolean): Promise<void> {
-  for (const path of paths) {
+export async function deleteEntries(
+  paths: string[],
+  permanent: boolean,
+  hooks?: DeleteHooks,
+): Promise<void> {
+  const total = paths.length;
+  for (let index = 0; index < total; index += 1) {
+    const path = paths[index];
+    if (path === undefined) {
+      continue;
+    }
+    hooks?.onItemStart?.(index + 1, total, path);
     await deletePath(path, permanent);
   }
 }

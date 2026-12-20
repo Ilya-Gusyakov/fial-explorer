@@ -3602,6 +3602,305 @@ a:focus-visible {
   color: var(--fx-fg);
 }
 
+/* Floating operation panel (OpPanel.tsx): bottom-right glass card reporting
+ * the running copy/move/delete queue and its outcome. */
+.op-panel {
+  position: fixed;
+  right: 18px;
+  bottom: 46px;
+  z-index: 55;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  width: min(340px, calc(100vw - 36px));
+  padding: 12px 14px 11px;
+  overflow: hidden;
+  border: 1px solid var(--fx-glass-border);
+  border-radius: var(--fx-radius-lg);
+  background: var(--fx-glass-bg-strong);
+  backdrop-filter: var(--fx-glass-filter);
+  box-shadow: var(--fx-glass-shadow), inset 0 1px 0 var(--fx-glass-highlight);
+  color: var(--fx-fg);
+  animation: fx-op-panel-in 260ms var(--fx-ease-out) both;
+  transition:
+    border-color 220ms var(--fx-ease-smooth),
+    box-shadow 240ms var(--fx-ease-out);
+}
+
+.op-panel::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--fx-accent) 75%, transparent),
+    transparent
+  );
+  opacity: 0.85;
+  pointer-events: none;
+}
+
+@keyframes fx-op-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.op-panel__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.op-panel__icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--fx-accent) 16%, transparent);
+  color: var(--fx-accent);
+  transition: background-color 200ms var(--fx-ease-smooth), color 200ms var(--fx-ease-smooth);
+}
+
+.op-panel[data-kind="delete"] .op-panel__icon {
+  background: color-mix(in srgb, var(--fx-color-red) 16%, transparent);
+  color: var(--fx-color-red);
+}
+
+.op-panel__text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  flex: 1;
+  min-width: 0;
+}
+
+.op-panel__title {
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  line-height: 1.25;
+}
+
+.op-panel__name {
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--fx-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.op-panel__count {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--fx-fg) 7%, transparent);
+  color: var(--fx-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.op-panel__cancel {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  border: 1px solid var(--fx-glass-border);
+  border-radius: var(--fx-radius);
+  background: transparent;
+  color: var(--fx-fg);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition:
+    background-color 160ms var(--fx-ease-smooth),
+    border-color 160ms var(--fx-ease-smooth),
+    color 160ms var(--fx-ease-smooth),
+    transform 200ms var(--fx-ease-spring);
+}
+
+.op-panel__cancel:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--fx-fg) 9%, transparent);
+  border-color: color-mix(in srgb, var(--fx-accent) 45%, var(--fx-glass-border));
+}
+
+.op-panel__cancel:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.op-panel__cancel:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.op-panel__bar {
+  position: relative;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--fx-accent) 13%, transparent);
+}
+
+.op-panel[data-kind="delete"] .op-panel__bar {
+  background: color-mix(in srgb, var(--fx-color-red) 13%, transparent);
+}
+
+.op-panel__fill {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--fx-accent) 55%, transparent),
+    var(--fx-accent)
+  );
+  box-shadow: 0 0 12px color-mix(in srgb, var(--fx-accent) 45%, transparent);
+  transition: width 260ms var(--fx-ease-out);
+}
+
+.op-panel[data-kind="delete"] .op-panel__fill {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--fx-color-red) 55%, transparent),
+    var(--fx-color-red)
+  );
+  box-shadow: 0 0 12px color-mix(in srgb, var(--fx-color-red) 40%, transparent);
+}
+
+.op-panel__bar--indeterminate .op-panel__fill {
+  width: 34% !important;
+  animation: fx-bar-slide 1.35s var(--fx-ease-smooth) infinite;
+}
+
+.op-panel__meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 11.5px;
+  line-height: 1.3;
+  color: var(--fx-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.op-panel__detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.op-panel__percent {
+  flex-shrink: 0;
+  color: var(--fx-fg);
+  font-weight: 600;
+}
+
+/* Finished states: accent turns green on success, red on failure, muted on cancel. */
+.op-panel--done {
+  border-color: color-mix(in srgb, var(--fx-color-green) 45%, var(--fx-glass-border));
+}
+
+.op-panel--done::before {
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--fx-color-green) 75%, transparent),
+    transparent
+  );
+}
+
+.op-panel--done .op-panel__icon {
+  background: color-mix(in srgb, var(--fx-color-green) 18%, transparent);
+  color: var(--fx-color-green);
+}
+
+.op-panel--done .op-panel__bar {
+  background: color-mix(in srgb, var(--fx-color-green) 14%, transparent);
+}
+
+.op-panel--done .op-panel__fill {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--fx-color-green) 55%, transparent),
+    var(--fx-color-green)
+  );
+  box-shadow: 0 0 12px color-mix(in srgb, var(--fx-color-green) 40%, transparent);
+}
+
+.op-panel--error {
+  border-color: color-mix(in srgb, var(--fx-color-red) 55%, var(--fx-glass-border));
+}
+
+.op-panel--error::before {
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--fx-color-red) 80%, transparent),
+    transparent
+  );
+}
+
+.op-panel--error .op-panel__icon {
+  background: color-mix(in srgb, var(--fx-color-red) 18%, transparent);
+  color: var(--fx-color-red);
+}
+
+.op-panel--error .op-panel__bar {
+  background: color-mix(in srgb, var(--fx-color-red) 14%, transparent);
+}
+
+.op-panel--error .op-panel__fill {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--fx-color-red) 55%, transparent),
+    var(--fx-color-red)
+  );
+  box-shadow: 0 0 12px color-mix(in srgb, var(--fx-color-red) 40%, transparent);
+}
+
+.op-panel--error .op-panel__detail {
+  color: color-mix(in srgb, var(--fx-color-red) 75%, var(--fx-fg));
+}
+
+.op-panel--cancelled {
+  border-color: var(--fx-glass-border);
+}
+
+.op-panel--cancelled::before {
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--fx-muted) 55%, transparent),
+    transparent
+  );
+  opacity: 0.6;
+}
+
+.op-panel--cancelled .op-panel__icon {
+  background: color-mix(in srgb, var(--fx-muted) 16%, transparent);
+  color: var(--fx-muted);
+}
+
+.op-panel--cancelled .op-panel__bar {
+  background: color-mix(in srgb, var(--fx-muted) 14%, transparent);
+}
+
+.op-panel--cancelled .op-panel__fill {
+  background: color-mix(in srgb, var(--fx-muted) 70%, transparent);
+  box-shadow: none;
+}
+
 /* The system "reduce motion" switch wins over every intensity mode. */
 @media (prefers-reduced-motion: reduce) {
   *,

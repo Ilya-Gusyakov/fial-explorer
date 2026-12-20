@@ -8,6 +8,7 @@
 import { create } from "zustand";
 
 import {
+  cancelOp,
   convertFiles,
   dirSizes,
   listDir,
@@ -17,8 +18,9 @@ import {
   type SortKey,
   type StartupTarget,
 } from "../fs/api";
-import { renameEntry, runOps } from "../fs/ops";
+import { deleteEntries, renameEntry, runOps, type OpsHooks } from "../fs/ops";
 import { PERSONALIZE_PATH } from "../personalize/personalize";
+import { baseNameOf, type OpJob, type OpState } from "./opJob";
 import { DEFAULT_SORT, nextSort, sortOptions, type SortState } from "./sort";
 import {
   droppablePaths,
@@ -58,19 +60,12 @@ export interface Clipboard {
   paths: string[];
 }
 
-export interface ActiveOp {
-  opId: number;
-  bytesDone: number;
-  bytesTotal: number | null;
-  current: string;
-}
-
 interface ExplorerState {
   tabs: Tab[];
   activeId: string | null;
   clipboard: Clipboard | null;
-  /** Progress of the transfer currently reported by the backend events. */
-  activeOp: ActiveOp | null;
+  /** Copy/move/delete job in flight (then its outcome until the panel fades). */
+  opJob: OpJob | null;
   /** File list column sort (name/size/modified, ascending/descending). */
   sort: SortState;
   /** Show dot-files and Windows hidden-attribute entries in listings. */
@@ -140,7 +135,11 @@ interface ExplorerState {
   setSort(sort: SortState): void;
   /** Column header click: advances the sort and relists the active tab. */
   toggleSort(key: SortKey): void;
-  setOpProgress(op: ActiveOp | null): void;
+  /** Deletes `paths` sequentially (through the bin unless `permanent`),
+   * reporting queue progress through `opJob`; rethrows a failure. */
+  deletePaths(paths: string[], permanent: boolean): Promise<void>;
+  /** Asks the backend to stop the running transfer of the current job. */
+  cancelOpJob(): void;
   /** Surfaces an operation failure on the active pane for the UI to show. */
   setError(message: string): void;
   /** Marks an entry-meta change (note, color, tags) for live meta views. */
@@ -430,6 +429,97 @@ export const useStore = create<ExplorerState>()((set, get) => {
   const sizeRequests = new Map<string, number>();
   let nextSizeToken = 0;
 
+  // Operation jobs (copy/move/delete): a counter for job ids and the timer
+  // hiding the finished job after its outcome was shown for a moment.
+  let nextOpJobId = 0;
+  let opJobTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function clearOpJobTimer(): void {
+    if (opJobTimer !== null) {
+      clearTimeout(opJobTimer);
+      opJobTimer = null;
+    }
+  }
+
+  /** Patches the job with `id`; stale callbacks of older jobs are ignored. */
+  function patchOpJob(id: number, patch: Partial<OpJob>): void {
+    set((current) =>
+      current.opJob !== null && current.opJob.id === id
+        ? { opJob: { ...current.opJob, ...patch } }
+        : {},
+    );
+  }
+
+  function startOpJob(job: {
+    kind: OpJob["kind"];
+    permanent?: boolean;
+    paths: string[];
+  }): number {
+    clearOpJobTimer();
+    const id = ++nextOpJobId;
+    const first = job.paths[0] ?? "";
+    set({
+      opJob: {
+        id,
+        kind: job.kind,
+        permanent: job.permanent === true,
+        index: 1,
+        count: job.paths.length,
+        name: baseNameOf(first),
+        path: first,
+        bytesDone: 0,
+        bytesTotal: null,
+        opId: null,
+        cancelling: false,
+        state: "running",
+      },
+    });
+    return id;
+  }
+
+  /** Marks the job finished; the panel shows the outcome briefly, then hides. */
+  function finishOpJob(id: number, state: OpState, error?: string): void {
+    const job = get().opJob;
+    if (job === null || job.id !== id) {
+      return;
+    }
+    clearOpJobTimer();
+    set({ opJob: { ...job, state, error, cancelling: false } });
+    opJobTimer = setTimeout(
+      () => {
+        opJobTimer = null;
+        set((current) =>
+          current.opJob !== null && current.opJob.id === id ? { opJob: null } : {},
+        );
+      },
+      state === "error" ? 2400 : 900,
+    );
+  }
+
+  /** Hooks feeding queue position and byte ticks of a transfer into `opJob`. */
+  function queueHooks(id: number): OpsHooks {
+    return {
+      onItemStart: (opId, index, total, src) => {
+        patchOpJob(id, {
+          opId,
+          index,
+          count: total,
+          name: baseNameOf(src),
+          path: src,
+          bytesDone: 0,
+          bytesTotal: null,
+          cancelling: false,
+        });
+      },
+      onProgress: (progress) => {
+        patchOpJob(id, {
+          bytesDone: progress.bytesDone,
+          bytesTotal: progress.bytesTotal,
+        });
+      },
+    };
+  }
+
   /** Cached folders whose size changes when something inside `dirs` changes:
    * the directories themselves plus every ancestor that is already cached. */
   function affectedSizes(dirs: string[]): string[] {
@@ -455,7 +545,7 @@ export const useStore = create<ExplorerState>()((set, get) => {
     tabs: [],
     activeId: null,
     clipboard: null,
-    activeOp: null,
+    opJob: null,
     sort: { ...DEFAULT_SORT },
     showHidden: false,
     folderSizes: {},
@@ -898,17 +988,22 @@ export const useStore = create<ExplorerState>()((set, get) => {
       }
 
       const kind = clipboard.mode === "copy" ? "copy" : "move";
+      const jobId = startOpJob({ kind, paths: clipboard.paths });
+      let outcome: OpState = "done";
       let failure: string | null = null;
       try {
-        await runOps(kind, clipboard.paths, dst);
-        // A cut-paste consumes the clipboard, a copy-paste keeps it for re-use.
-        if (clipboard.mode === "cut") {
+        const statuses = await runOps(kind, clipboard.paths, dst, queueHooks(jobId));
+        if (statuses.includes("cancelled")) {
+          outcome = "cancelled";
+        } else if (clipboard.mode === "cut") {
+          // A cut-paste consumes the clipboard, a copy-paste keeps it for re-use.
           set({ clipboard: null });
         }
       } catch (error) {
+        outcome = "error";
         failure = String(error);
       } finally {
-        set({ activeOp: null });
+        finishOpJob(jobId, outcome, failure ?? undefined);
         const touched = new Set<string>([dst]);
         for (const path of clipboard.paths) {
           const parent = parentOf(path);
@@ -937,13 +1032,20 @@ export const useStore = create<ExplorerState>()((set, get) => {
       if (moving.length === 0) {
         return;
       }
+      const kind = mode === "copy" ? "copy" : "move";
+      const jobId = startOpJob({ kind, paths: moving });
+      let outcome: OpState = "done";
       let failure: string | null = null;
       try {
-        await runOps(mode === "copy" ? "copy" : "move", moving, dst);
+        const statuses = await runOps(kind, moving, dst, queueHooks(jobId));
+        if (statuses.includes("cancelled")) {
+          outcome = "cancelled";
+        }
       } catch (error) {
+        outcome = "error";
         failure = String(error);
       } finally {
-        set({ activeOp: null });
+        finishOpJob(jobId, outcome, failure ?? undefined);
       }
       const dirs = new Set<string>([dst]);
       for (const path of moving) {
@@ -957,6 +1059,54 @@ export const useStore = create<ExplorerState>()((set, get) => {
       if (failure !== null) {
         setPane({ error: failure });
       }
+    },
+
+    deletePaths: async (paths, permanent) => {
+      if (paths.length === 0) {
+        return;
+      }
+      const targets = [...paths];
+      const jobId = startOpJob({ kind: "delete", permanent, paths: targets });
+      let outcome: OpState = "done";
+      let failure: string | undefined;
+      try {
+        await deleteEntries(targets, permanent, {
+          onItemStart: (index, total, src) => {
+            patchOpJob(jobId, {
+              index,
+              count: total,
+              name: baseNameOf(src),
+              path: src,
+              bytesDone: 0,
+              bytesTotal: null,
+            });
+          },
+        });
+      } catch (error) {
+        outcome = "error";
+        failure = String(error);
+        throw error;
+      } finally {
+        finishOpJob(jobId, outcome, failure);
+      }
+    },
+
+    cancelOpJob: () => {
+      const job = get().opJob;
+      if (
+        job === null ||
+        job.opId === null ||
+        job.cancelling ||
+        job.state !== "running"
+      ) {
+        return;
+      }
+      const opId = job.opId;
+      patchOpJob(job.id, { cancelling: true });
+      void cancelOp(opId).catch((error: unknown) => {
+        console.error("fx_cancel_op failed", error);
+        patchOpJob(job.id, { cancelling: false });
+      });
     },
 
     convertEntries: async (paths, target) => {
@@ -1052,10 +1202,6 @@ export const useStore = create<ExplorerState>()((set, get) => {
             );
           });
       }
-    },
-
-    setOpProgress: (op) => {
-      set({ activeOp: op });
     },
 
     setError: (message) => {

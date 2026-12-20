@@ -10,6 +10,7 @@ import {
   visibleEntries,
   type Pane,
 } from "./store";
+import type { DeleteHooks, OpsHooks, OpStatus } from "../fs/ops";
 import type { Entry } from "../fs/api";
 
 vi.mock("../fs/api", () => ({
@@ -17,6 +18,7 @@ vi.mock("../fs/api", () => ({
   openEntry: vi.fn(),
   convertFiles: vi.fn(),
   dirSizes: vi.fn(),
+  cancelOp: vi.fn(),
 }));
 
 vi.mock("../fs/ops", () => ({
@@ -25,8 +27,10 @@ vi.mock("../fs/ops", () => ({
   renameEntry: vi.fn(),
 }));
 
-const { listDir, openEntry, convertFiles, dirSizes } = vi.mocked(await import("../fs/api"));
-const { runOps, renameEntry } = vi.mocked(await import("../fs/ops"));
+const { listDir, openEntry, convertFiles, dirSizes, cancelOp } = vi.mocked(
+  await import("../fs/api"),
+);
+const { runOps, deleteEntries, renameEntry } = vi.mocked(await import("../fs/ops"));
 
 function entry(path: string, kind: Entry["kind"] = "file"): Entry {
   return {
@@ -98,6 +102,10 @@ beforeEach(() => {
   listDir.mockResolvedValue([]);
   runOps.mockReset();
   runOps.mockResolvedValue([]);
+  deleteEntries.mockReset();
+  deleteEntries.mockResolvedValue(undefined);
+  cancelOp.mockReset();
+  cancelOp.mockResolvedValue(undefined);
   convertFiles.mockReset();
   convertFiles.mockResolvedValue({ converted: [], failed: [] });
   dirSizes.mockReset();
@@ -108,7 +116,7 @@ beforeEach(() => {
     tabs: [],
     activeId: null,
     clipboard: null,
-    activeOp: null,
+    opJob: null,
     sort: { key: "name", descending: false },
     showHidden: false,
     folderSizes: {},
@@ -454,12 +462,18 @@ describe("clipboard", () => {
       "copy",
       ["C:\\src\\a.txt", "C:\\src\\b.txt"],
       "C:\\dst",
+      expect.any(Object),
     );
     expect(useStore.getState().clipboard).toEqual({
       mode: "copy",
       paths: ["C:\\src\\a.txt", "C:\\src\\b.txt"],
     });
-    expect(useStore.getState().activeOp).toBeNull();
+    expect(useStore.getState().opJob).toMatchObject({
+      kind: "copy",
+      state: "done",
+      count: 2,
+      name: "a.txt",
+    });
     expect(listDir).toHaveBeenLastCalledWith("C:\\dst", { showHidden: false, sort: "name", descending: false });
   });
 
@@ -470,7 +484,12 @@ describe("clipboard", () => {
 
     await useStore.getState().paste();
 
-    expect(runOps).toHaveBeenCalledExactlyOnceWith("move", ["C:\\src\\a.txt"], "C:\\dst");
+    expect(runOps).toHaveBeenCalledExactlyOnceWith(
+      "move",
+      ["C:\\src\\a.txt"],
+      "C:\\dst",
+      expect.any(Object),
+    );
     expect(useStore.getState().clipboard).toBeNull();
   });
 
@@ -502,7 +521,10 @@ describe("clipboard", () => {
     await useStore.getState().paste();
 
     expect(selectError(useStore.getState())).toContain("disk full");
-    expect(useStore.getState().activeOp).toBeNull();
+    expect(useStore.getState().opJob).toMatchObject({
+      state: "error",
+      error: expect.stringContaining("disk full"),
+    });
   });
 });
 
@@ -561,12 +583,13 @@ describe("dropEntries", () => {
       "move",
       ["C:\\a\\x.txt"],
       "C:\\a\\sub",
+      expect.any(Object),
     );
     // The pane showing the source folder gets relisted (the destination is
     // not open in this tab, so only the source pane is refreshed).
     const calls = listDir.mock.calls.map((call) => call[0]);
     expect(calls).toContain("C:\\a");
-    expect(useStore.getState().activeOp).toBeNull();
+    expect(useStore.getState().opJob).toMatchObject({ kind: "move", state: "done" });
     expect(selectSelection(useStore.getState())).toEqual([]);
   });
 
@@ -580,6 +603,7 @@ describe("dropEntries", () => {
       "copy",
       ["C:\\a\\x.txt"],
       "D:\\backup",
+      expect.any(Object),
     );
   });
 
@@ -607,7 +631,7 @@ describe("dropEntries", () => {
     await useStore.getState().dropEntries(["C:\\a\\x.txt"], "D:\\dst", "copy");
 
     expect(selectError(useStore.getState())).toContain("disk full");
-    expect(useStore.getState().activeOp).toBeNull();
+    expect(useStore.getState().opJob).toMatchObject({ state: "error" });
   });
 
   it("updates a destination pane living in another tab", async () => {
@@ -813,22 +837,170 @@ describe("sort", () => {
   });
 });
 
-describe("activeOp", () => {
-  it("tracks and clears the running operation", () => {
-    useStore
-      .getState()
-      .setOpProgress({ opId: 3, bytesDone: 1, bytesTotal: 2, current: "f1" });
-
-    expect(useStore.getState().activeOp).toEqual({
-      opId: 3,
-      bytesDone: 1,
-      bytesTotal: 2,
-      current: "f1",
+describe("opJob", () => {
+  it("reports queue position and byte ticks while a paste runs", async () => {
+    await useStore.getState().openTab("C:\\dst");
+    useStore.setState({
+      clipboard: { mode: "copy", paths: ["C:\\src\\a.txt", "C:\\src\\b.txt"] },
+    });
+    let hooks: OpsHooks | undefined;
+    let settle: (statuses: OpStatus[]) => void = () => {};
+    runOps.mockImplementationOnce((_kind, _srcs, _dst, next) => {
+      hooks = next;
+      return new Promise<OpStatus[]>((resolve) => {
+        settle = resolve;
+      });
     });
 
-    useStore.getState().setOpProgress(null);
+    const running = useStore.getState().paste();
+    expect(useStore.getState().opJob).toMatchObject({
+      kind: "copy",
+      permanent: false,
+      index: 1,
+      count: 2,
+      name: "a.txt",
+      path: "C:\\src\\a.txt",
+      bytesDone: 0,
+      bytesTotal: null,
+      opId: null,
+      cancelling: false,
+      state: "running",
+    });
 
-    expect(useStore.getState().activeOp).toBeNull();
+    hooks?.onItemStart?.(11, 2, 2, "C:\\src\\b.txt");
+    expect(useStore.getState().opJob).toMatchObject({
+      opId: 11,
+      index: 2,
+      count: 2,
+      name: "b.txt",
+      path: "C:\\src\\b.txt",
+    });
+
+    hooks?.onProgress?.({ bytesDone: 5, bytesTotal: 20, current: "C:\\src\\b.txt" });
+    expect(useStore.getState().opJob).toMatchObject({ bytesDone: 5, bytesTotal: 20 });
+
+    settle(["done", "done"]);
+    await running;
+    expect(useStore.getState().opJob).toMatchObject({ state: "done", opId: 11 });
+  });
+
+  it("marks a cancelled queue and keeps the cut clipboard", async () => {
+    await useStore.getState().openTab("C:\\dst");
+    useStore.setState({ clipboard: { mode: "cut", paths: ["C:\\src\\a.txt"] } });
+    runOps.mockResolvedValueOnce(["cancelled"]);
+
+    await useStore.getState().paste();
+
+    expect(useStore.getState().opJob).toMatchObject({ state: "cancelled" });
+    expect(useStore.getState().clipboard).toEqual({
+      mode: "cut",
+      paths: ["C:\\src\\a.txt"],
+    });
+  });
+
+  it("cancelOpJob asks the backend once to stop the running transfer", async () => {
+    await useStore.getState().openTab("C:\\dst");
+    useStore.setState({ clipboard: { mode: "copy", paths: ["C:\\src\\big.mkv"] } });
+    let hooks: OpsHooks | undefined;
+    let settle: (statuses: OpStatus[]) => void = () => {};
+    runOps.mockImplementationOnce((_kind, _srcs, _dst, next) => {
+      hooks = next;
+      return new Promise<OpStatus[]>((resolve) => {
+        settle = resolve;
+      });
+    });
+    const running = useStore.getState().paste();
+    hooks?.onItemStart?.(42, 1, 1, "C:\\src\\big.mkv");
+
+    useStore.getState().cancelOpJob();
+
+    expect(useStore.getState().opJob).toMatchObject({ cancelling: true, opId: 42 });
+    expect(cancelOp).toHaveBeenCalledExactlyOnceWith(42);
+
+    // A second click while cancelling does not ask again.
+    useStore.getState().cancelOpJob();
+    expect(cancelOp).toHaveBeenCalledTimes(1);
+
+    settle(["cancelled"]);
+    await running;
+    expect(useStore.getState().opJob).toMatchObject({
+      state: "cancelled",
+      cancelling: false,
+    });
+  });
+
+  it("deletePaths reports each item and surfaces failures", async () => {
+    let itemStart: DeleteHooks["onItemStart"];
+    let fail: (error: Error) => void = () => {};
+    deleteEntries.mockImplementationOnce((_paths, _permanent, next) => {
+      itemStart = next?.onItemStart;
+      return new Promise<void>((_resolve, reject) => {
+        fail = reject;
+      });
+    });
+
+    const deleting = useStore.getState().deletePaths(
+      ["C:\\a\\one.txt", "C:\\a\\two.txt"],
+      true,
+    );
+    expect(useStore.getState().opJob).toMatchObject({
+      kind: "delete",
+      permanent: true,
+      index: 1,
+      count: 2,
+      name: "one.txt",
+      path: "C:\\a\\one.txt",
+      opId: null,
+      state: "running",
+    });
+
+    itemStart?.(2, 2, "C:\\a\\two.txt");
+    expect(useStore.getState().opJob).toMatchObject({
+      index: 2,
+      name: "two.txt",
+      path: "C:\\a\\two.txt",
+    });
+
+    fail(new Error("locked"));
+    await expect(deleting).rejects.toThrow("locked");
+    expect(useStore.getState().opJob).toMatchObject({
+      state: "error",
+      error: expect.stringContaining("locked"),
+    });
+  });
+
+  it("deletePaths finishes done and ignores empty lists", async () => {
+    await useStore.getState().deletePaths([], false);
+    expect(deleteEntries).not.toHaveBeenCalled();
+
+    await useStore.getState().deletePaths(["C:\\a\\one.txt"], false);
+
+    expect(deleteEntries).toHaveBeenCalledExactlyOnceWith(
+      ["C:\\a\\one.txt"],
+      false,
+      expect.any(Object),
+    );
+    expect(useStore.getState().opJob).toMatchObject({
+      kind: "delete",
+      permanent: false,
+      state: "done",
+      count: 1,
+      name: "one.txt",
+    });
+  });
+
+  it("hides the finished job after showing its outcome", async () => {
+    vi.useFakeTimers();
+    try {
+      await useStore.getState().deletePaths(["C:\\a\\one.txt"], false);
+      expect(useStore.getState().opJob).not.toBeNull();
+
+      await vi.advanceTimersByTimeAsync(900);
+
+      expect(useStore.getState().opJob).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
@@ -953,6 +1125,7 @@ describe("split navigation", () => {
       "copy",
       ["C:\\src\\a.txt"],
       "C:\\other",
+      expect.any(Object),
     );
   });
 });

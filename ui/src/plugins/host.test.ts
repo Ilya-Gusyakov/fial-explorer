@@ -39,7 +39,7 @@ beforeEach(() => {
   registerMock.mockClear();
   unregisterMock.mockClear();
   emitMock.mockClear();
-  useStore.setState({ tabs: [], activeId: null, clipboard: null, activeOp: null });
+  useStore.setState({ tabs: [], activeId: null, clipboard: null, opJob: null });
 });
 
 describe("rescanPlugins", () => {

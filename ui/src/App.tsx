@@ -47,13 +47,13 @@ import { Toolbar } from "./components/Toolbar";
 import { startupOverrides, serializeIni } from "./hotkeys/ini";
 import { previewKind } from "./preview/kind";
 import { FileList } from "./components/FileList";
+import { OpPanel } from "./components/OpPanel";
 import { PreviewPane } from "./components/PreviewPane";
 import { SearchOverlay } from "./components/SearchOverlay";
 import { Tabs } from "./components/Tabs";
 import { TitleBar } from "./components/TitleBar";
 import { TooltipLayer } from "./components/TooltipLayer";
 import {
-  cancelOp,
   clipboardRead,
   clipboardWrite,
   createDir,
@@ -62,7 +62,6 @@ import {
   openNewWindow,
   OP_DONE_EVENT,
   OP_ERROR_EVENT,
-  OP_PROGRESS_EVENT,
   revealPath,
   saveHotkeys,
   shellContextMenu,
@@ -79,14 +78,8 @@ import {
   buildTextMenu,
   type MenuItem,
 } from "./menu/menu";
-import {
-  deleteEntries,
-  type OpDoneEvent,
-  type OpErrorEvent,
-  type OpProgressInfo,
-} from "./fs/ops";
+import { type OpDoneEvent, type OpErrorEvent } from "./fs/ops";
 import { useKeymap } from "./keyboard/useKeymap";
-import { formatSize } from "./format";
 import { acceptPlugin, registerRescanCommand, rescanPlugins, setReviewBridge, startPluginEvents } from "./plugins/host";
 import type { PluginRescanInfo } from "./plugins/bridge";
 import { ACTION_DEFAULTS, resolveChords } from "./settings/actions";
@@ -100,7 +93,6 @@ import {
   selectSelection,
   useStore,
   visibleEntries,
-  type ActiveOp,
 } from "./state/store";
 import "./app.css";
 
@@ -123,14 +115,7 @@ interface MenuState {
   target: MenuTarget;
 }
 
-/** Human-readable line for the status bar during a transfer. */
-function opProgressText(op: ActiveOp): string {
-  const done = formatSize(op.bytesDone, "file");
-  const total = op.bytesTotal === null ? "?" : formatSize(op.bytesTotal, "file");
-  return `${done} из ${total} — ${op.current}`;
-}
-
-const COMMAND_RUNNERS: Record<string, () => void> = {
+/** Human-readable line for the status bar during a transfer. */const COMMAND_RUNNERS: Record<string, () => void> = {
   "theme.toggle": () => {
     run("theme.toggle");
   },
@@ -169,7 +154,6 @@ export default function App() {
   const clearSelection = useStore((state) => state.clearSelection);
   const selectNext = useStore((state) => state.selectNext);
   const selectPrev = useStore((state) => state.selectPrev);
-  const activeOp = useStore((state) => state.activeOp);
   const copySelection = useStore((state) => state.copySelection);
   const cutSelection = useStore((state) => state.cutSelection);
   const paste = useStore((state) => state.paste);
@@ -658,35 +642,17 @@ export default function App() {
     };
   }, []);
 
-  // Operation events drive the status bar: progress ticks update it, done or
-  // error clears it once the reported operation reaches a terminal state.
+  // A settled transfer changed the disk usage; drive tooltips read it.
   useEffect(() => {
     const disposers: Array<() => void> = [];
-
-    function clearOpIfCurrent(opId: number): void {
-      const activeOp = useStore.getState().activeOp;
-      if (activeOp === null || activeOp.opId === opId) {
-        useStore.getState().setOpProgress(null);
-      }
-    }
-
     void (async () => {
       disposers.push(
-        await listen<OpProgressInfo>(OP_PROGRESS_EVENT, (event) => {
-          const { opId, bytesDone, bytesTotal, current } = event.payload;
-          useStore.getState().setOpProgress({ opId, bytesDone, bytesTotal, current });
-        }),
-      );
-      disposers.push(
-        await listen<OpDoneEvent>(OP_DONE_EVENT, (event) => {
-          clearOpIfCurrent(event.payload.opId);
-          // A settled transfer changed the disk usage; drive tooltips read it.
+        await listen<OpDoneEvent>(OP_DONE_EVENT, () => {
           refreshDrives();
         }),
       );
       disposers.push(
-        await listen<OpErrorEvent>(OP_ERROR_EVENT, (event) => {
-          clearOpIfCurrent(event.payload.opId);
+        await listen<OpErrorEvent>(OP_ERROR_EVENT, () => {
           refreshDrives();
         }),
       );
@@ -1041,7 +1007,7 @@ export default function App() {
     }
     let failure: string | null = null;
     try {
-      await deleteEntries([...paths], permanent);
+      await useStore.getState().deletePaths([...paths], permanent);
     } catch (err) {
       failure = String(err);
     }
@@ -1308,51 +1274,17 @@ export default function App() {
             {toast}
           </span>
         )}
-        {activeOp === null ? (
-          <span className="statusbar__count">
-            {isPersonalize
-              ? "Персонализация"
-              : isHome
-                ? "Домой — обзор системы"
-                : filterActive
-                  ? `Показано: ${visibleCount} из ${entries.length}${selection.length > 0 ? ` · выделено: ${selection.length}` : ""}`
-                  : `Записей: ${entries.length}${selection.length > 0 ? ` · выделено: ${selection.length}` : ""}`}
-          </span>
-        ) : (
-          <>
-            <span className="statusbar__op" data-tip={activeOp.current}>
-              {opProgressText(activeOp)}
-            </span>
-            <button
-              type="button"
-              className="statusbar__cancel"
-              onClick={() => void cancelOp(activeOp.opId)}
-            >
-              Отмена
-            </button>
-          </>
-        )}
-        {activeOp !== null && (
-          <div
-            className={
-              activeOp.bytesTotal === null || activeOp.bytesTotal <= 0
-                ? "op-bar op-bar--indeterminate"
-                : "op-bar"
-            }
-            aria-hidden="true"
-          >
-            <span
-              className="op-bar__fill"
-              style={{
-                width:
-                  activeOp.bytesTotal !== null && activeOp.bytesTotal > 0
-                    ? `${Math.min(100, Math.round((activeOp.bytesDone / activeOp.bytesTotal) * 100))}%`
-                    : undefined,
-              }}
-            />
-          </div>
-        )}
+        <span className="statusbar__count">
+          {isPersonalize
+            ? "Персонализация"
+            : isHome
+              ? "Домой — обзор системы"
+              : filterActive
+                ? `Показано: ${visibleCount} из ${entries.length}${selection.length > 0 ? ` · выделено: ${selection.length}` : ""}`
+                : `Записей: ${entries.length}${selection.length > 0 ? ` · выделено: ${selection.length}` : ""}`}
+        </span>
       </div>
+      <OpPanel />
       <TooltipLayer />
       <ConvertDonut onConvert={convertDropped} />
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
