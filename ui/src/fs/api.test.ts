@@ -12,6 +12,7 @@ import {
   copyPath,
   createDir,
   deletePath,
+  dirSizes,
   fileIcons,
   fuzzySearch,
   getEntryMeta,
@@ -31,6 +32,7 @@ import {
   revealPath,
   saveConfig,
   saveHotkeys,
+  searchContent,
   searchDir,
   setColor,
   convertFiles,
@@ -466,6 +468,74 @@ describe("conversion", () => {
     expect(invokeMock).toHaveBeenCalledExactlyOnceWith("fx_convert", {
       paths: ["C:\\pics\\a.png"],
       target: "jpg",
+    });
+  });
+});
+
+describe("searchContent", () => {
+  it("sends the default content search options and returns the hits", async () => {
+    const hits = [
+      {
+        name: "a.txt",
+        path: "C:\\tmp\\a.txt",
+        kind: "file",
+        size: 10,
+        modifiedMs: 123,
+        line: 3,
+        snippet: "hello world",
+      },
+    ];
+    invokeMock.mockResolvedValueOnce(hits);
+
+    await expect(searchContent("C:\\tmp", "hello")).resolves.toEqual(hits);
+
+    expect(invokeMock).toHaveBeenCalledExactlyOnceWith("fx_search_content", {
+      root: "C:\\tmp",
+      query: "hello",
+      options: {
+        maxResults: 100,
+        maxFileBytes: 524288,
+        maxFiles: 5000,
+        caseSensitive: false,
+        includeHidden: false,
+        extensions: [],
+      },
+    });
+  });
+
+  it("merges partial options over the defaults", async () => {
+    invokeMock.mockResolvedValueOnce([]);
+
+    await searchContent("C:\\tmp", "needle", {
+      maxResults: 5,
+      caseSensitive: true,
+      extensions: ["md", "txt"],
+    });
+
+    expect(invokeMock).toHaveBeenCalledExactlyOnceWith("fx_search_content", {
+      root: "C:\\tmp",
+      query: "needle",
+      options: {
+        maxResults: 5,
+        maxFileBytes: 524288,
+        maxFiles: 5000,
+        caseSensitive: true,
+        includeHidden: false,
+        extensions: ["md", "txt"],
+      },
+    });
+  });
+});
+
+describe("dirSizes", () => {
+  it("sends the paths and returns the size map", async () => {
+    const sizes = { "C:\\a": 1024, "C:\\b": 0 };
+    invokeMock.mockResolvedValueOnce(sizes);
+
+    await expect(dirSizes(["C:\\a", "C:\\b"])).resolves.toEqual(sizes);
+
+    expect(invokeMock).toHaveBeenCalledExactlyOnceWith("fx_dir_sizes", {
+      paths: ["C:\\a", "C:\\b"],
     });
   });
 });

@@ -97,6 +97,7 @@ import {
   selectLoading,
   selectSelection,
   useStore,
+  visibleEntries,
   type ActiveOp,
 } from "./state/store";
 import "./app.css";
@@ -106,7 +107,7 @@ const DEFAULT_COMMAND_KEYMAP: Record<string, string> = {
   "theme.toggle": "Ctrl+Shift+T",
 };
 
-type Dialog = { kind: "rename" } | { kind: "delete" } | { kind: "mkdir" } | null;
+type Dialog = { kind: "delete" } | { kind: "mkdir" } | null;
 
 /** What the app-styled context menu was opened for. */
 type MenuTarget =
@@ -172,7 +173,6 @@ export default function App() {
   const paste = useStore((state) => state.paste);
   const dropEntries = useStore((state) => state.dropEntries);
   const convertEntries = useStore((state) => state.convertEntries);
-  const renameSelection = useStore((state) => state.renameSelection);
   const splitToggle = useStore((state) => state.splitToggle);
   const focusPane = useStore((state) => state.focusPane);
   const clipboard = useStore((state) => state.clipboard);
@@ -196,6 +196,9 @@ export default function App() {
   const previewDrag = useRef<{ x: number; dx: number } | null>(null);
   const [personalize, setPersonalize] = useState<PersonalizeSettings>(DEFAULT_PERSONALIZE);
   const [homePath, setHomePath] = useState<string | null>(null);
+  /** Row path being renamed inline (F2 / context menu) and the Ctrl+L signal. */
+  const [renamingPath, setRenamingPath] = useState<string | null>(null);
+  const [pathEditSignal, setPathEditSignal] = useState(0);
 
   // The path bar and search work on the pane navigation acts on.
   const activePath = activePane?.path ?? "";
@@ -217,6 +220,23 @@ export default function App() {
   // An empty active path is the home tab: the dashboard replaces the listing.
   const isHome = activePath === "";
   const isPersonalize = activePath === PERSONALIZE_PATH;
+  const filterActive = (activePane?.filter ?? "") !== "";
+  const visibleCount =
+    activePane === null ? entries.length : visibleEntries(activePane).length;
+
+  /** Commits an inline rename: ignores an empty or unchanged name. */
+  function finishRename(path: string, newName: string): void {
+    setRenamingPath(null);
+    const store = useStore.getState();
+    const paneNow = selectActivePane(store);
+    const entryNow = paneNow?.entries.find((item) => item.path === path);
+    const trimmed = newName.trim();
+    if (entryNow === undefined || trimmed === "" || trimmed === entryNow.name) {
+      return;
+    }
+    store.select(path);
+    void store.renameSelection(trimmed);
+  }
 
   // Snell refraction on the glass: the floating panels of `glass-clear` (the
   // toolbar, the preview dock and the command palette) bend the content
@@ -716,6 +736,12 @@ export default function App() {
         }
       },
       "nav.upDir": () => void goUp(),
+      "nav.back": () => void useStore.getState().goBack(),
+      "nav.forward": () => void useStore.getState().goForward(),
+      "nav.gotoPath": () => {
+        setRenamingPath(null);
+        setPathEditSignal((value) => value + 1);
+      },
       "tab.close": () => {
         if (activeId !== null) {
           closeTab(activeId);
@@ -732,7 +758,8 @@ export default function App() {
       "clip.paste": () => void paste(),
       "file.rename": () => {
         if (singleSelection !== null) {
-          setDialog({ kind: "rename" });
+          useStore.getState().select(singleSelection.path);
+          setRenamingPath(singleSelection.path);
         }
       },
       "file.delete": () => void deleteSelection(false),
@@ -857,8 +884,7 @@ export default function App() {
   }
 
   /** Context menu of a file/folder row. */
-  function entryMenuItems(entry: Entry): MenuItem[] {
-    const chords = resolveChords(ACTION_DEFAULTS, configKeymap);
+  function entryMenuItems(entry: Entry): MenuItem[] {    const chords = resolveChords(ACTION_DEFAULTS, configKeymap);
     const multiple = selection.length > 1;
     // Right-clicking an unselected row selects it first (FileList does this);
     // a row inside a multi-selection keeps the whole selection for the verbs.
@@ -898,7 +924,7 @@ export default function App() {
         ),
       onRename: () => {
         select(entry.path);
-        setDialog({ kind: "rename" });
+        setRenamingPath(entry.path);
       },
       onDelete: () => {
         ensureSelected();
@@ -1092,6 +1118,8 @@ export default function App() {
       <div className="stage" ref={stageRef}>
       <Toolbar
         path={activePath}
+        homePath={homePath}
+        editSignal={pathEditSignal}
         onNavigate={(path) => void useStore.getState().loadDir(path)}
         onUp={() => void useStore.getState().goUp()}
         canUp={activePath !== "" && parentOf(activePath) !== null}
@@ -1134,10 +1162,20 @@ export default function App() {
               onMouseDown={() => focusPane(index === 0 ? 0 : 1)}
             >
               <FileList
-                entries={pane.entries}
+                entries={visibleEntries(pane)}
                 dirPath={pane.path}
                 selection={pane.selection}
                 cursor={pane.cursor}
+                active={activeTab?.activePaneIndex === index}
+                filter={pane.filter ?? ""}
+                onFilterChange={(next) => {
+                  const paneIndex = index === 0 ? 0 : 1;
+                  focusPane(paneIndex);
+                  useStore.getState().setFilter(next);
+                }}
+                renamingPath={renamingPath}
+                onRenameSubmit={finishRename}
+                onRenameCancel={() => setRenamingPath(null)}
                 sort={sort}
                 onSort={changeSort}
                 onOpenFolder={(path) =>
@@ -1241,7 +1279,9 @@ export default function App() {
               ? "Персонализация"
               : isHome
                 ? "Домой — обзор системы"
-                : `Записей: ${entries.length}${selection.length > 0 ? ` · выделено: ${selection.length}` : ""}`}
+                : filterActive
+                  ? `Показано: ${visibleCount} из ${entries.length}${selection.length > 0 ? ` · выделено: ${selection.length}` : ""}`
+                  : `Записей: ${entries.length}${selection.length > 0 ? ` · выделено: ${selection.length}` : ""}`}
           </span>
         ) : (
           <>
@@ -1256,6 +1296,26 @@ export default function App() {
               Отмена
             </button>
           </>
+        )}
+        {activeOp !== null && (
+          <div
+            className={
+              activeOp.bytesTotal === null || activeOp.bytesTotal <= 0
+                ? "op-bar op-bar--indeterminate"
+                : "op-bar"
+            }
+            aria-hidden="true"
+          >
+            <span
+              className="op-bar__fill"
+              style={{
+                width:
+                  activeOp.bytesTotal !== null && activeOp.bytesTotal > 0
+                    ? `${Math.min(100, Math.round((activeOp.bytesDone / activeOp.bytesTotal) * 100))}%`
+                    : undefined,
+              }}
+            />
+          </div>
         )}
       </div>
       <TooltipLayer />
@@ -1273,17 +1333,6 @@ export default function App() {
         root={activePath}
         onClose={() => setSearchOpen(false)}
       />
-      {dialog?.kind === "rename" && singleSelection !== null && (
-        <PromptDialog
-          title="Переименовать"
-          value={singleSelection.name}
-          onConfirm={(newName) => {
-            setDialog(null);
-            void renameSelection(newName);
-          }}
-          onClose={() => setDialog(null)}
-        />
-      )}
       {dialog?.kind === "delete" && selection.length > 0 && (
         <PromptDialog
           title="Удалить навсегда"

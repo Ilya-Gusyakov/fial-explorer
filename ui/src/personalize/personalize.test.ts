@@ -4,6 +4,7 @@ import {
   DEFAULT_PERSONALIZE,
   PERSONALIZE_PATH,
   hexToRgb,
+  motionMode,
   normalizeSettings,
   settingsTokens,
 } from "./personalize";
@@ -47,5 +48,22 @@ describe("personalize settings", () => {
   it("treats a missing stored object as defaults", () => {
     expect(normalizeSettings(null)).toEqual(DEFAULT_PERSONALIZE);
     expect(normalizeSettings(undefined)).toEqual(DEFAULT_PERSONALIZE);
+  });
+
+  it("parses and clamps the motion intensity", () => {
+    expect(normalizeSettings({}).motion).toBe(1);
+    expect(normalizeSettings({ motion: "0.5" }).motion).toBe(0.5);
+    expect(normalizeSettings({ motion: 7 }).motion).toBe(1);
+    expect(normalizeSettings({ motion: -3 }).motion).toBe(0);
+    expect(normalizeSettings({ motion: "nope" }).motion).toBe(1);
+  });
+
+  it("maps motion values to full, subtle and off modes", () => {
+    expect(motionMode(1)).toBe("full");
+    expect(motionMode(0.6)).toBe("full");
+    expect(motionMode(0.5)).toBe("subtle");
+    expect(motionMode(0.2)).toBe("subtle");
+    expect(motionMode(0.05)).toBe("off");
+    expect(motionMode(0)).toBe("off");
   });
 });

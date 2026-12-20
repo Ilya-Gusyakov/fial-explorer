@@ -24,6 +24,8 @@ export interface PersonalizeSettings {
   panelTint: string;
   /** Opacity of the panel glass (0..1). */
   panelOpacity: number;
+  /** Animation intensity (0 = off, up to 1 = full). */
+  motion: number;
   /** Folder icon colour. */
   folderIcon: string;
   /** Generic file icon colour. */
@@ -39,6 +41,7 @@ export const DEFAULT_PERSONALIZE: PersonalizeSettings = {
   windowOpacity: 0.65,
   panelTint: "#141e24",
   panelOpacity: 0.4,
+  motion: 1,
   folderIcon: "#c8d3d8",
   fileIcon: "#9ab5b2",
 };
@@ -101,7 +104,25 @@ export function normalizeSettings(raw: unknown): PersonalizeSettings {
     }
   }
 
+  const motionValue = source.motion;
+  const parsedMotion =
+    typeof motionValue === "number" ? motionValue : Number.parseFloat(String(motionValue ?? ""));
+  if (Number.isFinite(parsedMotion)) {
+    settings.motion = clamp(parsedMotion, 0, 1);
+  }
+
   return settings;
+}
+
+/** Maps the 0..1 animation slider to the `<html data-motion>` mode. */
+export function motionMode(motion: number): "off" | "subtle" | "full" {
+  if (motion <= 0.05) {
+    return "off";
+  }
+  if (motion <= 0.55) {
+    return "subtle";
+  }
+  return "full";
 }
 
 /** CSS custom properties for the settings (written on <html>). */
@@ -135,4 +156,5 @@ export function applyPersonalize(settings: PersonalizeSettings): void {
   for (const [name, value] of Object.entries(settingsTokens(settings))) {
     style.setProperty(name, value);
   }
+  document.documentElement.dataset.motion = motionMode(settings.motion);
 }

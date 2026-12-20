@@ -1471,6 +1471,7 @@ dependencies = [
  "base64 0.23.1",
  "fx-core",
  "fx-meta",
+ "ignore",
  "png",
  "serde",
  "serde_json",

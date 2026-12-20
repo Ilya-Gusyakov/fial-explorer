@@ -1,8 +1,15 @@
+import { useEffect, useRef, useState } from "react";
+
 import { PERSONALIZE_PATH } from "../personalize/personalize";
 import { splitPath } from "../path/breadcrumbs";
+import { normalizePathInput } from "../path/input";
 
 interface ToolbarProps {
   path: string;
+  /** Home folder for the `~` shortcut in the typed path. */
+  homePath?: string | null;
+  /** Bumped by the Ctrl+L action to open the editable address field. */
+  editSignal?: number;
   /** Navigate to a crumb (an ancestor folder of the active path). */
   onNavigate: (path: string) => void;
   /** Go to the parent folder; disabled at a drive root. */
@@ -14,22 +21,63 @@ interface ToolbarProps {
 
 /**
  * Explorer-style command bar under the tabs: navigation buttons, a clickable
- * breadcrumb address bar and the search button on the right.
+ * breadcrumb address bar (click the empty area or Ctrl+L to type a path) and
+ * the search button on the right.
  */
 export function Toolbar({
   path,
+  homePath = null,
+  editSignal = 0,
   onNavigate,
   onUp,
   canUp,
   onRefresh,
   onSearch,
 }: ToolbarProps) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+  const lastSignal = useRef(editSignal);
+
   const crumbs =
     path === ""
       ? [{ label: "Домой", path: "" }]
       : path === PERSONALIZE_PATH
         ? [{ label: "Персонализация", path: PERSONALIZE_PATH }]
         : splitPath(path);
+
+  // Ctrl+L (the `nav.gotoPath` action) opens the editable field.
+  useEffect(() => {
+    if (editSignal > lastSignal.current) {
+      setDraft(path);
+      setEditing(true);
+    }
+    lastSignal.current = editSignal;
+  }, [editSignal, path]);
+
+  useEffect(() => {
+    if (!editing) {
+      return;
+    }
+    const input = inputRef.current;
+    if (input !== null) {
+      input.focus();
+      input.select();
+    }
+  }, [editing]);
+
+  function startEdit(): void {
+    setDraft(path);
+    setEditing(true);
+  }
+
+  function commit(): void {
+    const next = normalizePathInput(draft, homePath);
+    setEditing(false);
+    if (next !== "" && next !== path) {
+      onNavigate(next);
+    }
+  }
 
   return (
     <div className="toolbar">
@@ -79,33 +127,71 @@ export function Toolbar({
           </svg>
         </button>
       </div>
-      <nav className="crumbs" aria-label="Путь">
-        {crumbs.length === 0 ? (
-          <span className="crumbs__empty">—</span>
-        ) : (
-          crumbs.map((crumb, index) => (
-            <span key={crumb.path} className="crumbs__item">
-              {index > 0 && (
-                <span className="crumbs__sep" aria-hidden="true">
-                  ›
-                </span>
-              )}
-              <button
-                type="button"
-                className={
-                  index === crumbs.length - 1
-                    ? "crumbs__btn crumbs__btn--current"
-                    : "crumbs__btn"
-                }
-                data-tip={crumb.path}
-                onClick={() => onNavigate(crumb.path)}
-              >
-                {crumb.label}
-              </button>
-            </span>
-          ))
-        )}
-      </nav>
+      {editing ? (
+        <div className="crumbs crumbs--editing">
+          <input
+            ref={inputRef}
+            className="crumbs__input"
+            value={draft}
+            spellCheck={false}
+            aria-label="Путь"
+            placeholder="Путь к папке…"
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                commit();
+              } else if (event.key === "Escape") {
+                event.preventDefault();
+                setEditing(false);
+              }
+            }}
+            onBlur={() => setEditing(false)}
+          />
+        </div>
+      ) : (
+        <nav
+          className="crumbs"
+          aria-label="Путь"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              startEdit();
+            }
+          }}
+        >
+          {crumbs.length === 0 ? (
+            <span className="crumbs__empty">—</span>
+          ) : (
+            crumbs.map((crumb, index) => (
+              <span key={crumb.path} className="crumbs__item">
+                {index > 0 && (
+                  <span className="crumbs__sep" aria-hidden="true">
+                    ›
+                  </span>
+                )}
+                <button
+                  type="button"
+                  className={
+                    index === crumbs.length - 1
+                      ? "crumbs__btn crumbs__btn--current"
+                      : "crumbs__btn"
+                  }
+                  data-tip={crumb.path}
+                  onClick={() => onNavigate(crumb.path)}
+                  onDoubleClick={(event) => {
+                    if (index === crumbs.length - 1) {
+                      event.preventDefault();
+                      startEdit();
+                    }
+                  }}
+                >
+                  {crumb.label}
+                </button>
+              </span>
+            ))
+          )}
+        </nav>
+      )}
       <div className="toolbar__actions">
         <button
           type="button"

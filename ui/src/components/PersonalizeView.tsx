@@ -1,7 +1,14 @@
 import {
   DEFAULT_PERSONALIZE,
+  motionMode,
   type PersonalizeSettings,
 } from "../personalize/personalize";
+
+const MOTION_LABELS = {
+  full: "Полные",
+  subtle: "Спокойные",
+  off: "Выкл",
+} as const;
 
 interface PersonalizeViewProps {
   settings: PersonalizeSettings;
@@ -141,6 +148,36 @@ export function PersonalizeView({ settings, onChange, onReset }: PersonalizeView
                 />
                 <code className="personalize__value">
                   {Math.round(settings.panelOpacity * 100)}%
+                </code>
+              </span>
+            </label>
+          </div>
+        </section>
+
+        <section className="personalize__section">
+          <h2 className="personalize__heading">Анимации</h2>
+          <div className="personalize__rows">
+            <label className="personalize__row">
+              <span className="personalize__label">
+                Интенсивность
+                <span className="personalize__hint">
+                  Полные · спокойные · выключены (0%)
+                </span>
+              </span>
+              <span className="personalize__control">
+                <input
+                  type="range"
+                  className="personalize__range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={settings.motion}
+                  onChange={(event) =>
+                    onChange({ motion: Number(event.target.value) })
+                  }
+                />
+                <code className="personalize__value">
+                  {MOTION_LABELS[motionMode(settings.motion)]}
                 </code>
               </span>
             </label>

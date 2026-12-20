@@ -36,6 +36,8 @@ export interface Pane {
   anchor: string | null;
   /** The focused row the keyboard arrows move from. */
   cursor: string | null;
+  /** Quick name filter typed in the list (empty string = off). */
+  filter?: string;
   loading: boolean;
   error: string | null;
 }
@@ -45,6 +47,9 @@ export interface Tab {
   /** One pane normally; `splitToggle` grows this to two and back. */
   panes: Pane[];
   activePaneIndex: 0 | 1;
+  /** Folder history of the active pane: Alt+Left walks back, Alt+Right forward. */
+  historyBack?: string[];
+  historyForward?: string[];
 }
 
 export interface Clipboard {
@@ -87,6 +92,11 @@ interface ExplorerState {
   focusPane(index: 0 | 1): void;
   /** Lists `path` into a pane of the active tab (the active pane by default). */
   loadDir(path: string, paneIndex?: number): Promise<void>;
+  /** History: walks back/forward through folders visited in the active tab. */
+  goBack(): Promise<void>;
+  goForward(): Promise<void>;
+  /** Writes the quick name filter of the active pane and clears the selection. */
+  setFilter(filter: string): void;
   /** Directories and symlinks navigate; plain files are ignored for now. */
   activateEntry(entry: Entry): Promise<void>;
   goUp(): Promise<void>;
@@ -131,13 +141,20 @@ function newPane(path: string): Pane {
     selection: [],
     anchor: null,
     cursor: null,
+    filter: "",
     loading: false,
     error: null,
   };
 }
 
 function newTab(id: string, path: string): Tab {
-  return { id, panes: [newPane(path)], activePaneIndex: 0 };
+  return {
+    id,
+    panes: [newPane(path)],
+    activePaneIndex: 0,
+    historyBack: [],
+    historyForward: [],
+  };
 }
 
 /** The pane mouse and keyboard act on; a tab always keeps at least one. */
@@ -169,6 +186,15 @@ export function selectActivePane(state: PaneSource): Pane | null {
 
 const EMPTY_ENTRIES: Entry[] = [];
 const EMPTY_SELECTION: string[] = [];
+
+/** Entries a pane shows: its listing narrowed by the quick name filter. */
+export function visibleEntries(pane: Pane): Entry[] {
+  const needle = (pane.filter ?? "").trim().toLowerCase();
+  if (needle === "") {
+    return pane.entries;
+  }
+  return pane.entries.filter((entry) => entry.name.toLowerCase().includes(needle));
+}
 
 /** Entries of the active pane. */
 export const selectEntries: (state: PaneSource) => Entry[] = (state) =>
@@ -290,6 +316,92 @@ export const useStore = create<ExplorerState>()((set, get) => {
     }
   }
 
+  /** Lists `path` into a pane; `record` pushes the previous folder onto the
+   * tab's back history (refreshes and history walks do not record). */
+  async function loadDirInternal(
+    path: string,
+    paneIndex: number | undefined,
+    record: boolean,
+  ): Promise<void> {
+    const activeTab = selectActiveTab(get());
+    if (activeTab === null) {
+      // All tabs closed: navigating somewhere (a drive in the sidebar, the
+      // home row) opens a tab for that path; openTab lists it itself.
+      await get().openTab(path);
+      return;
+    }
+    const tab = activeTab;
+    const target = paneIndex ?? tab.activePaneIndex;
+    const previous = tab.panes[target];
+
+    if (
+      record &&
+      previous !== undefined &&
+      previous.path !== path &&
+      previous.path !== PERSONALIZE_PATH &&
+      path !== PERSONALIZE_PATH
+    ) {
+      const back = [...(tab.historyBack ?? []), previous.path];
+      set((current) => ({
+        ...current,
+        tabs: current.tabs.map((item) =>
+          item.id === tab.id
+            ? { ...item, historyBack: back, historyForward: [] }
+            : item,
+        ),
+      }));
+    }
+
+    if (path === "" || path === PERSONALIZE_PATH) {
+      // The home tab is the dashboard, not a directory: clear the listing
+      // and let the UI render the overview for an empty path. The
+      // personalization tab is a settings page, also without a listing.
+      set((current) =>
+        withPane(current, tab.id, target, {
+          path,
+          entries: [],
+          selection: [],
+          anchor: null,
+          cursor: null,
+          filter: "",
+          loading: false,
+          error: null,
+        }),
+      );
+      return;
+    }
+
+    set((current) =>
+      withPane(current, tab.id, target, { loading: true, error: null }),
+    );
+    const options = sortOptions(get().sort);
+    try {
+      const entries = await listDir(path, options);
+      set((current) =>
+        withPane(current, tab.id, target, {
+          entries,
+          path,
+          filter: "",
+          loading: false,
+          selection: [],
+          anchor: null,
+          cursor: null,
+        }),
+      );
+    } catch (error) {
+      set((current) =>
+        withPane(current, tab.id, target, {
+          loading: false,
+          error: String(error),
+          entries: [],
+          selection: [],
+          anchor: null,
+          cursor: null,
+        }),
+      );
+    }
+  }
+
   return {
     tabs: [],
     activeId: null,
@@ -400,63 +512,60 @@ export const useStore = create<ExplorerState>()((set, get) => {
       });
     },
 
-    loadDir: async (path, paneIndex) => {
-      const activeTab = selectActiveTab(get());
-      if (activeTab === null) {
-        // All tabs closed: navigating somewhere (a drive in the sidebar, the
-        // home row) opens a tab for that path; openTab lists it itself.
-        await get().openTab(path);
+    loadDir: (path, paneIndex) => loadDirInternal(path, paneIndex, true),
+
+    goBack: async () => {
+      const tab = selectActiveTab(get());
+      if (tab === null) {
         return;
       }
-      const tab = activeTab;
-      const target = paneIndex ?? tab.activePaneIndex;
-
-      if (path === "" || path === PERSONALIZE_PATH) {
-        // The home tab is the dashboard, not a directory: clear the listing
-        // and let the UI render the overview for an empty path. The
-        // personalization tab is a settings page, also without a listing.
-        set((current) =>
-          withPane(current, tab.id, target, {
-            path,
-            entries: [],
-            selection: [],
-            anchor: null,
-            cursor: null,
-            loading: false,
-            error: null,
-          }),
-        );
+      const pane = activePaneOf(tab);
+      const back = tab.historyBack ?? [];
+      const target = back[back.length - 1];
+      if (target === undefined) {
         return;
       }
+      const forward = [pane.path, ...(tab.historyForward ?? [])];
+      set((current) => ({
+        ...current,
+        tabs: current.tabs.map((item) =>
+          item.id === tab.id
+            ? { ...item, historyBack: back.slice(0, -1), historyForward: forward }
+            : item,
+        ),
+      }));
+      await loadDirInternal(target, tab.activePaneIndex, false);
+    },
 
-      set((current) =>
-        withPane(current, tab.id, target, { loading: true, error: null }),
-      );
-      const options = sortOptions(get().sort);
-      try {
-        const entries = await listDir(path, options);
-        set((current) =>
-          withPane(current, tab.id, target, {
-            entries,
-            path,
-            loading: false,
-            selection: [],
-            anchor: null,
-            cursor: null,
-          }),
-        );
-      } catch (error) {
-        set((current) =>
-          withPane(current, tab.id, target, {
-            loading: false,
-            error: String(error),
-            entries: [],
-            selection: [],
-            anchor: null,
-            cursor: null,
-          }),
-        );
+    goForward: async () => {
+      const tab = selectActiveTab(get());
+      if (tab === null) {
+        return;
       }
+      const pane = activePaneOf(tab);
+      const forward = tab.historyForward ?? [];
+      const target = forward[0];
+      if (target === undefined) {
+        return;
+      }
+      const back = [...(tab.historyBack ?? []), pane.path];
+      set((current) => ({
+        ...current,
+        tabs: current.tabs.map((item) =>
+          item.id === tab.id
+            ? { ...item, historyBack: back, historyForward: forward.slice(1) }
+            : item,
+        ),
+      }));
+      await loadDirInternal(target, tab.activePaneIndex, false);
+    },
+
+    setFilter: (filter) => {
+      const pane = selectActivePane(get());
+      if (pane === null) {
+        return;
+      }
+      setPane({ filter, selection: [], anchor: null, cursor: null });
     },
 
     activateEntry: async (entry) => {
@@ -502,9 +611,10 @@ export const useStore = create<ExplorerState>()((set, get) => {
       if (pane === null) {
         return;
       }
+      const visible = visibleEntries(pane);
       const anchor = pane.anchor ?? pane.cursor ?? path;
       setPane({
-        selection: rangePaths(pane.entries, anchor, path),
+        selection: rangePaths(visible, anchor, path),
         anchor,
         cursor: path,
       });
@@ -515,10 +625,11 @@ export const useStore = create<ExplorerState>()((set, get) => {
       if (pane === null) {
         return;
       }
-      const first = pane.entries[0]?.path ?? null;
-      const last = pane.entries[pane.entries.length - 1]?.path ?? null;
+      const visible = visibleEntries(pane);
+      const first = visible[0]?.path ?? null;
+      const last = visible[visible.length - 1]?.path ?? null;
       setPane({
-        selection: pane.entries.map((entry) => entry.path),
+        selection: visible.map((entry) => entry.path),
         anchor: first,
         cursor: last,
       });
@@ -541,8 +652,9 @@ export const useStore = create<ExplorerState>()((set, get) => {
       if (pane === null) {
         return;
       }
+      const visible = visibleEntries(pane);
       const from = pane.cursor ?? pane.selection[pane.selection.length - 1] ?? null;
-      const next = movedCursor(pane.entries, from, +1);
+      const next = movedCursor(visible, from, +1);
       if (next === null) {
         return;
       }
@@ -553,7 +665,7 @@ export const useStore = create<ExplorerState>()((set, get) => {
       }
       if (extend && pane.anchor !== null) {
         setPane({
-          selection: rangePaths(pane.entries, pane.anchor, next),
+          selection: rangePaths(visible, pane.anchor, next),
           cursor: next,
         });
       } else {
@@ -566,8 +678,9 @@ export const useStore = create<ExplorerState>()((set, get) => {
       if (pane === null) {
         return;
       }
+      const visible = visibleEntries(pane);
       const from = pane.cursor ?? pane.selection[0] ?? null;
-      const prev = movedCursor(pane.entries, from, -1);
+      const prev = movedCursor(visible, from, -1);
       if (prev === null) {
         return;
       }
@@ -577,7 +690,7 @@ export const useStore = create<ExplorerState>()((set, get) => {
       }
       if (extend && pane.anchor !== null) {
         setPane({
-          selection: rangePaths(pane.entries, pane.anchor, prev),
+          selection: rangePaths(visible, pane.anchor, prev),
           cursor: prev,
         });
       } else {

@@ -347,3 +347,51 @@ export interface MetaHit {
 export function metaSearch(query: string, maxResults: number): Promise<MetaHit[]> {
   return invoke<MetaHit[]>("fx_meta_search", { query, maxResults });
 }
+
+/** Options of the in-file content search (`fx_search_content`). */
+export interface ContentSearchOptions {
+  maxResults: number;
+  maxFileBytes: number;
+  maxFiles: number;
+  caseSensitive: boolean;
+  includeHidden: boolean;
+  extensions: string[];
+}
+
+/** One matching line inside a file: `line` is 1-based and `snippet` the text. */
+export interface ContentHit {
+  name: string;
+  path: string;
+  kind: string;
+  size: number;
+  modifiedMs: number | null;
+  line: number;
+  snippet: string;
+}
+
+export const DEFAULT_CONTENT_SEARCH_OPTIONS: ContentSearchOptions = {
+  maxResults: 100,
+  maxFileBytes: 524288,
+  maxFiles: 5000,
+  caseSensitive: false,
+  includeHidden: false,
+  extensions: [],
+};
+
+/** Substring search inside file contents under `root`. */
+export function searchContent(
+  root: string,
+  query: string,
+  options: Partial<ContentSearchOptions> = {},
+): Promise<ContentHit[]> {
+  return invoke<ContentHit[]>("fx_search_content", {
+    root,
+    query,
+    options: { ...DEFAULT_CONTENT_SEARCH_OPTIONS, ...options },
+  });
+}
+
+/** Recursive sizes in bytes of folders, keyed by the requested path. */
+export function dirSizes(paths: string[]): Promise<Record<string, number>> {
+  return invoke<Record<string, number>>("fx_dir_sizes", { paths });
+}

@@ -7,6 +7,7 @@ import {
   selectSelection,
   tabPath,
   useStore,
+  visibleEntries,
   type Pane,
 } from "./store";
 import type { Entry } from "../fs/api";
@@ -979,5 +980,136 @@ describe("navigating with no tabs", () => {
     const state = useStore.getState();
     expect(state.tabs).toHaveLength(1);
     expect(tabPath(state.tabs[0]!)).toBe("");
+  });
+});
+
+describe("navigation history", () => {
+  it("walks back and forward through visited folders", async () => {
+    await useStore.getState().openTab("C:\\a");
+    await useStore.getState().loadDir("C:\\b");
+    await useStore.getState().loadDir("C:\\c");
+
+    expect(tabPath(onlyTab())).toBe("C:\\c");
+
+    await useStore.getState().goBack();
+    expect(tabPath(onlyTab())).toBe("C:\\b");
+    await useStore.getState().goBack();
+    expect(tabPath(onlyTab())).toBe("C:\\a");
+    // Nothing older: back is a no-op.
+    await useStore.getState().goBack();
+    expect(tabPath(onlyTab())).toBe("C:\\a");
+
+    await useStore.getState().goForward();
+    expect(tabPath(onlyTab())).toBe("C:\\b");
+    await useStore.getState().goForward();
+    expect(tabPath(onlyTab())).toBe("C:\\c");
+    await useStore.getState().goForward();
+    expect(tabPath(onlyTab())).toBe("C:\\c");
+  });
+
+  it("a new navigation drops the forward branch", async () => {
+    await useStore.getState().openTab("C:\\a");
+    await useStore.getState().loadDir("C:\\b");
+    await useStore.getState().goBack();
+    await useStore.getState().loadDir("D:\\other");
+    await useStore.getState().goForward();
+
+    expect(tabPath(onlyTab())).toBe("D:\\other");
+    expect(onlyTab().historyForward ?? []).toEqual([]);
+  });
+
+  it("refreshing the same folder does not add history entries", async () => {
+    await useStore.getState().openTab("C:\\a");
+    await useStore.getState().loadDir("C:\\a");
+    await useStore.getState().loadDir("C:\\a");
+
+    expect(onlyTab().historyBack ?? []).toEqual([]);
+  });
+
+  it("the home dashboard takes part in history", async () => {
+    await useStore.getState().openTab("C:\\a");
+    await useStore.getState().loadDir("");
+    await useStore.getState().goBack();
+
+    expect(tabPath(onlyTab())).toBe("C:\\a");
+    await useStore.getState().goForward();
+    expect(tabPath(onlyTab())).toBe("");
+  });
+});
+
+describe("quick name filter", () => {
+  it("narrows visible entries case-insensitively and clears selection", () => {
+    seedTab({
+      path: "C:\\a",
+      entries: [
+        entry("C:\\a\\Report.txt"),
+        entry("C:\\a\\notes.log"),
+        entry("C:\\a\\report-old.md"),
+      ],
+      selection: ["C:\\a\\notes.log"],
+      anchor: "C:\\a\\notes.log",
+      cursor: "C:\\a\\notes.log",
+      filter: "",
+    });
+
+    useStore.getState().setFilter("REPORT");
+
+    const pane = useStore.getState().tabs[0]?.panes[0]!;
+    expect(visibleEntries(pane).map((item) => item.name)).toEqual([
+      "Report.txt",
+      "report-old.md",
+    ]);
+    expect(pane.selection).toEqual([]);
+    expect(pane.cursor).toBeNull();
+  });
+
+  it("keyboard navigation and select-all only touch visible entries", () => {
+    seedTab({
+      path: "C:\\a",
+      entries: [
+        entry("C:\\a\\alpha.txt"),
+        entry("C:\\a\\beta.log"),
+        entry("C:\\a\\gamma.txt"),
+      ],
+      filter: ".txt",
+    });
+
+    useStore.getState().selectNext();
+    expect(selectSelection(useStore.getState())).toEqual(["C:\\a\\alpha.txt"]);
+    useStore.getState().selectNext();
+    // beta.log is filtered out, so the cursor jumps straight to gamma.txt.
+    expect(selectSelection(useStore.getState())).toEqual(["C:\\a\\gamma.txt"]);
+
+    useStore.getState().selectAll();
+    expect(selectSelection(useStore.getState())).toEqual([
+      "C:\\a\\alpha.txt",
+      "C:\\a\\gamma.txt",
+    ]);
+  });
+
+  it("clearing the filter shows every entry again", () => {
+    seedTab({
+      path: "C:\\a",
+      entries: [entry("C:\\a\\one.txt"), entry("C:\\a\\two.txt")],
+      filter: "one",
+    });
+    useStore.getState().setFilter("");
+    const pane = useStore.getState().tabs[0]?.panes[0]!;
+    expect(visibleEntries(pane)).toHaveLength(2);
+  });
+
+  it("navigating to another folder resets the filter", async () => {
+    seedTab({
+      path: "C:\\a",
+      entries: [entry("C:\\a\\one.txt")],
+      filter: "one",
+    });
+    listDir.mockResolvedValue([entry("C:\\b\\two.txt")]);
+
+    await useStore.getState().loadDir("C:\\b");
+
+    const pane = useStore.getState().tabs[0]?.panes[0]!;
+    expect(pane.filter).toBe("");
+    expect(visibleEntries(pane).map((item) => item.name)).toEqual(["two.txt"]);
   });
 });

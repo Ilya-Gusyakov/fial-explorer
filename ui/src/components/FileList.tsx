@@ -21,7 +21,13 @@ import {
   type TransferMode,
 } from "../dnd/transfer";
 import { formatDate, formatSize } from "../format";
-import { fileIcons, getEntryMetaBulk, type Entry, type SortKey } from "../fs/api";
+import {
+  dirSizes,
+  fileIcons,
+  getEntryMetaBulk,
+  type Entry,
+  type SortKey,
+} from "../fs/api";
 import { fileIconKind } from "../icons/fileIcon";
 import { colorToken, isFolderColor } from "../meta/meta";
 import type { SortState } from "../state/sort";
@@ -36,6 +42,15 @@ interface FileListProps {
   selection: string[];
   /** Keyboard focus row (Ctrl+arrows move it without changing selection). */
   cursor: string | null;
+  /** This pane is the active one; typing starts the quick filter only here. */
+  active?: boolean;
+  /** Quick name filter (the `entries` prop is already narrowed by it). */
+  filter?: string;
+  onFilterChange?: (filter: string) => void;
+  /** Row being renamed inline: its name cell turns into an input. */
+  renamingPath?: string | null;
+  onRenameSubmit?: (path: string, newName: string) => void;
+  onRenameCancel?: () => void;
   /** Active sort shown by the column headers. */
   sort: SortState;
   onSort: (key: SortKey) => void;
@@ -97,6 +112,12 @@ export function FileList({
   dirPath,
   selection,
   cursor,
+  active = true,
+  filter = "",
+  onFilterChange,
+  renamingPath = null,
+  onRenameSubmit,
+  onRenameCancel,
   sort,
   onSort,
   onOpenFolder,
@@ -158,9 +179,20 @@ export function FileList({
   // backend keeps a cache, so repeated scroll queries are cheap; the icons
   // are decoration and failures stay console-only.
   const [icons, setIcons] = useState<Record<string, string | null>>({});
+  // Folder sizes asked for the visible folder rows only (the backend computes
+  // and caches them off the UI thread; the value shows up once it arrives).
+  const [folderSizes, setFolderSizes] = useState<Record<string, number>>({});
+  // Rows that appeared with the current listing fade in one after another.
+  const [cascade, setCascade] = useState<Record<string, number>>({});
+  const previousPathsRef = useRef<Set<string>>(new Set());
+  // Quick filter: focus flag and a helper handle for the pill input.
+  const [filterFocused, setFilterFocused] = useState(false);
+  const filterInputRef = useRef<HTMLInputElement>(null);
+  const wantFilterFocusRef = useRef(false);
 
   const visiblePaths: string[] = [];
   const visibleShellPaths: string[] = [];
+  const visibleDirPaths: string[] = [];
   const seen = new Set<string>();
   for (const item of virtualizer.getVirtualItems()) {
     const entry = entries[item.index];
@@ -169,13 +201,116 @@ export function FileList({
     }
     seen.add(entry.path);
     visiblePaths.push(entry.path);
-    if (entry.kind !== "dir" && fileIconKind(entry.name) === "generic") {
+    if (entry.kind === "dir") {
+      visibleDirPaths.push(entry.path);
+    } else if (fileIconKind(entry.name) === "generic") {
       visibleShellPaths.push(entry.path);
     }
   }
   // A string key keeps the effect from re-running on every render's new array.
   const visibleKey = visiblePaths.join("\u0000");
   const shellKey = visibleShellPaths.join("\u0000");
+  const dirsKey = visibleDirPaths.join("\u0000");
+
+  // Cascade entrance: paths that were not in the previous listing get a
+  // staggered opacity fade (capped so long folders never crawl).
+  useEffect(() => {
+    const currentPaths = new Set(entries.map((entry) => entry.path));
+    const fresh = entries.filter((entry) => !previousPathsRef.current.has(entry.path));
+    previousPathsRef.current = currentPaths;
+    if (fresh.length === 0) {
+      return;
+    }
+    const next: Record<string, number> = {};
+    fresh.forEach((entry, index) => {
+      next[entry.path] = Math.min(index, 14) * 16;
+    });
+    setCascade(next);
+  }, [entries]);
+
+  // Keyboard navigation glides the focused row into view.
+  useEffect(() => {
+    if (cursor === null) {
+      return;
+    }
+    const index = entries.findIndex((entry) => entry.path === cursor);
+    if (index === -1) {
+      return;
+    }
+    virtualizer.scrollToIndex(index, { align: "auto", behavior: "smooth" });
+  }, [cursor, entries, virtualizer]);
+
+  // Folder sizes for the visible folder rows.
+  useEffect(() => {
+    if (dirsKey === "") {
+      return;
+    }
+    const wanted = dirsKey.split("\u0000");
+    let cancelled = false;
+    dirSizes(wanted)
+      .then((sizes) => {
+        if (!cancelled) {
+          setFolderSizes((previous) => ({ ...previous, ...sizes }));
+        }
+      })
+      .catch((err) => {
+        console.error("fx_dir_sizes failed", err);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [dirsKey]);
+
+  // Typing a printable character while this pane is active and no text field
+  // has focus starts the quick filter with that character.
+  useEffect(() => {
+    if (!active || onFilterChange === undefined) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) {
+        return;
+      }
+      if (event.key.length !== 1) {
+        return;
+      }
+      const target = event.target;
+      if (
+        target instanceof Element &&
+        target.closest("input, textarea, select, [contenteditable='true']") !== null
+      ) {
+        return;
+      }
+      if (
+        document.querySelector(
+          ".ctx-menu, .palette, .dialog__overlay, .settings__overlay, .plugin-review__overlay",
+        ) !== null
+      ) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      wantFilterFocusRef.current = true;
+      onFilterChange(event.key);
+      setFilterFocused(true);
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [active, onFilterChange]);
+
+  // Focus the filter input once it has been opened by typing.
+  useEffect(() => {
+    if (!filterFocused || !wantFilterFocusRef.current) {
+      return;
+    }
+    wantFilterFocusRef.current = false;
+    const input = filterInputRef.current;
+    if (input !== null) {
+      input.focus();
+      const end = input.value.length;
+      input.setSelectionRange(end, end);
+    }
+  }, [filterFocused]);
 
   useEffect(() => {
     if (shellKey === "") {
@@ -485,6 +620,67 @@ export function FileList({
         onDropEntries?.(payload.paths, dirPath, mode);
       }}
     >
+      {(filterFocused || filter !== "") && onFilterChange !== undefined && (
+        <div
+          className={
+            filterFocused ? "file-list__filter focused" : "file-list__filter"
+          }
+        >
+          <svg
+            className="file-list__filter-icon"
+            width="12"
+            height="12"
+            viewBox="0 0 16 16"
+            aria-hidden="true"
+          >
+            <path
+              d="M2.5 3.5h11L9.5 8.6V13l-3-1.6V8.6L2.5 3.5Z"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.4"
+              strokeLinejoin="round"
+            />
+          </svg>
+          <input
+            ref={filterInputRef}
+            className="file-list__filter-input"
+            value={filter}
+            placeholder="Фильтр по имени…"
+            spellCheck={false}
+            aria-label="Фильтр по имени"
+            onFocus={() => setFilterFocused(true)}
+            onBlur={() => setFilterFocused(false)}
+            onChange={(event) => onFilterChange(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                event.preventDefault();
+                event.stopPropagation();
+                onFilterChange("");
+                setFilterFocused(false);
+                filterInputRef.current?.blur();
+              } else if (event.key === "Enter") {
+                event.preventDefault();
+                setFilterFocused(false);
+                filterInputRef.current?.blur();
+              }
+            }}
+          />
+          {filter !== "" && (
+            <button
+              type="button"
+              className="file-list__filter-clear"
+              aria-label="Очистить фильтр"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => {
+                onFilterChange("");
+                filterInputRef.current?.focus();
+              }}
+            >
+              ×
+            </button>
+          )}
+        </div>
+      )}
       <div className="file-list__head">
         {(
           [
@@ -519,6 +715,8 @@ export function FileList({
             const color = colors[entry.path];
             const isDropTarget = entry.kind === "dir" && dropPath === entry.path;
             const showCursor = !selected && cursor === entry.path;
+            const isRenaming = renamingPath === entry.path;
+            const cascadeDelay = cascade[entry.path];
             return (
               <div
                 key={entry.path}
@@ -527,9 +725,24 @@ export function FileList({
                 className={
                   (selected ? "row selected" : "row") +
                   (showCursor ? " cursor" : "") +
-                  (isDropTarget ? " drop-target" : "")
+                  (isDropTarget ? " drop-target" : "") +
+                  (isRenaming ? " renaming" : "") +
+                  (cascadeDelay !== undefined ? " row--enter" : "")
                 }
-                draggable
+                draggable={!isRenaming}
+                onAnimationEnd={() => {
+                  if (cascade[entry.path] === undefined) {
+                    return;
+                  }
+                  setCascade((previous) => {
+                    if (!(entry.path in previous)) {
+                      return previous;
+                    }
+                    const next = { ...previous };
+                    delete next[entry.path];
+                    return next;
+                  });
+                }}
                 onDragStart={(event) => {
                   const paths = selectedSet.has(entry.path)
                     ? [...selection]
@@ -614,9 +827,19 @@ export function FileList({
                   width: "100%",
                   height: `${item.size}px`,
                   transform: `translateY(${item.start}px)`,
+                  animationDelay:
+                    cascadeDelay !== undefined ? `${cascadeDelay}ms` : undefined,
                 }}
-                onClick={(event) => rowClick(event, entry)}
-                onDoubleClick={() => onActivate(entry)}
+                onClick={(event) => {
+                  if (!isRenaming) {
+                    rowClick(event, entry);
+                  }
+                }}
+                onDoubleClick={() => {
+                  if (!isRenaming) {
+                    onActivate(entry);
+                  }
+                }}
                 onContextMenu={(event) => {
                   event.preventDefault();
                   event.stopPropagation();
@@ -635,9 +858,45 @@ export function FileList({
                     />
                   ) : null}
                   <FileIcon entry={entry} iconUrl={icons[entry.path]} />
-                  <span className="col-name-text">{entry.name}</span>
+                  {isRenaming ? (
+                    <input
+                      className="row-rename"
+                      defaultValue={entry.name}
+                      autoFocus
+                      spellCheck={false}
+                      aria-label="Новое имя"
+                      onClick={(event) => event.stopPropagation()}
+                      onDoubleClick={(event) => event.stopPropagation()}
+                      onMouseDown={(event) => event.stopPropagation()}
+                      onFocus={(event) => {
+                        const input = event.currentTarget;
+                        const dot = entry.name.lastIndexOf(".");
+                        const end = dot > 0 ? dot : entry.name.length;
+                        input.setSelectionRange(0, end);
+                      }}
+                      onKeyDown={(event) => {
+                        event.stopPropagation();
+                        if (event.key === "Enter") {
+                          event.preventDefault();
+                          onRenameSubmit?.(entry.path, event.currentTarget.value);
+                        } else if (event.key === "Escape") {
+                          event.preventDefault();
+                          onRenameCancel?.();
+                        }
+                      }}
+                      onBlur={(event) =>
+                        onRenameSubmit?.(entry.path, event.currentTarget.value)
+                      }
+                    />
+                  ) : (
+                    <span className="col-name-text">{entry.name}</span>
+                  )}
                 </span>
-                <span className="col-size">{formatSize(entry.size, entry.kind)}</span>
+                <span className="col-size">
+                  {entry.kind === "dir" && folderSizes[entry.path] !== undefined
+                    ? formatSize(folderSizes[entry.path] ?? 0, "file")
+                    : formatSize(entry.size, entry.kind)}
+                </span>
                 <span className="col-date">{formatDate(entry.modifiedMs)}</span>
               </div>
             );

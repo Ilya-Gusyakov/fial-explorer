@@ -2,10 +2,12 @@
 
 mod clipboard;
 mod commands;
+mod content_search;
 mod convert;
 mod icons;
 mod plugins;
 mod shell;
+mod sizes;
 mod sysmetrics;
 
 use commands::{CancelRegistry, MetaState};
@@ -63,6 +65,7 @@ fn main() {
         .manage(commands::FuzzyIndexCache::default())
         .manage(MetaState::default())
         .manage(icons::IconCache::default())
+        .manage(sizes::DirSizeCache::default())
         .manage(sysmetrics::SysMetricsState::default());
     if !separate_window {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
@@ -136,6 +139,8 @@ fn main() {
             shell::fx_explorer_remove,
             clipboard::fx_clipboard_read,
             clipboard::fx_clipboard_write,
+            sizes::fx_dir_sizes,
+            content_search::fx_search_content,
         ])
         .setup(|app| {
             // One hidden sandbox webview runs the accepted plugin code; the

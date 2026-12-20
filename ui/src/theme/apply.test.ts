@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { applyTheme, type Theme } from "./apply";
 
@@ -57,5 +57,39 @@ describe("applyTheme", () => {
     expect(document.documentElement.dataset.theme).toBe("midnight");
     applyTheme(paper);
     expect(document.documentElement.dataset.theme).toBe("paper");
+  });
+
+  it("crossfades a switch through the View Transitions API when available", () => {
+    const start = vi.fn((callback: () => void) => {
+      callback();
+      return { finished: Promise.resolve() };
+    });
+    Object.defineProperty(document, "startViewTransition", {
+      configurable: true,
+      value: start,
+    });
+    applyTheme(midnight);
+    applyTheme(paper);
+
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(document.documentElement.dataset.theme).toBe("paper");
+    expect(token("--fx-muted")).toBe("#6b7078");
+    Reflect.deleteProperty(document, "startViewTransition");
+  });
+
+  it("skips the crossfade when motion is turned off", () => {
+    const start = vi.fn((callback: () => void) => callback());
+    Object.defineProperty(document, "startViewTransition", {
+      configurable: true,
+      value: start,
+    });
+    applyTheme(midnight);
+    document.documentElement.dataset.motion = "off";
+    applyTheme(paper);
+
+    expect(start).not.toHaveBeenCalled();
+    expect(document.documentElement.dataset.theme).toBe("paper");
+    delete document.documentElement.dataset.motion;
+    Reflect.deleteProperty(document, "startViewTransition");
   });
 });
