@@ -3589,3 +3589,112 @@ a:focus-visible {
     animation-duration: 1ms !important;
   }
 }
+
+/* ==========================================================================
+ * Selection plate: selected rows look like raised glass pills inset from the
+ * row edges (so a multi-selection reads as a block of plates), with an accent
+ * strip on the left. Own pseudo-elements keep the layout untouched (the row's
+ * inline transform still belongs to the virtualizer).
+ * ======================================================================== */
+
+.row {
+  position: relative;
+  border-radius: 10px;
+}
+
+/* The plate itself is always present (opacity 0) so selecting eases in. */
+.row::before {
+  content: "";
+  position: absolute;
+  inset: 2px 3px;
+  z-index: -1;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 160ms var(--fx-ease-smooth),
+    border-color 160ms var(--fx-ease-smooth),
+    background-color 160ms var(--fx-ease-smooth),
+    box-shadow 200ms var(--fx-ease-out);
+}
+
+.row.selected,
+[data-theme^="glass"] .row.selected,
+[data-theme="glass-clear"] .row.selected {
+  background: transparent;
+  box-shadow: none;
+}
+
+.row.selected:hover,
+[data-theme^="glass"] .row.selected:hover {
+  background: transparent;
+}
+
+.row.selected::before,
+[data-theme^="glass"] .row.selected::before {
+  opacity: 1;
+  border-color: color-mix(in srgb, var(--fx-accent) 42%, var(--fx-glass-border));
+  background:
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--fx-accent) 15%, var(--fx-glass-bg-strong)),
+      color-mix(in srgb, var(--fx-accent) 7%, var(--fx-glass-bg-strong))
+    );
+  box-shadow:
+    0 4px 14px rgb(0 0 0 / 22%),
+    0 1px 2px rgb(0 0 0 / 16%),
+    inset 0 1px 0 var(--fx-glass-highlight);
+}
+
+.row.selected:hover::before,
+[data-theme^="glass"] .row.selected:hover::before {
+  border-color: color-mix(in srgb, var(--fx-accent) 62%, var(--fx-glass-border));
+}
+
+/* Accent strip on the left edge of the plate. */
+.row.selected::after {
+  content: "";
+  position: absolute;
+  left: 9px;
+  top: 50%;
+  width: 3px;
+  height: calc(var(--fx-row-h) - 18px);
+  transform: translateY(-50%);
+  border-radius: 3px;
+  background: var(--fx-accent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--fx-accent) 55%, transparent);
+  pointer-events: none;
+}
+
+/* In the light theme the plate shadow stays lighter. */
+[data-theme="glass-light"] .row.selected::before {
+  box-shadow:
+    0 4px 14px rgb(48 60 80 / 18%),
+    0 1px 2px rgb(48 60 80 / 12%),
+    inset 0 1px 0 var(--fx-glass-highlight);
+}
+
+/* Keyboard focus ring sits on the same plate geometry. */
+.row.cursor {
+  border-radius: 10px;
+  box-shadow: none;
+}
+
+.row.cursor::before {
+  opacity: 1;
+  border-color: color-mix(in srgb, var(--fx-accent) 70%, var(--fx-glass-border));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--fx-accent) 28%, transparent);
+}
+
+.row.selected.cursor::before {
+  border-color: var(--fx-accent);
+}
+
+/* Hidden entries keep their quieter text but still get the full plate. */
+.row.row--hidden.selected .col-name-text,
+.row.row--hidden.selected .col-size,
+.row.row--hidden.selected .col-date {
+  opacity: 0.78;
+}
