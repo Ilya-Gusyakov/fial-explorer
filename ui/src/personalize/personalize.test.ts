@@ -1,8 +1,10 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 
 import {
   DEFAULT_PERSONALIZE,
   PERSONALIZE_PATH,
+  applyPersonalize,
   hexToRgb,
   motionMode,
   normalizeSettings,
@@ -27,8 +29,34 @@ describe("personalize settings", () => {
     expect(tokens["--fx-accent"]).toBe("#ff8800");
     expect(tokens["--fx-window-tint"]).toBe("#1c262c");
     expect(tokens["--fx-window-opacity"]).toBe("0.65");
+    expect(tokens["--fx-matte"]).toBe("0.35");
     expect(tokens["--fx-panel-bg"]).toBe("rgba(20, 30, 36, 0.4)");
     expect(tokens["--fx-icon-folder"]).toBe("#c8d3d8");
+  });
+
+  it("enables acrylic by default and tells the backend via <html data-acrylic>", () => {
+    expect(DEFAULT_PERSONALIZE.acrylic).toBe(true);
+    expect(DEFAULT_PERSONALIZE.matte).toBe(0.35);
+
+    applyPersonalize({ ...DEFAULT_PERSONALIZE, acrylic: false, matte: 0.6 });
+    expect(document.documentElement.dataset.acrylic).toBe("off");
+    expect(document.documentElement.style.getPropertyValue("--fx-matte")).toBe("0.6");
+
+    applyPersonalize(DEFAULT_PERSONALIZE);
+    expect(document.documentElement.dataset.acrylic).toBe("on");
+  });
+
+  it("parses the acrylic flag and clamps matte", () => {
+    expect(normalizeSettings({}).acrylic).toBe(true);
+    expect(normalizeSettings({ acrylic: "false" }).acrylic).toBe(false);
+    expect(normalizeSettings({ acrylic: "0" }).acrylic).toBe(false);
+    expect(normalizeSettings({ acrylic: false }).acrylic).toBe(false);
+    expect(normalizeSettings({ acrylic: "true" }).acrylic).toBe(true);
+    expect(normalizeSettings({ acrylic: "maybe" }).acrylic).toBe(true);
+
+    expect(normalizeSettings({ matte: "0.5" }).matte).toBe(0.5);
+    expect(normalizeSettings({ matte: 7 }).matte).toBe(1);
+    expect(normalizeSettings({ matte: -1 }).matte).toBe(0);
   });
 
   it("normalizes partial or broken stored values to defaults", () => {

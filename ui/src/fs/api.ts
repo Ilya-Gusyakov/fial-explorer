@@ -445,3 +445,8 @@ export function cleanupRun(ids: string[]): Promise<CleanupResult> {
 export function cleanupCancel(): Promise<void> {
   return invoke<void>("fx_cleanup_cancel");
 }
+
+/** Enables (or clears) the native acrylic backdrop behind the main window. */
+export function setAcrylic(enabled: boolean): Promise<void> {
+  return invoke<void>("fx_set_acrylic", { enabled });
+}

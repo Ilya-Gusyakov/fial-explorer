@@ -18,8 +18,12 @@ export interface PersonalizeSettings {
   muted: string;
   /** Flat tint of the window over the desktop. */
   windowTint: string;
-  /** Opacity of that tint (0..1, higher = less transparent). */
+  /** Opacity of that flat tint (0..1, higher = less transparent). */
   windowOpacity: number;
+  /** Native acrylic (blurred desktop) behind the window instead of a flat tint. */
+  acrylic: boolean;
+  /** Opacity of the tint veil over the blurred acrylic (0..1, higher = more matte). */
+  matte: number;
   /** Glass tint of the floating panels (toolbar, sidebar, preview). */
   panelTint: string;
   /** Opacity of the panel glass (0..1). */
@@ -39,6 +43,8 @@ export const DEFAULT_PERSONALIZE: PersonalizeSettings = {
   muted: "#9ab5b2",
   windowTint: "#1c262c",
   windowOpacity: 0.65,
+  acrylic: true,
+  matte: 0.35,
   panelTint: "#141e24",
   panelOpacity: 0.4,
   motion: 1,
@@ -57,9 +63,10 @@ const COLOR_KEYS = [
   "fileIcon",
 ] as const;
 
-const OPACITY_RANGES: Record<"windowOpacity" | "panelOpacity", [number, number]> = {
+const OPACITY_RANGES: Record<"windowOpacity" | "panelOpacity" | "matte", [number, number]> = {
   windowOpacity: [0.2, 0.95],
   panelOpacity: [0.1, 0.9],
+  matte: [0, 1],
 };
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
@@ -95,12 +102,24 @@ export function normalizeSettings(raw: unknown): PersonalizeSettings {
     }
   }
 
-  for (const key of ["windowOpacity", "panelOpacity"] as const) {
+  for (const key of ["windowOpacity", "panelOpacity", "matte"] as const) {
     const value = source[key];
     const parsed = typeof value === "number" ? value : Number.parseFloat(String(value ?? ""));
     if (Number.isFinite(parsed)) {
       const [min, max] = OPACITY_RANGES[key];
       settings[key] = clamp(parsed, min, max);
+    }
+  }
+
+  const acrylicValue = source.acrylic;
+  if (typeof acrylicValue === "boolean") {
+    settings.acrylic = acrylicValue;
+  } else if (acrylicValue !== undefined) {
+    const text = String(acrylicValue).trim().toLowerCase();
+    if (text === "true" || text === "1") {
+      settings.acrylic = true;
+    } else if (text === "false" || text === "0") {
+      settings.acrylic = false;
     }
   }
 
@@ -135,6 +154,7 @@ export function settingsTokens(settings: PersonalizeSettings): Record<string, st
     "--fx-muted": settings.muted,
     "--fx-window-tint": settings.windowTint,
     "--fx-window-opacity": String(settings.windowOpacity),
+    "--fx-matte": String(settings.matte),
     "--fx-panel-bg": `rgba(${panel[0]}, ${panel[1]}, ${panel[2]}, ${settings.panelOpacity})`,
     "--fx-icon-folder": settings.folderIcon,
     "--fx-icon-file": settings.fileIcon,
@@ -157,4 +177,5 @@ export function applyPersonalize(settings: PersonalizeSettings): void {
     style.setProperty(name, value);
   }
   document.documentElement.dataset.motion = motionMode(settings.motion);
+  document.documentElement.dataset.acrylic = settings.acrylic ? "on" : "off";
 }
