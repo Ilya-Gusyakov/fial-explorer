@@ -22,7 +22,6 @@ import {
 } from "../dnd/transfer";
 import { formatDate, formatSize } from "../format";
 import {
-  dirSizes,
   fileIcons,
   getEntryMetaBulk,
   type Entry,
@@ -179,9 +178,10 @@ export function FileList({
   // backend keeps a cache, so repeated scroll queries are cheap; the icons
   // are decoration and failures stay console-only.
   const [icons, setIcons] = useState<Record<string, string | null>>({});
-  // Folder sizes asked for the visible folder rows only (the backend computes
-  // and caches them off the UI thread; the value shows up once it arrives).
-  const [folderSizes, setFolderSizes] = useState<Record<string, number>>({});
+  // Folder sizes live in the store: the size column reads them and the App
+  // uses them to order folders when the list is sorted by size.
+  const folderSizes = useStore((state) => state.folderSizes);
+  const requestDirSizes = useStore((state) => state.requestDirSizes);
   // Rows that appeared with the current listing fade in one after another.
   const [cascade, setCascade] = useState<Record<string, number>>({});
   const previousPathsRef = useRef<Set<string>>(new Set());
@@ -210,7 +210,13 @@ export function FileList({
   // A string key keeps the effect from re-running on every render's new array.
   const visibleKey = visiblePaths.join("\u0000");
   const shellKey = visibleShellPaths.join("\u0000");
-  const dirsKey = visibleDirPaths.join("\u0000");
+  // Folder sizes needed now: when sorted by size every folder of the listing
+  // (so the order is complete), otherwise only the visible folder rows.
+  const sizeDirs =
+    sort.key === "size"
+      ? entries.filter((entry) => entry.kind === "dir").map((entry) => entry.path)
+      : visibleDirPaths;
+  const sizeDirsKey = sizeDirs.join("\u0000");
 
   // Cascade entrance: paths that were not in the previous listing get a
   // staggered opacity fade (capped so long folders never crawl).
@@ -240,26 +246,13 @@ export function FileList({
     virtualizer.scrollToIndex(index, { align: "auto", behavior: "smooth" });
   }, [cursor, entries, virtualizer]);
 
-  // Folder sizes for the visible folder rows.
+  // Folder sizes for the folder rows that matter right now.
   useEffect(() => {
-    if (dirsKey === "") {
+    if (sizeDirsKey === "") {
       return;
     }
-    const wanted = dirsKey.split("\u0000");
-    let cancelled = false;
-    dirSizes(wanted)
-      .then((sizes) => {
-        if (!cancelled) {
-          setFolderSizes((previous) => ({ ...previous, ...sizes }));
-        }
-      })
-      .catch((err) => {
-        console.error("fx_dir_sizes failed", err);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [dirsKey]);
+    requestDirSizes(sizeDirsKey.split("\u0000"));
+  }, [sizeDirsKey, requestDirSizes]);
 
   // Typing a printable character while this pane is active and no text field
   // has focus starts the quick filter with that character.

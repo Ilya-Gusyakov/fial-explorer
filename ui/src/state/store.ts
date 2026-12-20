@@ -9,6 +9,7 @@ import { create } from "zustand";
 
 import {
   convertFiles,
+  dirSizes,
   listDir,
   openEntry,
   type ConvertReply,
@@ -72,6 +73,10 @@ interface ExplorerState {
   activeOp: ActiveOp | null;
   /** File list column sort (name/size/modified, ascending/descending). */
   sort: SortState;
+  /** Asynchronously computed folder sizes (bytes), keyed by folder path. */
+  folderSizes: Record<string, number>;
+  /** Requests sizes for folders not fetched yet (one backend call per path). */
+  requestDirSizes(paths: string[]): void;
   /**
    * Nonce of entry-meta changes (note, color, tags). Any successful meta
    * write increments it; live views of meta (the list's color dots) watch
@@ -402,13 +407,47 @@ export const useStore = create<ExplorerState>()((set, get) => {
     }
   }
 
+  // Folder sizes already requested from the backend and still in flight.
+  const requestedSizes = new Set<string>();
+
   return {
     tabs: [],
     activeId: null,
     clipboard: null,
     activeOp: null,
     sort: { ...DEFAULT_SORT },
+    folderSizes: {},
     metaVersion: 0,
+
+    requestDirSizes: (paths) => {
+      const known = get().folderSizes;
+      const fresh: string[] = [];
+      for (const path of paths) {
+        if (path in known || requestedSizes.has(path)) {
+          continue;
+        }
+        requestedSizes.add(path);
+        fresh.push(path);
+      }
+      if (fresh.length === 0) {
+        return;
+      }
+      dirSizes(fresh)
+        .then((sizes) => {
+          for (const path of fresh) {
+            requestedSizes.delete(path);
+          }
+          set((current) => ({
+            folderSizes: { ...current.folderSizes, ...sizes },
+          }));
+        })
+        .catch((error: unknown) => {
+          for (const path of fresh) {
+            requestedSizes.delete(path);
+          }
+          console.error("fx_dir_sizes failed", error);
+        });
+    },
 
     openTab: async (path) => {
       const existing = get().tabs.find((tab) => tabPath(tab) === path);

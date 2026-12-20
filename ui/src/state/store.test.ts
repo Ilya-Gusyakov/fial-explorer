@@ -16,6 +16,7 @@ vi.mock("../fs/api", () => ({
   listDir: vi.fn(),
   openEntry: vi.fn(),
   convertFiles: vi.fn(),
+  dirSizes: vi.fn(),
 }));
 
 vi.mock("../fs/ops", () => ({
@@ -24,7 +25,7 @@ vi.mock("../fs/ops", () => ({
   renameEntry: vi.fn(),
 }));
 
-const { listDir, openEntry, convertFiles } = vi.mocked(await import("../fs/api"));
+const { listDir, openEntry, convertFiles, dirSizes } = vi.mocked(await import("../fs/api"));
 const { runOps, renameEntry } = vi.mocked(await import("../fs/ops"));
 
 function entry(path: string, kind: Entry["kind"] = "file"): Entry {
@@ -99,6 +100,8 @@ beforeEach(() => {
   runOps.mockResolvedValue([]);
   convertFiles.mockReset();
   convertFiles.mockResolvedValue({ converted: [], failed: [] });
+  dirSizes.mockReset();
+  dirSizes.mockResolvedValue({});
   renameEntry.mockReset();
   renameEntry.mockResolvedValue("");
   useStore.setState({
@@ -107,6 +110,7 @@ beforeEach(() => {
     clipboard: null,
     activeOp: null,
     sort: { key: "name", descending: false },
+    folderSizes: {},
     metaVersion: 0,
   });
 });
@@ -1034,6 +1038,44 @@ describe("navigation history", () => {
     expect(tabPath(onlyTab())).toBe("C:\\a");
     await useStore.getState().goForward();
     expect(tabPath(onlyTab())).toBe("");
+  });
+});
+
+describe("requestDirSizes", () => {
+  it("fetches missing folder sizes once and merges them into the store", async () => {
+    dirSizes.mockResolvedValue({ "C:\\a": 300 });
+    useStore.setState({ folderSizes: { "C:\\known": 10 } });
+
+    useStore.getState().requestDirSizes(["C:\\known", "C:\\a"]);
+    // A duplicate request while the first one is in flight is ignored.
+    useStore.getState().requestDirSizes(["C:\\a"]);
+
+    await vi.waitFor(() =>
+      expect(useStore.getState().folderSizes["C:\\a"]).toBe(300),
+    );
+    expect(dirSizes).toHaveBeenCalledExactlyOnceWith(["C:\\a"]);
+    expect(useStore.getState().folderSizes).toEqual({
+      "C:\\known": 10,
+      "C:\\a": 300,
+    });
+
+    // Already known: no second call.
+    useStore.getState().requestDirSizes(["C:\\a"]);
+    expect(dirSizes).toHaveBeenCalledTimes(1);
+  });
+
+  it("logs a failure and allows retrying the same path later", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    dirSizes.mockRejectedValueOnce(new Error("boom"));
+    useStore.getState().requestDirSizes(["C:\\b"]);
+    await vi.waitFor(() => expect(errorSpy).toHaveBeenCalled());
+
+    dirSizes.mockResolvedValueOnce({ "C:\\b": 5 });
+    useStore.getState().requestDirSizes(["C:\\b"]);
+    await vi.waitFor(() =>
+      expect(useStore.getState().folderSizes["C:\\b"]).toBe(5),
+    );
+    errorSpy.mockRestore();
   });
 });
 

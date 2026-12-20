@@ -89,6 +89,7 @@ import { formatSize } from "./format";
 import { acceptPlugin, registerRescanCommand, rescanPlugins, setReviewBridge, startPluginEvents } from "./plugins/host";
 import type { PluginRescanInfo } from "./plugins/bridge";
 import { ACTION_DEFAULTS, resolveChords } from "./settings/actions";
+import { sortFoldersBySize } from "./state/sort";
 import {
   parentOf,
   selectActivePane,
@@ -177,6 +178,7 @@ export default function App() {
   const focusPane = useStore((state) => state.focusPane);
   const clipboard = useStore((state) => state.clipboard);
   const sort = useStore((state) => state.sort);
+  const folderSizes = useStore((state) => state.folderSizes);
 
   const [configKeymap, setConfigKeymap] = useState<Record<string, string>>({});
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -1153,7 +1155,13 @@ export default function App() {
             onOpen={(path) => void useStore.getState().loadDir(path)}
           />
         ) : (
-          panes.map((pane, index) => (
+          panes.map((pane, index) => {
+            const paneEntries = sortFoldersBySize(
+              visibleEntries(pane),
+              sort,
+              folderSizes,
+            );
+            return (
             // A pane gains focus with the mouse only; the row click that follows
             // the mousedown then lands in the pane it happened in.
             <div
@@ -1162,7 +1170,7 @@ export default function App() {
               onMouseDown={() => focusPane(index === 0 ? 0 : 1)}
             >
               <FileList
-                entries={visibleEntries(pane)}
+                entries={paneEntries}
                 dirPath={pane.path}
                 selection={pane.selection}
                 cursor={pane.cursor}
@@ -1196,7 +1204,8 @@ export default function App() {
                 }}
               />
             </div>
-          ))
+            );
+          })
         )}
         <div
           className={
