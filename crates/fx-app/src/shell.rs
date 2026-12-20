@@ -10,7 +10,30 @@ use serde::Serialize;
 
 use fx_core::FsError;
 
+/// Flag that makes a launch start a separate explorer window even when an
+/// instance is already running.
+pub const NEW_WINDOW_FLAG: &str = "--new-window";
+
+/// Whether command-line arguments ask for a separate window.
+pub fn wants_new_window<I: IntoIterator<Item = OsString>>(args: I) -> bool {
+    args.into_iter().any(|arg| {
+        arg.to_string_lossy()
+            .trim()
+            .eq_ignore_ascii_case(NEW_WINDOW_FLAG)
+    })
+}
+
+/// Arguments for a separate explorer window opened on `folder` (if any).
+pub fn new_window_args(folder: Option<&str>) -> Vec<String> {
+    let mut args = vec![NEW_WINDOW_FLAG.to_owned()];
+    if let Some(folder) = folder.map(str::trim).filter(|path| !path.is_empty()) {
+        args.push(folder.to_owned());
+    }
+    args
+}
+
 /// Arguments the process was started with (argv[0] already stripped).
+/// Blank entries and flags (`--new-window`, …) are dropped: only paths stay.
 #[derive(Debug, Default)]
 pub struct StartupArgs(pub Vec<String>);
 
@@ -19,7 +42,10 @@ impl StartupArgs {
         StartupArgs(
             args.into_iter()
                 .map(|arg| arg.to_string_lossy().into_owned())
-                .filter(|arg| !arg.trim().is_empty())
+                .filter(|arg| {
+                    let trimmed = arg.trim();
+                    !trimmed.is_empty() && !trimmed.starts_with('-')
+                })
                 .collect(),
         )
     }
@@ -795,6 +821,20 @@ pub fn fx_startup_args(args: tauri::State<'_, StartupArgs>) -> Vec<StartupTarget
     args.0.iter().map(|arg| resolve_target(arg)).collect()
 }
 
+/// Opens `folder` (or the default startup state) in a separate explorer
+/// window: the new process is launched with `--new-window`, which skips the
+/// single-instance handoff and keeps both windows open side by side.
+#[tauri::command]
+pub fn fx_open_new_window(folder: Option<String>) -> Result<(), FsError> {
+    let exe = std::env::current_exe().map_err(|err| FsError::Io(err.to_string()))?;
+    let args = new_window_args(folder.as_deref());
+    std::process::Command::new(exe)
+        .args(&args)
+        .spawn()
+        .map_err(|err| FsError::Io(format!("не удалось открыть новое окно: {err}")))?;
+    Ok(())
+}
+
 /// Shows the native Windows shell context menu for `paths`; `background`
 /// selects the folder's empty-area menu instead of the item menu.
 #[tauri::command]
@@ -859,17 +899,38 @@ mod tests {
     }
 
     #[test]
-    fn startup_args_skip_nothing_but_drop_blank_entries() {
+    fn startup_args_drop_blanks_and_flags() {
         let args = StartupArgs::from_args([
             OsString::from(r"C:\Work\Proj"),
             OsString::from(""),
             OsString::from("  "),
+            OsString::from("--new-window"),
             OsString::from("Кириллица"),
         ]);
         assert_eq!(
             args.0,
             vec![r"C:\Work\Proj".to_owned(), "Кириллица".to_owned()]
         );
+    }
+
+    #[test]
+    fn new_window_flag_and_arguments_are_recognised() {
+        assert!(wants_new_window([
+            OsString::from(r"C:\Work"),
+            OsString::from("--new-window"),
+        ]));
+        assert!(!wants_new_window([OsString::from(r"C:\Work")]));
+        assert_eq!(new_window_args(None), vec!["--new-window".to_owned()]);
+        assert_eq!(
+            new_window_args(Some("  C:\\Work  ")),
+            vec!["--new-window".to_owned(), "C:\\Work".to_owned()]
+        );
+        assert_eq!(
+            new_window_args(Some("   ")),
+            vec!["--new-window".to_owned()]
+        );
+        // The flag itself never becomes a startup target.
+        assert!(targets_for_args([OsString::from("--new-window")]).is_empty());
     }
 
     #[test]

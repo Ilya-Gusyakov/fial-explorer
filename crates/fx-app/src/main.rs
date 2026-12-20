@@ -54,16 +54,20 @@ fn disable_webview_context_menu(window: &tauri::WebviewWindow) {
 
 fn main() {
     let startup_args = shell::StartupArgs::from_args(std::env::args_os().skip(1));
-    tauri::Builder::default()
+    // `--new-window` asks for a separate explorer window (two folders side by
+    // side), so this launch skips the single-instance handoff entirely.
+    let separate_window = shell::wants_new_window(std::env::args_os().skip(1));
+    let mut builder = tauri::Builder::default()
         .manage(startup_args)
         .manage(CancelRegistry::default())
         .manage(commands::FuzzyIndexCache::default())
         .manage(MetaState::default())
         .manage(icons::IconCache::default())
-        .manage(sysmetrics::SysMetricsState::default())
-        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
-            // A second launch just focuses the running explorer window and
-            // hands its paths over (Explorer verb, command line); the new
+        .manage(sysmetrics::SysMetricsState::default());
+    if !separate_window {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            // A second normal launch just focuses the running explorer window
+            // and hands its paths over (Explorer verb, command line); the new
             // process exits inside the plugin.
             if let Some(window) = tauri::Manager::get_webview_window(app, "main") {
                 let _ = window.unminimize();
@@ -75,7 +79,9 @@ fn main() {
             if !targets.is_empty() {
                 let _ = tauri::Emitter::emit(app, shell::OPEN_TARGETS_EVENT, &targets);
             }
-        }))
+        }));
+    }
+    builder
         .plugin(tauri_plugin_opener::init())
         // The hidden plugin-sandbox webview counts as an open window, so Tauri
         // would keep the process alive after the explorer window is closed.
@@ -121,6 +127,7 @@ fn main() {
             convert::fx_convert_targets,
             convert::fx_convert,
             shell::fx_startup_args,
+            shell::fx_open_new_window,
             shell::fx_context_menu,
             shell::fx_properties,
             shell::fx_reveal_path,

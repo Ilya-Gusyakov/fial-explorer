@@ -120,6 +120,12 @@ export function revealPath(path: string): Promise<void> {
   return invoke<void>("fx_reveal_path", { path });
 }
 
+/** Opens `folder` in a separate explorer window (new process; a normal second
+ * launch would just focus the running window). */
+export function openNewWindow(folder: string | null): Promise<void> {
+  return invoke<void>("fx_open_new_window", { folder });
+}
+
 /** Reads Unicode text from the Windows clipboard. */
 export function clipboardRead(): Promise<string> {
   return invoke<string>("fx_clipboard_read");

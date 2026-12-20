@@ -58,6 +58,7 @@ import {
   createDir,
   listDrives,
   loadHotkeys,
+  openNewWindow,
   OP_DONE_EVENT,
   OP_ERROR_EVENT,
   OP_PROGRESS_EVENT,
@@ -488,6 +489,21 @@ export default function App() {
     return () => unregister("settings.keys");
   }, []);
 
+  // The palette's "Новое окно" command: a separate explorer window on the
+  // folder this window shows (the active pane), like the context-menu verb.
+  useEffect(() => {
+    register({
+      id: "window.new",
+      title: "Новое окно",
+      run: () => {
+        const pane = selectActivePane(useStore.getState());
+        const folder = pane !== null && pane.path !== "" ? pane.path : null;
+        runShellAction(openNewWindow(folder));
+      },
+    });
+    return () => unregister("window.new");
+  }, []);
+
   // The plugin rescan palette command; re-registered on remounts.
   useEffect(() => {
     return registerRescanCommand();
@@ -866,6 +882,7 @@ export default function App() {
         void activateEntry(entry);
       },
       onOpenTab: () => void openTab(entry.path),
+      onOpenWindow: () => runShellAction(openNewWindow(entry.path)),
       onCopy: () => {
         ensureSelected();
         copySelection();
@@ -907,6 +924,8 @@ export default function App() {
       onNewFolder: () => setDialog({ kind: "mkdir" }),
       onPaste: () => void paste(),
       onRefresh: () => void useStore.getState().loadDir(activePath),
+      onOpenWindow: () =>
+        runShellAction(openNewWindow(activePath === "" ? null : activePath)),
       onCopyPath: () => copyTextToClipboard(activePath, "Путь скопирован"),
       onProperties: () => runShellAction(showProperties(activePath)),
       onReveal: () => runShellAction(revealPath(activePath)),

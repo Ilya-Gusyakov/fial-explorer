@@ -24,6 +24,7 @@ import {
   metaSearch,
   movePath,
   openEntry,
+  openNewWindow,
   readPreview,
   removeTag,
   renamePath,
@@ -424,6 +425,20 @@ describe("sysMetrics", () => {
 
     await expect(sysMetrics()).resolves.toEqual(metrics);
     expect(invokeMock).toHaveBeenCalledExactlyOnceWith("fx_sys_metrics");
+  });
+});
+
+describe("openNewWindow", () => {
+  it("sends the folder (or null) to the new-window command", async () => {
+    await openNewWindow("C:\\games");
+    await openNewWindow(null);
+
+    expect(invokeMock).toHaveBeenNthCalledWith(1, "fx_open_new_window", {
+      folder: "C:\\games",
+    });
+    expect(invokeMock).toHaveBeenNthCalledWith(2, "fx_open_new_window", {
+      folder: null,
+    });
   });
 });
 

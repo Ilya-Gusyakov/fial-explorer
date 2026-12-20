@@ -38,6 +38,7 @@ describe("buildEntryMenu", () => {
   const handlers = {
     onOpen: vi.fn(),
     onOpenTab: vi.fn(),
+    onOpenWindow: vi.fn(),
     onCopy: vi.fn(),
     onCut: vi.fn(),
     onCopyPath: vi.fn(),
@@ -49,11 +50,15 @@ describe("buildEntryMenu", () => {
     onShellMenu: vi.fn(),
   };
 
-  it("offers the tab action for folders only", () => {
+  it("offers the tab and new-window actions for folders only", () => {
     const dir = buildEntryMenu({ isDir: true, ...handlers });
     const file = buildEntryMenu({ isDir: false, ...handlers });
     expect(actions(dir).map((item) => item.id)).toContain("openTab");
+    expect(actions(dir).map((item) => item.id)).toContain("openWindow");
     expect(actions(file).map((item) => item.id)).not.toContain("openTab");
+    expect(actions(file).map((item) => item.id)).not.toContain("openWindow");
+    byId(dir, "openWindow").run();
+    expect(handlers.onOpenWindow).toHaveBeenCalledTimes(1);
   });
 
   it("runs the handler of the chosen item", () => {
@@ -84,6 +89,7 @@ describe("buildEntryMenu", () => {
     );
     expect(ids).not.toContain("open");
     expect(ids).not.toContain("openTab");
+    expect(ids).not.toContain("openWindow");
     expect(ids).not.toContain("rename");
     expect(ids).not.toContain("properties");
     expect(ids).not.toContain("reveal");
@@ -107,6 +113,7 @@ describe("buildBackgroundMenu", () => {
     onNewFolder: vi.fn(),
     onPaste: vi.fn(),
     onRefresh: vi.fn(),
+    onOpenWindow: vi.fn(),
     onCopyPath: vi.fn(),
     onProperties: vi.fn(),
     onReveal: vi.fn(),
@@ -124,6 +131,8 @@ describe("buildBackgroundMenu", () => {
     const items = buildBackgroundMenu({ canPaste: false, ...handlers });
     byId(items, "newFolder").run();
     expect(handlers.onNewFolder).toHaveBeenCalledTimes(1);
+    byId(items, "openWindow").run();
+    expect(handlers.onOpenWindow).toHaveBeenCalledTimes(1);
     byId(items, "shellMenu").run();
     expect(handlers.onShellMenu).toHaveBeenCalledTimes(1);
     expect(byId(items, "paste").hint).toBe("Ctrl+V");

@@ -64,6 +64,7 @@ export interface EntryMenuOptions {
   };
   onOpen: () => void;
   onOpenTab: () => void;
+  onOpenWindow: () => void;
   onCopy: () => void;
   onCut: () => void;
   onCopyPath: () => void;
@@ -93,6 +94,12 @@ export function buildEntryMenu(options: EntryMenuOptions): MenuItem[] {
         id: "openTab",
         label: "Открыть в новой вкладке",
         run: options.onOpenTab,
+      });
+      items.push({
+        kind: "action",
+        id: "openWindow",
+        label: "Открыть в новом окне",
+        run: options.onOpenWindow,
       });
     }
     items.push({ kind: "separator" });
@@ -163,6 +170,7 @@ export interface BackgroundMenuOptions {
   onNewFolder: () => void;
   onPaste: () => void;
   onRefresh: () => void;
+  onOpenWindow: () => void;
   onCopyPath: () => void;
   onProperties: () => void;
   onReveal: () => void;
@@ -183,6 +191,7 @@ export function buildBackgroundMenu(options: BackgroundMenuOptions): MenuItem[] 
     },
     { kind: "separator" },
     { kind: "action", id: "refresh", label: "Обновить", run: options.onRefresh },
+    { kind: "action", id: "openWindow", label: "Открыть в новом окне", run: options.onOpenWindow },
     { kind: "action", id: "copyPath", label: "Копировать путь", run: options.onCopyPath },
     { kind: "separator" },
     { kind: "action", id: "properties", label: "Свойства папки", run: options.onProperties },
