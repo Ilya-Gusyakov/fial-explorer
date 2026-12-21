@@ -585,16 +585,25 @@ body,
   padding: 20px 24px;
 }
 
-.home__wallpaper {
-  position: absolute;
+/* Home wallpaper: a full-window sheet behind the app chrome, so the picture
+ * stays even under the sidebar, tabs and toolbar instead of stopping at the
+ * dashboard's rectangle. Visible only while the home tab is active. */
+.app-wallpaper {
+  position: fixed;
   inset: 0;
   z-index: 0;
   overflow: hidden;
-  border-radius: inherit;
+  border-radius: 18px;
+  opacity: 0;
   pointer-events: none;
+  transition: opacity 240ms var(--fx-ease-smooth);
 }
 
-.home__wallpaper-img {
+.app-wallpaper.visible {
+  opacity: 1;
+}
+
+.app-wallpaper__img {
   position: absolute;
   inset: -24px;
   display: block;
@@ -602,14 +611,23 @@ body,
   height: calc(100% + 48px);
   max-width: none;
   object-fit: cover;
+  object-position: center;
   user-select: none;
   -webkit-user-drag: none;
 }
 
-.home__wallpaper-dim {
+.app-wallpaper__dim {
   position: absolute;
   inset: 0;
   background: var(--fx-window-tint, #0b1a1f);
+}
+
+/* Other themes paint an opaque `.app`; with the home wallpaper on, step
+ * aside so the photo underneath shows through the chrome's glass. */
+.app.app--wallpaper {
+  position: relative;
+  z-index: 1;
+  background: transparent;
 }
 
 .home__inner {
@@ -736,14 +754,6 @@ body,
   overflow: hidden;
   font-size: 13px;
   font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.home-card__path {
-  overflow: hidden;
-  color: var(--fx-muted);
-  font-size: 11.5px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -2409,9 +2419,13 @@ body,
   }
 }
 
-/* List content starts below the floating toolbar and scrolls under it. */
-[data-theme="glass-clear"] .home__scroll {
-  padding: 66px 24px 24px;
+/* Home has no toolbar: the dashboard and the sidebar sit at the top edge. */
+[data-theme="glass-clear"] .workspace--home .sidebar {
+  margin-top: 10px;
+}
+
+[data-theme="glass-clear"] .workspace--home .home__scroll {
+  padding: 24px 24px 24px;
 }
 
 [data-theme="glass-clear"] .file-list {
@@ -5267,12 +5281,15 @@ html[data-drag-active] * {
 
 .sidebar__head {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
+  gap: 2px;
   flex-shrink: 0;
   margin-bottom: 2px;
 }
 
-.sidebar__collapse {
+.sidebar__collapse,
+.sidebar__search {
   display: grid;
   place-items: center;
   width: 26px;
@@ -5288,7 +5305,8 @@ html[data-drag-active] * {
     color 160ms var(--fx-ease-smooth);
 }
 
-.sidebar__collapse:hover {
+.sidebar__collapse:hover,
+.sidebar__search:hover {
   background: var(--fx-selection);
   color: var(--fx-fg);
 }
@@ -5301,7 +5319,10 @@ html[data-drag-active] * {
 }
 
 .sidebar--collapsed .sidebar__head {
-  justify-content: center;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 2px;
 }
 
 .sidebar--collapsed .sidebar__label,

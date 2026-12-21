@@ -14,6 +14,8 @@ interface SidebarProps {
   /** Folded into a thin icon rail (labels hidden, tooltips carry the names). */
   collapsed?: boolean;
   onToggleCollapse?: () => void;
+  /** On the home page the toolbar is hidden: search lives next to the toggle. */
+  onSearch?: () => void;
   onHome: () => void;
   onOpen: (path: string) => void;
   onAddBookmark: () => void;
@@ -60,6 +62,7 @@ export function Sidebar({
   isHomeView,
   collapsed = false,
   onToggleCollapse,
+  onSearch,
   onHome,
   onOpen,
   onAddBookmark,
@@ -70,8 +73,36 @@ export function Sidebar({
       className={collapsed ? "sidebar sidebar--collapsed" : "sidebar"}
       aria-label="Навигация"
     >
-      {onToggleCollapse !== undefined && (
+      {(onToggleCollapse !== undefined || onSearch !== undefined) && (
         <div className="sidebar__head">
+          {onSearch !== undefined && (
+            <button
+              type="button"
+              className="sidebar__search"
+              data-tip="Поиск (Ctrl+P)"
+              aria-label="Поиск"
+              onClick={onSearch}
+            >
+              <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+                <circle
+                  cx="7"
+                  cy="7"
+                  r="4.4"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                />
+                <path
+                  d="m10.4 10.4 3.4 3.4"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </button>
+          )}
+          {onToggleCollapse !== undefined && (
           <button
             type="button"
             className="sidebar__collapse"
@@ -109,6 +140,7 @@ export function Sidebar({
               />
             </svg>
           </button>
+          )}
         </div>
       )}
       <section className="sidebar__section">

@@ -62,7 +62,7 @@ describe("personalize settings", () => {
   it("normalizes the home wallpaper fields and clamps its sliders", () => {
     const defaults = normalizeSettings({});
     expect(defaults.wallpaper).toBe("");
-    expect(defaults.wallpaperBlur).toBe(6);
+    expect(defaults.wallpaperBlur).toBe(0);
     expect(defaults.wallpaperDim).toBe(0.35);
 
     const custom = normalizeSettings({
@@ -80,7 +80,7 @@ describe("personalize settings", () => {
       wallpaperDim: -1,
     });
     expect(broken.wallpaper).toBe("");
-    expect(broken.wallpaperBlur).toBe(6);
+    expect(broken.wallpaperBlur).toBe(0);
     expect(broken.wallpaperDim).toBe(0);
 
     expect(

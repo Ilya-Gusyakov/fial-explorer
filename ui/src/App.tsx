@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
@@ -1280,10 +1280,31 @@ export default function App() {
     });
   }
 
+  const wallpaper = wallpaperOf(personalize);
+  const hasWallpaper = wallpaper.path !== "";
+
   return (
     <>
       <div className="app-backdrop" aria-hidden="true" />
-      <div className="app">
+      {hasWallpaper && (
+        <div
+          className={isHome ? "app-wallpaper visible" : "app-wallpaper"}
+          aria-hidden="true"
+        >
+          <img
+            className="app-wallpaper__img"
+            src={convertFileSrc(wallpaper.path)}
+            alt=""
+            draggable={false}
+            style={{ filter: `blur(${wallpaper.blur}px)` }}
+          />
+          <span
+            className="app-wallpaper__dim"
+            style={{ opacity: wallpaper.dim }}
+          />
+        </div>
+      )}
+      <div className={isHome && hasWallpaper ? "app app--wallpaper" : "app"}>
       <TitleBar />
       <Tabs
         tabs={tabs}
@@ -1295,23 +1316,29 @@ export default function App() {
       {error !== null && <div className="error" role="alert">{error}</div>}
       {loading && <div className="loading">Читаю папку…</div>}
       <div className="stage" ref={stageRef}>
-      <Toolbar
-        path={activePath}
-        homePath={homePath}
-        editSignal={pathEditSignal}
-        showHidden={showHidden}
-        onToggleHidden={toggleHiddenFiles}
-        onNavigate={(path) => void useStore.getState().loadDir(path)}
-        onUp={() => void useStore.getState().goUp()}
-        canUp={activePath !== "" && parentOf(activePath) !== null}
-        onRefresh={() => void useStore.getState().loadDir(activePath)}
-        onSearch={() => setSearchOpen(true)}
-        viewMode={activeViewMode}
-        onToggleView={toggleViewMode}
-        minimal={isHome}
-        revealKey={toolbarReveal}
-      />
-      <div className={!isHome && panes.length > 1 ? "workspace split" : "workspace"}>
+      {!isHome && (
+        <Toolbar
+          path={activePath}
+          homePath={homePath}
+          editSignal={pathEditSignal}
+          showHidden={showHidden}
+          onToggleHidden={toggleHiddenFiles}
+          onNavigate={(path) => void useStore.getState().loadDir(path)}
+          onUp={() => void useStore.getState().goUp()}
+          canUp={activePath !== "" && parentOf(activePath) !== null}
+          onRefresh={() => void useStore.getState().loadDir(activePath)}
+          onSearch={() => setSearchOpen(true)}
+          viewMode={activeViewMode}
+          onToggleView={toggleViewMode}
+          revealKey={toolbarReveal}
+        />
+      )}
+      <div
+        className={
+          (isHome ? "workspace workspace--home" : "workspace") +
+          (!isHome && panes.length > 1 ? " split" : "")
+        }
+      >
         <Sidebar
           drives={drives}
           homePath={homePath}
@@ -1320,6 +1347,7 @@ export default function App() {
           isHomeView={isHome}
           collapsed={sidebarCollapsed}
           onToggleCollapse={toggleSidebar}
+          onSearch={isHome ? () => setSearchOpen(true) : undefined}
           onHome={() => void useStore.getState().loadDir("")}
           onOpen={(path) => void useStore.getState().loadDir(path)}
           onAddBookmark={() => addCurrentBookmark(activePath)}
@@ -1338,7 +1366,6 @@ export default function App() {
             drives={drives}
             homePath={homePath}
             bookmarks={bookmarks}
-            wallpaper={wallpaperOf(personalize)}
             onOpen={(path) => void useStore.getState().loadDir(path)}
           />
         ) : (

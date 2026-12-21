@@ -67,7 +67,7 @@ export const DEFAULT_PERSONALIZE: PersonalizeSettings = {
   folderIcon: "#c8d3d8",
   fileIcon: "#9ab5b2",
   wallpaper: "",
-  wallpaperBlur: 6,
+  wallpaperBlur: 0,
   wallpaperDim: 0.35,
 };
 
