@@ -6,6 +6,7 @@
 //! file, plus a `preview.*` image. Video wallpapers can be played right in
 //! the webview; scene and web ones fall back to their preview picture.
 
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -70,12 +71,17 @@ fn read_item(dir: &Path) -> Option<WeWallpaper> {
 /// Scans every workshop content root and returns wallpapers sorted by title.
 fn collect_library(content_roots: &[PathBuf]) -> Vec<WeWallpaper> {
     let mut items = Vec::new();
+    // The same Steam library can be reached through several roots (registry
+    // slash style, vdf entries), so each workshop id is kept once.
+    let mut seen: HashSet<String> = HashSet::new();
     for root in content_roots {
         let Ok(entries) = fs::read_dir(root) else {
             continue;
         };
         for entry in entries.flatten() {
-            if let Some(item) = read_item(&entry.path()) {
+            if let Some(item) = read_item(&entry.path())
+                && seen.insert(item.id.clone())
+            {
                 items.push(item);
             }
         }
@@ -171,11 +177,13 @@ fn steam_libraries() -> Vec<PathBuf> {
     let Some(steam) = steam else {
         return Vec::new();
     };
-    let mut roots = vec![steam.clone()];
+    let canonical = |path: PathBuf| fs::canonicalize(&path).unwrap_or(path);
+    let mut roots = vec![canonical(steam.clone())];
     if let Ok(text) = fs::read_to_string(steam.join("steamapps").join("libraryfolders.vdf")) {
         for library in parse_library_folders(&text) {
-            if !roots.contains(&library) {
-                roots.push(library);
+            let resolved = canonical(library);
+            if !roots.contains(&resolved) {
+                roots.push(resolved);
             }
         }
     }
@@ -263,6 +271,22 @@ mod tests {
         assert_eq!(fallback.title, "333");
         assert_eq!(fallback.kind, "web");
         assert_eq!(fallback.preview, None);
+    }
+
+    #[test]
+    fn duplicate_roots_do_not_repeat_items() {
+        let root = temp_dir("dupes");
+        let dir = root.join("777");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(
+            dir.join("project.json"),
+            r#"{"title":"Once","type":"scene"}"#,
+        )
+        .unwrap();
+        let items = collect_library(&[root.clone(), root.clone()]);
+        let _ = fs::remove_dir_all(&root);
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].id, "777");
     }
 
     #[test]

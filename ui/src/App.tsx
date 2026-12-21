@@ -1310,13 +1310,12 @@ export default function App() {
     setVideoBroken(false);
   }, [resolvedWallpaper?.path]);
   const hasWallpaper = resolvedWallpaper !== null;
-  // On the home tab the top half of the picture stays crisp: the wallpaper
-  // blur and the acrylic veil both act only on the lower half (the veil).
-  const homeVeil = isHome ? veilFilter(wallpaper.blur, personalize.acrylic) : null;
-  const wallpaperFilter =
-    isHome || wallpaper.blur <= 0
-      ? undefined
-      : { filter: `blur(${wallpaper.blur}px)` };
+  // The picture itself always stays sharp: blur and acrylic are drawn by the
+  // veil layer (lower half on home, the whole window on every other tab).
+  const veil = veilFilter(wallpaper.blur, personalize.acrylic);
+  const veilTint = `color-mix(in srgb, var(--fx-window-tint, #0b1a1f) ${Math.round(
+    acrylicTint(personalize.acrylic) * 100,
+  )}%, transparent)`;
 
   return (
     <>
@@ -1338,7 +1337,6 @@ export default function App() {
               muted
               playsInline
               draggable={false}
-              style={wallpaperFilter}
               onError={() => setVideoBroken(true)}
             />
           ) : (
@@ -1351,22 +1349,23 @@ export default function App() {
               )}
               alt=""
               draggable={false}
-              style={wallpaperFilter}
             />
           )}
           <span
             className="app-wallpaper__dim"
             style={{ opacity: wallpaper.dim }}
           />
-          {isHome && homeVeil !== null && (
+          {veil !== null && (
             <span
-              className="app-wallpaper__acrylic"
+              className={
+                isHome
+                  ? "app-wallpaper__acrylic app-wallpaper__acrylic--home"
+                  : "app-wallpaper__acrylic"
+              }
               style={{
-                backdropFilter: homeVeil,
-                WebkitBackdropFilter: homeVeil,
-                background: `color-mix(in srgb, var(--fx-window-tint, #0b1a1f) ${Math.round(
-                  acrylicTint(personalize.acrylic) * 100,
-                )}%, transparent)`,
+                backdropFilter: veil,
+                WebkitBackdropFilter: veil,
+                background: veilTint,
               }}
             />
           )}
