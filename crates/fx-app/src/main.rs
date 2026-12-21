@@ -12,6 +12,7 @@ mod plugins;
 mod shell;
 mod sizes;
 mod sysmetrics;
+mod we_library;
 
 use commands::{CancelRegistry, MetaState};
 
@@ -154,6 +155,7 @@ fn main() {
             cleanup::fx_cleanup_cancel,
             drag_out::fx_start_drag,
             file_dialog::fx_pick_image,
+            we_library::fx_we_library,
         ])
         .setup(|app| {
             // One hidden sandbox webview runs the accepted plugin code; the

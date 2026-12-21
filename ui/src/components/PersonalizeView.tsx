@@ -1,6 +1,7 @@
+import { convertFileSrc } from "@tauri-apps/api/core";
 import { useState } from "react";
 
-import { pickImage } from "../fs/api";
+import { pickImage, type WeWallpaper } from "../fs/api";
 import {
   DEFAULT_PERSONALIZE,
   motionMode,
@@ -15,9 +16,17 @@ const MOTION_LABELS = {
 
 interface PersonalizeViewProps {
   settings: PersonalizeSettings;
+  /** Installed Wallpaper Engine workshop wallpapers for the Steam picker. */
+  weLibrary: WeWallpaper[];
   onChange: (patch: Partial<PersonalizeSettings>) => void;
   onReset: () => void;
 }
+
+const WE_KIND_LABELS: Record<string, string> = {
+  video: "видео",
+  scene: "сцена",
+  web: "web",
+};
 
 type ColorKey =
   | "accent"
@@ -39,19 +48,36 @@ const COLOR_ROWS: Array<{ key: ColorKey; label: string; hint: string }> = [
 ];
 
 /** Personalization tab: colours and glass density, applied live. */
-export function PersonalizeView({ settings, onChange, onReset }: PersonalizeViewProps) {
+export function PersonalizeView({
+  settings,
+  weLibrary,
+  onChange,
+  onReset,
+}: PersonalizeViewProps) {
   const isDefault =
     (Object.keys(DEFAULT_PERSONALIZE) as Array<keyof PersonalizeSettings>).every(
       (key) => settings[key] === DEFAULT_PERSONALIZE[key],
     );
   const [pickError, setPickError] = useState<string | null>(null);
+  const [showLibrary, setShowLibrary] = useState(false);
+  const [libraryQuery, setLibraryQuery] = useState("");
+  const selectedWe =
+    settings.weId === ""
+      ? null
+      : (weLibrary.find((item) => item.id === settings.weId) ?? null);
+  const hasWallpaperSource = settings.weId !== "" || settings.wallpaper !== "";
+  const needle = libraryQuery.trim().toLowerCase();
+  const visibleLibrary =
+    needle === ""
+      ? weLibrary
+      : weLibrary.filter((item) => item.title.toLowerCase().includes(needle));
 
   function chooseWallpaper(): void {
     setPickError(null);
     pickImage()
       .then((path) => {
         if (path !== null) {
-          onChange({ wallpaper: path });
+          onChange({ wallpaper: path, weId: "" });
         }
       })
       .catch((error: unknown) => {
@@ -176,11 +202,19 @@ export function PersonalizeView({ settings, onChange, onReset }: PersonalizeView
           <div className="personalize__rows">
             <div className="personalize__row">
               <span className="personalize__label">
-                Изображение
+                Источник
                 <span className="personalize__hint">
-                  {settings.wallpaper === ""
-                    ? "Фон домашней вкладки; файл не выбран"
-                    : settings.wallpaper}
+                  {settings.weId !== ""
+                    ? selectedWe !== null
+                      ? `Wallpaper Engine: ${selectedWe.title} (${WE_KIND_LABELS[selectedWe.kind] ?? selectedWe.kind}${
+                          selectedWe.kind === "video"
+                            ? ""
+                            : ", превью-кадром"
+                        })`
+                      : "Wallpaper Engine: элемент не найден"
+                    : settings.wallpaper === ""
+                      ? "Фон вкладок; файл не выбран"
+                      : settings.wallpaper}
                 </span>
               </span>
               <span className="personalize__control personalize__control--buttons">
@@ -189,19 +223,82 @@ export function PersonalizeView({ settings, onChange, onReset }: PersonalizeView
                   className="dialog__button"
                   onClick={chooseWallpaper}
                 >
-                  Выбрать…
+                  Файл…
                 </button>
-                {settings.wallpaper !== "" && (
+                <button
+                  type="button"
+                  className="dialog__button"
+                  data-tip="Обои из установленной библиотеки Steam (Wallpaper Engine)"
+                  onClick={() => setShowLibrary((open) => !open)}
+                >
+                  Steam{weLibrary.length > 0 ? ` (${weLibrary.length})` : ""}
+                </button>
+                {hasWallpaperSource && (
                   <button
                     type="button"
                     className="dialog__button"
-                    onClick={() => onChange({ wallpaper: "" })}
+                    onClick={() => onChange({ wallpaper: "", weId: "" })}
                   >
                     Убрать
                   </button>
                 )}
               </span>
             </div>
+            {showLibrary && (
+              <div className="we-library">
+                <input
+                  className="we-library__search"
+                  placeholder="Поиск по библиотеке Wallpaper Engine…"
+                  spellCheck={false}
+                  aria-label="Поиск по библиотеке Wallpaper Engine"
+                  value={libraryQuery}
+                  onChange={(event) => setLibraryQuery(event.target.value)}
+                />
+                {weLibrary.length === 0 ? (
+                  <div className="we-library__empty">
+                    Установленные обои Wallpaper Engine не найдены
+                  </div>
+                ) : visibleLibrary.length === 0 ? (
+                  <div className="we-library__empty">Ничего не найдено</div>
+                ) : (
+                  <div className="we-library__grid">
+                    {visibleLibrary.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className={
+                          item.id === settings.weId
+                            ? "we-card active"
+                            : "we-card"
+                        }
+                        data-tip={`${item.title} · ${WE_KIND_LABELS[item.kind] ?? item.kind}`}
+                        onClick={() => {
+                          onChange({ weId: item.id });
+                          setShowLibrary(false);
+                        }}
+                      >
+                        <span className="we-card__preview">
+                          {item.preview !== null ? (
+                            <img
+                              src={convertFileSrc(item.preview)}
+                              alt=""
+                              loading="lazy"
+                              draggable={false}
+                            />
+                          ) : (
+                            <span className="we-card__noimg">нет превью</span>
+                          )}
+                        </span>
+                        <span className="we-card__title">{item.title}</span>
+                        <span className="we-card__kind">
+                          {WE_KIND_LABELS[item.kind] ?? item.kind}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
             {pickError !== null && (
               <div className="personalize__error">{pickError}</div>
             )}
@@ -219,7 +316,7 @@ export function PersonalizeView({ settings, onChange, onReset }: PersonalizeView
                   min={0}
                   max={24}
                   step={1}
-                  disabled={settings.wallpaper === ""}
+                  disabled={!hasWallpaperSource}
                   value={settings.wallpaperBlur}
                   onChange={(event) =>
                     onChange({ wallpaperBlur: Number(event.target.value) })
@@ -242,7 +339,7 @@ export function PersonalizeView({ settings, onChange, onReset }: PersonalizeView
                   min={0}
                   max={0.9}
                   step={0.05}
-                  disabled={settings.wallpaper === ""}
+                  disabled={!hasWallpaperSource}
                   value={settings.wallpaperDim}
                   onChange={(event) =>
                     onChange({ wallpaperDim: Number(event.target.value) })
@@ -267,7 +364,7 @@ export function PersonalizeView({ settings, onChange, onReset }: PersonalizeView
                   min={0}
                   max={1}
                   step={0.05}
-                  disabled={settings.wallpaper === ""}
+                  disabled={!hasWallpaperSource}
                   value={settings.acrylic}
                   onChange={(event) =>
                     onChange({ acrylic: Number(event.target.value) })

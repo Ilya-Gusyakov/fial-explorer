@@ -616,6 +616,18 @@ body,
   -webkit-user-drag: none;
 }
 
+.app-wallpaper__video {
+  position: absolute;
+  inset: -24px;
+  display: block;
+  width: calc(100% + 48px);
+  height: calc(100% + 48px);
+  object-fit: cover;
+  object-position: center;
+  pointer-events: none;
+  user-select: none;
+}
+
 .app-wallpaper__dim {
   position: absolute;
   inset: 0;
@@ -5463,6 +5475,110 @@ html[data-drag-active] * {
   padding: 4px 0;
   color: var(--fx-color-red, #e5484d);
   font-size: 11.5px;
+}
+
+/* Wallpaper Engine library picker inside personalization. */
+.we-library {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 0 8px;
+}
+
+.we-library__search {
+  width: 100%;
+  padding: 6px 9px;
+  border: 1px solid var(--fx-glass-border);
+  border-radius: var(--fx-radius);
+  background: var(--fx-glass-bg-strong);
+  color: var(--fx-fg);
+  font: inherit;
+  font-size: 12px;
+}
+
+.we-library__search:focus {
+  outline: none;
+  border-color: color-mix(in srgb, var(--fx-accent) 55%, var(--fx-glass-border));
+}
+
+.we-library__empty {
+  padding: 6px 2px;
+  color: var(--fx-muted);
+  font-size: 12px;
+}
+
+.we-library__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 8px;
+  max-height: 320px;
+  overflow: auto;
+  padding-right: 4px;
+}
+
+.we-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 5px;
+  border: 1px solid var(--fx-glass-border);
+  border-radius: var(--fx-radius);
+  background: color-mix(in srgb, var(--fx-glass-bg-strong) 60%, transparent);
+  color: var(--fx-fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 160ms var(--fx-ease-smooth),
+    background-color 160ms var(--fx-ease-smooth),
+    transform 180ms var(--fx-ease-spring);
+}
+
+.we-card:hover {
+  border-color: color-mix(in srgb, var(--fx-accent) 42%, var(--fx-glass-border));
+  transform: translateY(-1px);
+}
+
+.we-card.active {
+  border-color: var(--fx-accent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--fx-accent) 45%, transparent);
+}
+
+.we-card__preview {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--fx-fg) 6%, transparent);
+}
+
+.we-card__preview img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+.we-card__noimg {
+  color: var(--fx-muted);
+  font-size: 10.5px;
+}
+
+.we-card__title {
+  overflow: hidden;
+  font-size: 11.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.we-card__kind {
+  color: var(--fx-muted);
+  font-size: 10.5px;
 }
 
 /* The system "reduce motion" switch wins over every intensity mode. */

@@ -38,6 +38,8 @@ export interface PersonalizeSettings {
   wallpaperDim: number;
   /** Frosted acrylic veil over the wallpaper (0 = off, 1 = strongest). */
   acrylic: number;
+  /** Selected Wallpaper Engine workshop id (empty = use `wallpaper` file). */
+  weId: string;
 }
 
 /** Home-dashboard wallpaper slice of the personalization settings. */
@@ -45,6 +47,7 @@ export interface WallpaperSettings {
   path: string;
   blur: number;
   dim: number;
+  weId: string;
 }
 
 /** Picks the wallpaper fields out of the full personalization settings. */
@@ -53,6 +56,7 @@ export function wallpaperOf(settings: PersonalizeSettings): WallpaperSettings {
     path: settings.wallpaper,
     blur: settings.wallpaperBlur,
     dim: settings.wallpaperDim,
+    weId: settings.weId,
   };
 }
 
@@ -72,6 +76,7 @@ export const DEFAULT_PERSONALIZE: PersonalizeSettings = {
   wallpaperBlur: 0,
   wallpaperDim: 0.35,
   acrylic: 0,
+  weId: "",
 };
 
 /**
@@ -181,6 +186,9 @@ export function normalizeSettings(raw: unknown): PersonalizeSettings {
 
   if (typeof source.wallpaper === "string") {
     settings.wallpaper = source.wallpaper.trim();
+  }
+  if (typeof source.weId === "string") {
+    settings.weId = source.weId.trim();
   }
   for (const [key, min, max] of [
     ["wallpaperBlur", 0, 24],

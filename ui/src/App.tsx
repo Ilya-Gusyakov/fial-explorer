@@ -51,6 +51,7 @@ import {
   wallpaperOf,
   type PersonalizeSettings,
 } from "./personalize/personalize";
+import { resolveWallpaper } from "./personalize/wallpaper";
 import { Sidebar } from "./components/Sidebar";
 import { Toolbar } from "./components/Toolbar";
 import { startupOverrides, serializeIni } from "./hotkeys/ini";
@@ -81,6 +82,8 @@ import {
   type Drive,
   type Entry,
   type SortKey,
+  type WeWallpaper,
+  weLibrary,
   type StartupTarget,
 } from "./fs/api";
 import {
@@ -225,6 +228,23 @@ export default function App() {
   const previewDrag = useRef<{ x: number; dx: number } | null>(null);
   const [personalize, setPersonalize] = useState<PersonalizeSettings>(DEFAULT_PERSONALIZE);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  // Installed Wallpaper Engine workshop items for the wallpaper picker.
+  const [weLib, setWeLib] = useState<WeWallpaper[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    weLibrary()
+      .then((items) => {
+        if (!cancelled) {
+          setWeLib(items);
+        }
+      })
+      .catch((error: unknown) => {
+        console.error("fx_we_library failed", error);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [homePath, setHomePath] = useState<string | null>(null);
   /** Row path being renamed inline (F2 / context menu) and the Ctrl+L signal. */
   const [renamingPath, setRenamingPath] = useState<string | null>(null);
@@ -1283,27 +1303,57 @@ export default function App() {
   }
 
   const wallpaper = wallpaperOf(personalize);
-  const hasWallpaper = wallpaper.path !== "";
+  const resolvedWallpaper = resolveWallpaper(wallpaper, weLib);
+  // A video wallpaper that failed to load falls back to its preview picture.
+  const [videoBroken, setVideoBroken] = useState(false);
+  useEffect(() => {
+    setVideoBroken(false);
+  }, [resolvedWallpaper?.path]);
+  const hasWallpaper = resolvedWallpaper !== null;
   // On the home tab the top half of the picture stays crisp: the wallpaper
   // blur and the acrylic veil both act only on the lower half (the veil).
   const homeVeil = isHome ? veilFilter(wallpaper.blur, personalize.acrylic) : null;
+  const wallpaperFilter =
+    isHome || wallpaper.blur <= 0
+      ? undefined
+      : { filter: `blur(${wallpaper.blur}px)` };
 
   return (
     <>
       <div className="app-backdrop" aria-hidden="true" />
-      {hasWallpaper && (
+      {resolvedWallpaper !== null && (
         <div className="app-wallpaper visible" aria-hidden="true">
-          <img
-            className="app-wallpaper__img"
-            src={convertFileSrc(wallpaper.path)}
-            alt=""
-            draggable={false}
-            style={
-              isHome
-                ? undefined
-                : { filter: wallpaper.blur > 0 ? `blur(${wallpaper.blur}px)` : undefined }
-            }
-          />
+          {resolvedWallpaper.kind === "video" && !videoBroken ? (
+            <video
+              key={resolvedWallpaper.path}
+              className="app-wallpaper__video"
+              src={convertFileSrc(resolvedWallpaper.path)}
+              poster={
+                resolvedWallpaper.poster !== null
+                  ? convertFileSrc(resolvedWallpaper.poster)
+                  : undefined
+              }
+              autoPlay
+              loop
+              muted
+              playsInline
+              draggable={false}
+              style={wallpaperFilter}
+              onError={() => setVideoBroken(true)}
+            />
+          ) : (
+            <img
+              className="app-wallpaper__img"
+              src={convertFileSrc(
+                videoBroken && resolvedWallpaper.poster !== null
+                  ? resolvedWallpaper.poster
+                  : resolvedWallpaper.path,
+              )}
+              alt=""
+              draggable={false}
+              style={wallpaperFilter}
+            />
+          )}
           <span
             className="app-wallpaper__dim"
             style={{ opacity: wallpaper.dim }}
@@ -1374,6 +1424,7 @@ export default function App() {
         {isPersonalize ? (
           <PersonalizeView
             settings={personalize}
+            weLibrary={weLib}
             onChange={updatePersonalize}
             onReset={resetPersonalize}
           />

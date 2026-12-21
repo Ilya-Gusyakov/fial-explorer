@@ -146,6 +146,23 @@ export function pickImage(): Promise<string | null> {
   return invoke<string | null>("fx_pick_image");
 }
 
+/** Installed Wallpaper Engine workshop item. */
+export interface WeWallpaper {
+  id: string;
+  title: string;
+  /** Lowercase `video`, `scene` or `web`. */
+  kind: string;
+  /** Playable video file for video wallpapers. */
+  video: string | null;
+  /** Preview picture shipped with the item. */
+  preview: string | null;
+}
+
+/** Wallpaper Engine wallpapers installed in the Steam libraries. */
+export function weLibrary(): Promise<WeWallpaper[]> {
+  return invoke<WeWallpaper[]>("fx_we_library");
+}
+
 /** File paths on the system clipboard (`CF_HDROP`), e.g. copied in Explorer. */
 export function clipboardFiles(): Promise<string[]> {
   return invoke<string[]>("fx_clipboard_files");

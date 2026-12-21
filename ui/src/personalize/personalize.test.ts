@@ -12,6 +12,7 @@ import {
   veilFilter,
   wallpaperOf,
 } from "./personalize";
+import { resolveWallpaper } from "./wallpaper";
 
 describe("personalize settings", () => {
   it("uses the glass-clear look as defaults", () => {
@@ -88,7 +89,23 @@ describe("personalize settings", () => {
 
     expect(
       wallpaperOf({ ...DEFAULT_PERSONALIZE, wallpaper: "D:\\bg.jpg", wallpaperBlur: 10, wallpaperDim: 0.2 }),
-    ).toEqual({ path: "D:\\bg.jpg", blur: 10, dim: 0.2 });
+    ).toEqual({ path: "D:\\bg.jpg", blur: 10, dim: 0.2, weId: "" });
+    expect(normalizeSettings({ weId: "  12345 " }).weId).toBe("12345");
+    expect(normalizeSettings({ weId: 7 }).weId).toBe("");
+    expect(
+      resolveWallpaper(
+        { path: "", blur: 0, dim: 0.3, weId: "12345" },
+        [
+          {
+            id: "12345",
+            title: "Scene",
+            kind: "scene",
+            video: null,
+            preview: "C:\\ws\\p.jpg",
+          },
+        ],
+      ),
+    ).toEqual({ path: "C:\\ws\\p.jpg", kind: "image", poster: null });
   });
 
   it("parses and clamps the acrylic veil strength", () => {
