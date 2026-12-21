@@ -566,12 +566,50 @@ body,
   background: var(--fx-selection);
 }
 
-/* Home tab: dashboard with system gauges, drive cards and quick links. */
+/* Home tab: dashboard with system gauges, drive cards and quick links.
+ * The outer box holds the wallpaper and stays put; `.home__scroll` scrolls. */
 .home {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.home__scroll {
+  position: relative;
+  z-index: 1;
   flex: 1;
   min-width: 0;
   overflow: auto;
   padding: 20px 24px;
+}
+
+.home__wallpaper {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.home__wallpaper-img {
+  position: absolute;
+  inset: -24px;
+  display: block;
+  width: calc(100% + 48px);
+  height: calc(100% + 48px);
+  max-width: none;
+  object-fit: cover;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.home__wallpaper-dim {
+  position: absolute;
+  inset: 0;
+  background: var(--fx-window-tint, #0b1a1f);
 }
 
 .home__inner {
@@ -816,6 +854,8 @@ body,
 }
 
 .disk {
+  --fx-disk-tone: var(--fx-color-green, #46a758);
+  position: relative;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -827,13 +867,42 @@ body,
   font: inherit;
   text-align: left;
   cursor: pointer;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.disk[data-tone="warn"] {
+  --fx-disk-tone: var(--fx-color-yellow, #f5c518);
+}
+
+.disk[data-tone="full"] {
+  --fx-disk-tone: var(--fx-color-red, #e5484d);
 }
 
 .disk:hover {
   background: var(--fx-glass-bg-strong);
 }
 
+/* Used share of the volume: a translucent fill across the whole card. */
+.disk__level {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 0;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--fx-disk-tone) 30%, transparent),
+    color-mix(in srgb, var(--fx-disk-tone) 13%, transparent)
+  );
+  box-shadow: inset -1px 0 0 color-mix(in srgb, var(--fx-disk-tone) 55%, transparent);
+  pointer-events: none;
+  transition: width 300ms ease;
+}
+
 .disk__icon {
+  position: relative;
+  z-index: 1;
   display: grid;
   place-items: center;
   flex-shrink: 0;
@@ -851,9 +920,11 @@ body,
 }
 
 .disk__main {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
   flex: 1;
   min-width: 0;
 }
@@ -871,45 +942,23 @@ body,
 }
 
 .disk__percent {
-  color: var(--fx-muted);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-
-.disk__bar {
-  display: block;
-  height: 5px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--fx-fg) 9%, transparent);
-  overflow: hidden;
-}
-
-.disk__fill {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--fx-color-green, #46a758);
-  transition: width 300ms ease;
-}
-
-.disk[data-tone="warn"] .disk__fill {
-  background: var(--fx-color-yellow, #f5c518);
-}
-
-.disk[data-tone="full"] .disk__fill,
-.disk__fill--full {
-  background: var(--fx-color-red, #e5484d);
-}
-
-.disk__percent {
   padding: 1px 7px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--fx-fg) 7%, transparent);
+  background: color-mix(in srgb, var(--fx-fg) 8%, transparent);
+  color: var(--fx-fg);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .disk__info {
   color: var(--fx-muted);
   font-size: 12px;
+  text-shadow: 0 1px 2px color-mix(in srgb, var(--fx-window-tint, #000) 45%, transparent);
+}
+
+.disk[data-ready="true"] .disk__info {
+  color: color-mix(in srgb, var(--fx-fg) 72%, var(--fx-muted));
 }
 
 .home__links {
@@ -2361,7 +2410,7 @@ body,
 }
 
 /* List content starts below the floating toolbar and scrolls under it. */
-[data-theme="glass-clear"] .home {
+[data-theme="glass-clear"] .home__scroll {
   padding: 66px 24px 24px;
 }
 
@@ -5188,6 +5237,105 @@ html[data-drag-active] * {
   -webkit-user-drag: none;
   user-select: none;
   pointer-events: none;
+}
+
+/* Home dashboard: compact toolbar with only the search button. */
+.toolbar--home .toolbar__actions {
+  margin-left: auto;
+}
+
+/* Leaving home slides the full command bar back in. */
+@keyframes fx-toolbar-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(-12px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.toolbar--revealed {
+  animation: fx-toolbar-reveal 260ms var(--fx-ease-out) both;
+}
+
+/* Sidebar collapse toggle and the thin icon rail. */
+.sidebar {
+  transition: width 200ms var(--fx-ease-out);
+}
+
+.sidebar__head {
+  display: flex;
+  justify-content: flex-end;
+  flex-shrink: 0;
+  margin-bottom: 2px;
+}
+
+.sidebar__collapse {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: var(--fx-radius);
+  background: transparent;
+  color: var(--fx-muted);
+  cursor: pointer;
+  transition:
+    background-color 160ms var(--fx-ease-smooth),
+    color 160ms var(--fx-ease-smooth);
+}
+
+.sidebar__collapse:hover {
+  background: var(--fx-selection);
+  color: var(--fx-fg);
+}
+
+.sidebar--collapsed {
+  width: 46px;
+  padding-left: 5px;
+  padding-right: 5px;
+  align-items: stretch;
+}
+
+.sidebar--collapsed .sidebar__head {
+  justify-content: center;
+}
+
+.sidebar--collapsed .sidebar__label,
+.sidebar--collapsed .sidebar__title,
+.sidebar--collapsed .sidebar__empty,
+.sidebar--collapsed .sidebar__add,
+.sidebar--collapsed .sidebar__remove {
+  display: none;
+}
+
+.sidebar--collapsed .sidebar__section + .sidebar__section {
+  border-top: 1px solid var(--fx-glass-border);
+  padding-top: 6px;
+}
+
+.sidebar--collapsed .sidebar__item {
+  justify-content: center;
+  padding: 6px 0;
+}
+
+.sidebar--collapsed .sidebar__bookmark {
+  width: 100%;
+}
+
+.personalize__control--buttons {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.personalize__error {
+  padding: 4px 0;
+  color: var(--fx-color-red, #e5484d);
+  font-size: 11.5px;
 }
 
 /* The system "reduce motion" switch wins over every intensity mode. */

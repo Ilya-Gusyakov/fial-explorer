@@ -1,15 +1,19 @@
+import { convertFileSrc } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 
 import { fileIcons, sysMetrics, userDirs, type Drive, type UserDir, type SysMetrics } from "../fs/api";
 import { formatSize } from "../format";
 import { driveUsage, userDirLabel } from "../home/home";
 import { splitPath } from "../path/breadcrumbs";
+import type { WallpaperSettings } from "../personalize/personalize";
 import { smoothPath } from "../sparkline/smoothPath";
 
 interface HomeViewProps {
   drives: Drive[];
   homePath: string | null;
   bookmarks: string[];
+  /** Home background image with its blur/dim tuning; absent or empty path = none. */
+  wallpaper?: WallpaperSettings;
   /** Navigate the active pane to a path (drive root, home folder, bookmark). */
   onOpen: (path: string) => void;
 }
@@ -37,7 +41,8 @@ function pushSample(list: (number | null)[], value: number | null): (number | nu
  * next, and the CPU/RAM/GPU load demoted to a quiet sparkline strip at the
  * bottom. Shown when the active pane has the empty home path.
  */
-export function HomeView({ drives, homePath, bookmarks, onOpen }: HomeViewProps) {
+export function HomeView({ drives, homePath, bookmarks, wallpaper, onOpen }: HomeViewProps) {
+  const wallpaperPath = wallpaper?.path ?? "";
   const [metrics, setMetrics] = useState<SysMetrics | null>(null);
   const [history, setHistory] = useState<History>(EMPTY_HISTORY);
   const [diskIcons, setDiskIcons] = useState<Record<string, string | null>>({});
@@ -114,7 +119,23 @@ export function HomeView({ drives, homePath, bookmarks, onOpen }: HomeViewProps)
   }, [driveKey]);
 
   return (
-    <div className="home">
+    <div className={wallpaperPath !== "" ? "home home--wallpaper" : "home"}>
+      {wallpaperPath !== "" && (
+        <div className="home__wallpaper" aria-hidden="true">
+          <img
+            className="home__wallpaper-img"
+            src={convertFileSrc(wallpaperPath)}
+            alt=""
+            draggable={false}
+            style={{ filter: `blur(${wallpaper?.blur ?? 0}px)` }}
+          />
+          <span
+            className="home__wallpaper-dim"
+            style={{ opacity: wallpaper?.dim ?? 0 }}
+          />
+        </div>
+      )}
+      <div className="home__scroll">
       <div className="home__inner">
         <section className="home__hero">
           <span className="home__eyebrow">Fial Explorer</span>
@@ -164,9 +185,17 @@ export function HomeView({ drives, homePath, bookmarks, onOpen }: HomeViewProps)
                     type="button"
                     className="disk"
                     data-tone={usage.tone}
+                    data-ready={usage.ready ? "true" : "false"}
                     data-tip={`Открыть ${drive.path}`}
                     onClick={() => onOpen(drive.path)}
                   >
+                    {usage.ready && (
+                      <span
+                        className="disk__level"
+                        aria-hidden="true"
+                        style={{ width: `${usage.percent}%` }}
+                      />
+                    )}
                     <span className="disk__icon" aria-hidden="true">
                       {icon ? (
                         <img
@@ -185,12 +214,6 @@ export function HomeView({ drives, homePath, bookmarks, onOpen }: HomeViewProps)
                         <span className="disk__percent">
                           {usage.ready ? `${Math.round(usage.percent)}%` : "—"}
                         </span>
-                      </span>
-                      <span className="disk__bar" aria-hidden="true">
-                        <span
-                          className="disk__fill"
-                          style={{ width: `${usage.percent}%` }}
-                        />
                       </span>
                       <span className="disk__info">
                         {usage.ready
@@ -261,6 +284,7 @@ export function HomeView({ drives, homePath, bookmarks, onOpen }: HomeViewProps)
             />
           </div>
         </section>
+      </div>
       </div>
     </div>
   );

@@ -31,6 +31,8 @@ export interface AppConfig {
   showHidden: boolean;
   /** File layout remembered per folder (list or grid), keyed by folderViewKey. */
   folderViews: Record<string, ViewMode>;
+  /** Navigation sidebar folded to a thin icon rail. */
+  sidebarCollapsed: boolean;
 }
 
 export const DEFAULT_CONFIG: AppConfig = {
@@ -45,6 +47,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   sort: DEFAULT_SORT,
   showHidden: false,
   folderViews: {},
+  sidebarCollapsed: false,
 };
 
 function defaults(): AppConfig {
@@ -155,6 +158,7 @@ export async function loadAppConfig(): Promise<AppConfig> {
     sort: parseSort(config.sort),
     showHidden: config.showHidden === true,
     folderViews: parseFolderViews(config.folderViews),
+    sidebarCollapsed: config.sidebarCollapsed === true,
   };
 }
 
@@ -209,6 +213,13 @@ export function rememberFolderViews(views: Record<string, ViewMode>): void {
   storedFolderViews = { ...views };
 }
 
+/** Sidebar folded state loaded at startup, carried into every save. */
+let storedSidebarCollapsed = false;
+
+export function rememberSidebarCollapsed(collapsed: boolean): void {
+  storedSidebarCollapsed = collapsed;
+}
+
 /** Full config snapshot for the current app state under the given theme. */
 export function snapshotConfig(theme: string): AppConfig {
   const { tabs, activeId } = useStore.getState();
@@ -225,6 +236,7 @@ export function snapshotConfig(theme: string): AppConfig {
     sort: { ...storedSort },
     showHidden: storedShowHidden,
     folderViews: { ...storedFolderViews },
+    sidebarCollapsed: storedSidebarCollapsed,
   };
 }
 

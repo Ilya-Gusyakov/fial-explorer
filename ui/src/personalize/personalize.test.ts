@@ -7,6 +7,7 @@ import {
   motionMode,
   normalizeSettings,
   settingsTokens,
+  wallpaperOf,
 } from "./personalize";
 
 describe("personalize settings", () => {
@@ -56,6 +57,35 @@ describe("personalize settings", () => {
     expect(normalizeSettings({ motion: 7 }).motion).toBe(1);
     expect(normalizeSettings({ motion: -3 }).motion).toBe(0);
     expect(normalizeSettings({ motion: "nope" }).motion).toBe(1);
+  });
+
+  it("normalizes the home wallpaper fields and clamps its sliders", () => {
+    const defaults = normalizeSettings({});
+    expect(defaults.wallpaper).toBe("");
+    expect(defaults.wallpaperBlur).toBe(6);
+    expect(defaults.wallpaperDim).toBe(0.35);
+
+    const custom = normalizeSettings({
+      wallpaper: "  C:\\\\Pics\\\\sky.png ",
+      wallpaperBlur: 99,
+      wallpaperDim: "0.5",
+    });
+    expect(custom.wallpaper).toBe("C:\\\\Pics\\\\sky.png");
+    expect(custom.wallpaperBlur).toBe(24);
+    expect(custom.wallpaperDim).toBe(0.5);
+
+    const broken = normalizeSettings({
+      wallpaper: 42,
+      wallpaperBlur: "nope",
+      wallpaperDim: -1,
+    });
+    expect(broken.wallpaper).toBe("");
+    expect(broken.wallpaperBlur).toBe(6);
+    expect(broken.wallpaperDim).toBe(0);
+
+    expect(
+      wallpaperOf({ ...DEFAULT_PERSONALIZE, wallpaper: "D:\\bg.jpg", wallpaperBlur: 10, wallpaperDim: 0.2 }),
+    ).toEqual({ path: "D:\\bg.jpg", blur: 10, dim: 0.2 });
   });
 
   it("maps motion values to full, subtle and off modes", () => {

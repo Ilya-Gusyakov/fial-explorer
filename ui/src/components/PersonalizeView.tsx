@@ -1,3 +1,6 @@
+import { useState } from "react";
+
+import { pickImage } from "../fs/api";
 import {
   DEFAULT_PERSONALIZE,
   motionMode,
@@ -41,6 +44,20 @@ export function PersonalizeView({ settings, onChange, onReset }: PersonalizeView
     (Object.keys(DEFAULT_PERSONALIZE) as Array<keyof PersonalizeSettings>).every(
       (key) => settings[key] === DEFAULT_PERSONALIZE[key],
     );
+  const [pickError, setPickError] = useState<string | null>(null);
+
+  function chooseWallpaper(): void {
+    setPickError(null);
+    pickImage()
+      .then((path) => {
+        if (path !== null) {
+          onChange({ wallpaper: path });
+        }
+      })
+      .catch((error: unknown) => {
+        setPickError(String(error));
+      });
+  }
 
   return (
     <div className="personalize">
@@ -148,6 +165,89 @@ export function PersonalizeView({ settings, onChange, onReset }: PersonalizeView
                 />
                 <code className="personalize__value">
                   {Math.round(settings.panelOpacity * 100)}%
+                </code>
+              </span>
+            </label>
+          </div>
+        </section>
+
+        <section className="personalize__section">
+          <h2 className="personalize__heading">Обои домашней страницы</h2>
+          <div className="personalize__rows">
+            <div className="personalize__row">
+              <span className="personalize__label">
+                Изображение
+                <span className="personalize__hint">
+                  {settings.wallpaper === ""
+                    ? "Фон домашней вкладки; файл не выбран"
+                    : settings.wallpaper}
+                </span>
+              </span>
+              <span className="personalize__control personalize__control--buttons">
+                <button
+                  type="button"
+                  className="dialog__button"
+                  onClick={chooseWallpaper}
+                >
+                  Выбрать…
+                </button>
+                {settings.wallpaper !== "" && (
+                  <button
+                    type="button"
+                    className="dialog__button"
+                    onClick={() => onChange({ wallpaper: "" })}
+                  >
+                    Убрать
+                  </button>
+                )}
+              </span>
+            </div>
+            {pickError !== null && (
+              <div className="personalize__error">{pickError}</div>
+            )}
+            <label className="personalize__row">
+              <span className="personalize__label">
+                Размытие
+                <span className="personalize__hint">Мягкость фоновой картинки</span>
+              </span>
+              <span className="personalize__control">
+                <input
+                  type="range"
+                  className="personalize__range"
+                  min={0}
+                  max={24}
+                  step={1}
+                  disabled={settings.wallpaper === ""}
+                  value={settings.wallpaperBlur}
+                  onChange={(event) =>
+                    onChange({ wallpaperBlur: Number(event.target.value) })
+                  }
+                />
+                <code className="personalize__value">
+                  {Math.round(settings.wallpaperBlur)}px
+                </code>
+              </span>
+            </label>
+            <label className="personalize__row">
+              <span className="personalize__label">
+                Затемнение
+                <span className="personalize__hint">Чтобы карточки читались поверх обоев</span>
+              </span>
+              <span className="personalize__control">
+                <input
+                  type="range"
+                  className="personalize__range"
+                  min={0}
+                  max={0.9}
+                  step={0.05}
+                  disabled={settings.wallpaper === ""}
+                  value={settings.wallpaperDim}
+                  onChange={(event) =>
+                    onChange({ wallpaperDim: Number(event.target.value) })
+                  }
+                />
+                <code className="personalize__value">
+                  {Math.round(settings.wallpaperDim * 100)}%
                 </code>
               </span>
             </label>

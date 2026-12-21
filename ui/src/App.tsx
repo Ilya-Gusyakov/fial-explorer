@@ -29,6 +29,7 @@ import {
   rememberFolderViews,
   rememberPersonalize,
   rememberShowHidden,
+  rememberSidebarCollapsed,
   rememberSort,
   snapshotConfig,
 } from "./config/config";
@@ -45,6 +46,7 @@ import {
   applyPersonalize,
   normalizeSettings,
   settingsToRecord,
+  wallpaperOf,
   type PersonalizeSettings,
 } from "./personalize/personalize";
 import { Sidebar } from "./components/Sidebar";
@@ -220,6 +222,7 @@ export default function App() {
   const [previewCollapsed, setPreviewCollapsed] = useState(false);
   const previewDrag = useRef<{ x: number; dx: number } | null>(null);
   const [personalize, setPersonalize] = useState<PersonalizeSettings>(DEFAULT_PERSONALIZE);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [homePath, setHomePath] = useState<string | null>(null);
   /** Row path being renamed inline (F2 / context menu) and the Ctrl+L signal. */
   const [renamingPath, setRenamingPath] = useState<string | null>(null);
@@ -245,6 +248,15 @@ export default function App() {
     (previewKind(selectedEntry) !== "none" || hasMetaContent || forcePreviewOpen);
   // An empty active path is the home tab: the dashboard replaces the listing.
   const isHome = activePath === "";
+  // Leaving the home dashboard slides the full toolbar back in.
+  const [toolbarReveal, setToolbarReveal] = useState(0);
+  const wasHomeRef = useRef(isHome);
+  useEffect(() => {
+    if (wasHomeRef.current && !isHome) {
+      setToolbarReveal((count) => count + 1);
+    }
+    wasHomeRef.current = isHome;
+  }, [isHome]);
   const isPersonalize = activePath === PERSONALIZE_PATH;
   const isCleanup = activePath === CLEANUP_PATH;
   const filterActive = (activePane?.filter ?? "") !== "";
@@ -447,6 +459,8 @@ export default function App() {
       useStore.getState().setShowHidden(config.showHidden);
       rememberFolderViews(config.folderViews);
       useStore.getState().setFolderViews(config.folderViews);
+      rememberSidebarCollapsed(config.sidebarCollapsed);
+      setSidebarCollapsed(config.sidebarCollapsed);
       setBookmarks(config.bookmarks);
       if (!applyThemeByName(config.theme)) {
         // Unknown name in the config: silently stay on the default theme.
@@ -1220,6 +1234,14 @@ export default function App() {
     persistConfig(() => snapshotConfig(currentThemeName()));
   }
 
+  /** Sidebar collapse toggle: folds it to an icon rail and remembers it. */
+  function toggleSidebar(): void {
+    const next = !sidebarCollapsed;
+    setSidebarCollapsed(next);
+    rememberSidebarCollapsed(next);
+    persistConfig(() => snapshotConfig(currentThemeName()));
+  }
+
   /** Hidden-files toggle (Ctrl+H, palette, toolbar): flips, relists, saves. */
   function toggleHiddenFiles(): void {
     useStore.getState().toggleHidden();
@@ -1286,6 +1308,8 @@ export default function App() {
         onSearch={() => setSearchOpen(true)}
         viewMode={activeViewMode}
         onToggleView={toggleViewMode}
+        minimal={isHome}
+        revealKey={toolbarReveal}
       />
       <div className={!isHome && panes.length > 1 ? "workspace split" : "workspace"}>
         <Sidebar
@@ -1294,6 +1318,8 @@ export default function App() {
           activePath={activePath}
           bookmarks={bookmarks}
           isHomeView={isHome}
+          collapsed={sidebarCollapsed}
+          onToggleCollapse={toggleSidebar}
           onHome={() => void useStore.getState().loadDir("")}
           onOpen={(path) => void useStore.getState().loadDir(path)}
           onAddBookmark={() => addCurrentBookmark(activePath)}
@@ -1312,6 +1338,7 @@ export default function App() {
             drives={drives}
             homePath={homePath}
             bookmarks={bookmarks}
+            wallpaper={wallpaperOf(personalize)}
             onOpen={(path) => void useStore.getState().loadDir(path)}
           />
         ) : (

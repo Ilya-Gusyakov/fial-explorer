@@ -141,6 +141,11 @@ export function clipboardWrite(text: string): Promise<void> {
   return invoke<void>("fx_clipboard_write", { text });
 }
 
+/** System image picker for the home wallpaper; null when cancelled. */
+export function pickImage(): Promise<string | null> {
+  return invoke<string | null>("fx_pick_image");
+}
+
 /** File paths on the system clipboard (`CF_HDROP`), e.g. copied in Explorer. */
 export function clipboardFiles(): Promise<string[]> {
   return invoke<string[]>("fx_clipboard_files");

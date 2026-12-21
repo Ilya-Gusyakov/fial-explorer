@@ -11,6 +11,9 @@ interface SidebarProps {
   bookmarks: string[];
   /** True when the active tab shows the home dashboard (empty path). */
   isHomeView: boolean;
+  /** Folded into a thin icon rail (labels hidden, tooltips carry the names). */
+  collapsed?: boolean;
+  onToggleCollapse?: () => void;
   onHome: () => void;
   onOpen: (path: string) => void;
   onAddBookmark: () => void;
@@ -55,13 +58,59 @@ export function Sidebar({
   activePath,
   bookmarks,
   isHomeView,
+  collapsed = false,
+  onToggleCollapse,
   onHome,
   onOpen,
   onAddBookmark,
   onRemoveBookmark,
 }: SidebarProps) {
   return (
-    <aside className="sidebar" aria-label="Навигация">
+    <aside
+      className={collapsed ? "sidebar sidebar--collapsed" : "sidebar"}
+      aria-label="Навигация"
+    >
+      {onToggleCollapse !== undefined && (
+        <div className="sidebar__head">
+          <button
+            type="button"
+            className="sidebar__collapse"
+            data-tip={collapsed ? "Развернуть панель" : "Свернуть панель"}
+            aria-label={
+              collapsed ? "Развернуть боковую панель" : "Свернуть боковую панель"
+            }
+            aria-expanded={!collapsed}
+            onClick={onToggleCollapse}
+          >
+            <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
+              <rect
+                x="1.8"
+                y="2.4"
+                width="12.4"
+                height="11.2"
+                rx="2"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.3"
+              />
+              <path
+                d="M6 2.8v10.4"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.3"
+              />
+              <path
+                d={collapsed ? "m8.6 6 2 2-2 2" : "m10.6 6-2 2 2 2"}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.3"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
+        </div>
+      )}
       <section className="sidebar__section">
         <div className="sidebar__title">Быстрый доступ</div>
         <button
@@ -86,7 +135,7 @@ export function Sidebar({
           <button
             type="button"
             className={activePath === homePath ? "sidebar__item active" : "sidebar__item"}
-            data-tip={homePath}
+            data-tip={`Домашняя папка · ${homePath}`}
             data-drop-dir={homePath}
             onClick={() => onOpen(homePath)}
           >
@@ -116,7 +165,11 @@ export function Sidebar({
                 ? "sidebar__item active"
                 : "sidebar__item"
             }
-            data-tip={driveTooltip(drive) ?? undefined}
+            data-tip={
+              driveTooltip(drive) === null
+                ? drive.label
+                : `${drive.label} · ${driveTooltip(drive)}`
+            }
             data-drop-dir={drive.path}
             onClick={() => onOpen(drive.path)}
           >

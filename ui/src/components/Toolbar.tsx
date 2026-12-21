@@ -24,6 +24,10 @@ interface ToolbarProps {
   /** Layout of the active pane's file list; the button flips list ↔ grid. */
   viewMode?: "list" | "grid";
   onToggleView?: () => void;
+  /** Home dashboard: only the search button stays in the bar. */
+  minimal?: boolean;
+  /** Bumped when leaving home so the full bar slides in. */
+  revealKey?: number;
 }
 
 /**
@@ -44,6 +48,8 @@ export function Toolbar({
   onSearch,
   viewMode = "list",
   onToggleView,
+  minimal = false,
+  revealKey = 0,
 }: ToolbarProps) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
@@ -92,8 +98,15 @@ export function Toolbar({
     }
   }
 
+  const rootClass =
+    "toolbar" +
+    (minimal ? " toolbar--home" : "") +
+    (revealKey > 0 ? " toolbar--revealed" : "");
+
   return (
-    <div className="toolbar">
+    <div className={rootClass} key={revealKey}>
+      {!minimal && (
+        <>
       <div className="toolbar__nav">
         <button
           type="button"
@@ -205,7 +218,10 @@ export function Toolbar({
           )}
         </nav>
       )}
+        </>
+      )}
       <div className="toolbar__actions">
+        {!minimal && (
         <button
           type="button"
           className={showHidden ? "tool-btn tool-btn--on" : "tool-btn"}
@@ -241,7 +257,8 @@ export function Toolbar({
             )}
           </svg>
         </button>
-        {onToggleView !== undefined && (
+        )}
+        {!minimal && onToggleView !== undefined && (
           <button
             type="button"
             className={viewMode === "grid" ? "tool-btn tool-btn--on" : "tool-btn"}

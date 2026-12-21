@@ -6,6 +6,7 @@ mod commands;
 mod content_search;
 mod convert;
 mod drag_out;
+mod file_dialog;
 mod icons;
 mod plugins;
 mod shell;
@@ -152,6 +153,7 @@ fn main() {
             cleanup::fx_cleanup_run,
             cleanup::fx_cleanup_cancel,
             drag_out::fx_start_drag,
+            file_dialog::fx_pick_image,
         ])
         .setup(|app| {
             // One hidden sandbox webview runs the accepted plugin code; the

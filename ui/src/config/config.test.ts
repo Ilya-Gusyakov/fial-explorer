@@ -15,6 +15,7 @@ import {
   rememberFolderViews,
   rememberPersonalize,
   rememberShowHidden,
+  rememberSidebarCollapsed,
   rememberSort,
   snapshotConfig,
 } from "./config";
@@ -49,6 +50,7 @@ describe("loadAppConfig", () => {
       sort: { key: "name", descending: false },
       showHidden: false,
       folderViews: {},
+      sidebarCollapsed: false,
     });
   });
 
@@ -67,6 +69,7 @@ describe("loadAppConfig", () => {
       sort: { key: "name", descending: false },
       showHidden: false,
       folderViews: {},
+      sidebarCollapsed: false,
     });
   });
 
@@ -87,6 +90,7 @@ describe("loadAppConfig", () => {
       sort: { key: "name", descending: false },
       showHidden: false,
       folderViews: {},
+      sidebarCollapsed: false,
     });
   });
 
@@ -107,6 +111,7 @@ describe("loadAppConfig", () => {
       sort: { key: "name", descending: false },
       showHidden: false,
       folderViews: {},
+      sidebarCollapsed: false,
     });
   });
 
@@ -174,6 +179,25 @@ describe("folderViews", () => {
     rememberFolderViews({ "c:\\pictures": "grid" });
     expect(snapshotConfig("glass-clear").folderViews).toEqual({ "c:\\pictures": "grid" });
     rememberFolderViews({});
+  });
+});
+
+describe("sidebarCollapsed", () => {
+  it("reads the flag from the config and falls back to false", async () => {
+    loadConfigMock.mockResolvedValue('{"version":1,"sidebarCollapsed":true}');
+    await expect(loadAppConfig()).resolves.toMatchObject({ sidebarCollapsed: true });
+
+    loadConfigMock.mockResolvedValue('{"version":1,"sidebarCollapsed":"yes"}');
+    await expect(loadAppConfig()).resolves.toMatchObject({ sidebarCollapsed: false });
+
+    loadConfigMock.mockResolvedValue('{"version":1,"sidebarCollapsed":false}');
+    await expect(loadAppConfig()).resolves.toMatchObject({ sidebarCollapsed: false });
+  });
+
+  it("remembers the flag in every snapshot", () => {
+    rememberSidebarCollapsed(true);
+    expect(snapshotConfig("glass-clear").sidebarCollapsed).toBe(true);
+    rememberSidebarCollapsed(false);
   });
 });
 

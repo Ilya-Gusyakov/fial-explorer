@@ -30,6 +30,28 @@ export interface PersonalizeSettings {
   folderIcon: string;
   /** Generic file icon colour. */
   fileIcon: string;
+  /** Path of a home-dashboard wallpaper image; empty = none. */
+  wallpaper: string;
+  /** Wallpaper blur radius in px (0..24). */
+  wallpaperBlur: number;
+  /** Wallpaper darkening overlay opacity (0..0.9). */
+  wallpaperDim: number;
+}
+
+/** Home-dashboard wallpaper slice of the personalization settings. */
+export interface WallpaperSettings {
+  path: string;
+  blur: number;
+  dim: number;
+}
+
+/** Picks the wallpaper fields out of the full personalization settings. */
+export function wallpaperOf(settings: PersonalizeSettings): WallpaperSettings {
+  return {
+    path: settings.wallpaper,
+    blur: settings.wallpaperBlur,
+    dim: settings.wallpaperDim,
+  };
 }
 
 export const DEFAULT_PERSONALIZE: PersonalizeSettings = {
@@ -44,6 +66,9 @@ export const DEFAULT_PERSONALIZE: PersonalizeSettings = {
   motion: 1,
   folderIcon: "#c8d3d8",
   fileIcon: "#9ab5b2",
+  wallpaper: "",
+  wallpaperBlur: 6,
+  wallpaperDim: 0.35,
 };
 
 const COLOR_KEYS = [
@@ -109,6 +134,20 @@ export function normalizeSettings(raw: unknown): PersonalizeSettings {
     typeof motionValue === "number" ? motionValue : Number.parseFloat(String(motionValue ?? ""));
   if (Number.isFinite(parsedMotion)) {
     settings.motion = clamp(parsedMotion, 0, 1);
+  }
+
+  if (typeof source.wallpaper === "string") {
+    settings.wallpaper = source.wallpaper.trim();
+  }
+  for (const [key, min, max] of [
+    ["wallpaperBlur", 0, 24],
+    ["wallpaperDim", 0, 0.9],
+  ] as const) {
+    const value = source[key];
+    const parsed = typeof value === "number" ? value : Number.parseFloat(String(value ?? ""));
+    if (Number.isFinite(parsed)) {
+      settings[key] = clamp(parsed, min, max);
+    }
   }
 
   return settings;
