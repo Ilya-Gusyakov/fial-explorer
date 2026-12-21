@@ -190,6 +190,304 @@ fn steam_libraries() -> Vec<PathBuf> {
     roots
 }
 
+/// Wallpaper Engine's install folder (`steamapps/common/wallpaper_engine`).
+fn we_install_dir() -> Option<PathBuf> {
+    steam_libraries()
+        .into_iter()
+        .map(|library| {
+            library
+                .join("steamapps")
+                .join("common")
+                .join("wallpaper_engine")
+        })
+        .find(|dir| dir.join("config.json").is_file())
+}
+
+/// Finds the workshop id of the wallpaper currently set on any monitor in
+/// Wallpaper Engine's `config.json`. The file is not a documented API, so
+/// every step is best-effort (`None` on any surprise).
+fn selected_file_from_config(raw: &str) -> Option<String> {
+    let parsed: serde_json::Value = serde_json::from_str(raw).ok()?;
+    let user_value = parsed.get("User")?;
+    let user = user_value.as_object()?;
+    // Current Wallpaper Engine keeps `general` directly under `User`; older
+    // layouts nest it one level deeper per account name — accept both.
+    let candidates: Vec<&serde_json::Value> = if user.contains_key("general") {
+        vec![user_value]
+    } else {
+        user.values().collect()
+    };
+    for account in candidates {
+        let Some(monitors) = account
+            .pointer("/general/wallpaperconfig/selectedwallpapers")
+            .and_then(|value| value.as_object())
+        else {
+            continue;
+        };
+        for monitor in monitors.values() {
+            if let Some(file) = monitor.get("file").and_then(|value| value.as_str()) {
+                return Some(file.to_owned());
+            }
+        }
+    }
+    None
+}
+
+fn item_id_from_file(file: &str) -> Option<String> {
+    let parts: Vec<&str> = file.split(['/', '\\']).collect();
+    let index = parts.iter().position(|part| *part == WE_APP_ID)?;
+    let id = parts.get(index + 1)?;
+    if id.is_empty() {
+        None
+    } else {
+        Some((*id).to_owned())
+    }
+}
+
+#[cfg(test)]
+fn current_we_item_id_from_config(raw: &str) -> Option<String> {
+    item_id_from_file(&selected_file_from_config(raw)?)
+}
+
+fn current_selected_file() -> Option<String> {
+    let dir = we_install_dir()?;
+    let raw = fs::read_to_string(dir.join("config.json")).ok()?;
+    selected_file_from_config(&raw)
+}
+
+fn current_we_item_id() -> Option<String> {
+    current_selected_file().and_then(|file| item_id_from_file(&file))
+}
+
+fn we_control_exe() -> Option<PathBuf> {
+    let dir = we_install_dir()?;
+    ["wallpaper64.exe", "wallpaper32.exe"]
+        .iter()
+        .map(|name| dir.join(name))
+        .find(|path| path.is_file())
+}
+
+/// Asks Wallpaper Engine to show `project_json` on the primary monitor.
+fn open_wallpaper(exe: &Path, project_json: &Path) {
+    let _ = std::process::Command::new(exe)
+        .args(["-control", "openWallpaper", "-file"])
+        .arg(project_json)
+        .args(["-monitor", "0"])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status();
+}
+
+fn project_json_for_id(id: &str) -> Option<PathBuf> {
+    steam_libraries()
+        .into_iter()
+        .map(|library| {
+            library
+                .join("steamapps")
+                .join("workshop")
+                .join("content")
+                .join(WE_APP_ID)
+                .join(id)
+                .join("project.json")
+        })
+        .find(|path| path.is_file())
+}
+
+/// Captures a full-resolution still of scene `id` from Wallpaper Engine's
+/// live render. Wallpaper Engine renders scenes only on the desktop and its
+/// `config.json` lags behind switches, so when the item is not the configured
+/// wallpaper it is shown through the official CLI command and the desktop
+/// frame is grabbed after the scene had time to load.
+fn capture_scene_frame(target: &str) -> Option<Vec<u8>> {
+    let project_json = project_json_for_id(target)?;
+    if current_we_item_id().as_deref() != Some(target) {
+        let exe = we_control_exe()?;
+        open_wallpaper(&exe, &project_json);
+        // Let the scene load and its first frames render.
+        std::thread::sleep(std::time::Duration::from_millis(2600));
+    } else {
+        std::thread::sleep(std::time::Duration::from_millis(400));
+    }
+    let (width, height, rgba) = capture_primary_frame()?;
+    encode_rgba_png(width, height, &rgba)
+}
+
+/// Renders the live desktop wallpaper (Progman hosts Wallpaper Engine's scene
+/// output) and crops the primary monitor out of it.
+#[cfg(windows)]
+fn capture_primary_frame() -> Option<(u32, u32, Vec<u8>)> {
+    use windows::Win32::Foundation::{HWND, LPARAM, RECT};
+    use windows::Win32::Graphics::Gdi::{
+        BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS,
+        DeleteDC, DeleteObject, HGDIOBJ, SelectObject,
+    };
+    use windows::Win32::Storage::Xps::{PRINT_WINDOW_FLAGS, PrintWindow};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetClassNameW, GetSystemMetrics, GetWindowRect, SM_CXSCREEN, SM_CYSCREEN,
+    };
+
+    // PW_RENDERFULLCONTENT: capture DirectComposition output (the live scene).
+    const RENDER_FULL_CONTENT: PRINT_WINDOW_FLAGS = PRINT_WINDOW_FLAGS(2);
+
+    fn find_progman() -> Option<HWND> {
+        struct State {
+            found: Option<HWND>,
+        }
+        unsafe extern "system" fn callback(hwnd: HWND, lparam: LPARAM) -> windows::core::BOOL {
+            let state = unsafe { &mut *(lparam.0 as *mut State) };
+            let mut class = [0u16; 32];
+            let len = unsafe { GetClassNameW(hwnd, &mut class) };
+            let name = String::from_utf16_lossy(&class[..len.max(0) as usize]);
+            if name == "Progman" {
+                state.found = Some(hwnd);
+                return windows::core::BOOL(0);
+            }
+            windows::core::BOOL(1)
+        }
+        let mut state = State { found: None };
+        unsafe {
+            let _ = EnumWindows(Some(callback), LPARAM(&mut state as *mut State as isize));
+        }
+        state.found
+    }
+
+    unsafe {
+        let hwnd: HWND = find_progman()?;
+        let mut rect = RECT::default();
+        GetWindowRect(hwnd, &mut rect).ok()?;
+        let win_w = rect.right - rect.left;
+        let win_h = rect.bottom - rect.top;
+        if win_w <= 0 || win_h <= 0 {
+            return None;
+        }
+        let screen_w = GetSystemMetrics(SM_CXSCREEN);
+        let screen_h = GetSystemMetrics(SM_CYSCREEN);
+        if screen_w <= 0 || screen_h <= 0 {
+            return None;
+        }
+
+        let mem_dc = CreateCompatibleDC(None);
+        if mem_dc.is_invalid() {
+            return None;
+        }
+        let info = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: win_w,
+                // Negative height = top-down pixel layout.
+                biHeight: -win_h,
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB.0,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut bits: *mut core::ffi::c_void = std::ptr::null_mut();
+        let bitmap = match CreateDIBSection(None, &info, DIB_RGB_COLORS, &mut bits, None, 0) {
+            Ok(bitmap) if !bits.is_null() => bitmap,
+            _ => {
+                let _ = DeleteDC(mem_dc);
+                return None;
+            }
+        };
+        let old = SelectObject(mem_dc, HGDIOBJ(bitmap.0));
+        let printed = PrintWindow(hwnd, mem_dc, RENDER_FULL_CONTENT);
+        let ok = printed.as_bool();
+
+        // Primary monitor starts at (0, 0); shift into the Progman window.
+        let src_x = (-rect.left).clamp(0, win_w - 1);
+        let src_y = (-rect.top).clamp(0, win_h - 1);
+        let width = screen_w.min(win_w - src_x);
+        let height = screen_h.min(win_h - src_y);
+
+        let result = if ok && width > 0 && height > 0 {
+            let pixels =
+                std::slice::from_raw_parts(bits as *const u8, (win_w * win_h * 4) as usize);
+            let mut rgba = Vec::with_capacity((width * height * 4) as usize);
+            let mut bright = 0u32;
+            for y in src_y..src_y + height {
+                let row = (y * win_w * 4) as usize;
+                for x in src_x..src_x + width {
+                    let offset = row + (x * 4) as usize;
+                    let (b, g, r) = (pixels[offset], pixels[offset + 1], pixels[offset + 2]);
+                    if r > 12 || g > 12 || b > 12 {
+                        bright += 1;
+                    }
+                    rgba.extend_from_slice(&[r, g, b, 255]);
+                }
+            }
+            // An almost black capture means the scene was not rendered.
+            if bright * 100 >= (width * height) as u32 {
+                Some((width as u32, height as u32, rgba))
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+
+        SelectObject(mem_dc, old);
+        let _ = DeleteObject(HGDIOBJ(bitmap.0));
+        let _ = DeleteDC(mem_dc);
+        result
+    }
+}
+
+#[cfg(not(windows))]
+fn capture_primary_frame() -> Option<(u32, u32, Vec<u8>)> {
+    None
+}
+
+fn encode_rgba_png(width: u32, height: u32, rgba: &[u8]) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    {
+        let mut encoder = png::Encoder::new(&mut out, width, height);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        let mut writer = encoder.write_header().ok()?;
+        writer.write_image_data(rgba).ok()?;
+    }
+    Some(out)
+}
+
+/// Full-resolution still of the currently active Wallpaper Engine scene for
+/// the library card: scene packages ship only a tiny preview, so the live
+/// desktop render is captured once and cached as `<app config>/we-frames/<id>.png`.
+/// Returns `None` when the item is not the active desktop wallpaper or the
+/// capture is unavailable.
+#[tauri::command]
+pub async fn fx_we_scene_frame(
+    app: tauri::AppHandle,
+    id: String,
+) -> Result<Option<String>, fx_core::FsError> {
+    use tauri::Manager;
+
+    if id.is_empty() || !id.chars().all(|ch| ch.is_ascii_alphanumeric()) {
+        return Ok(None);
+    }
+    let dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|err| fx_core::FsError::Io(err.to_string()))?
+        .join("we-frames");
+    let target = dir.join(format!("{id}.png"));
+    if target.is_file() {
+        return Ok(Some(target.to_string_lossy().into_owned()));
+    }
+    let capture_id = id.clone();
+    let captured = tauri::async_runtime::spawn_blocking(move || capture_scene_frame(&capture_id))
+        .await
+        .ok()
+        .flatten();
+    let Some(png) = captured else {
+        return Ok(None);
+    };
+    fs::create_dir_all(&dir).map_err(|err| fx_core::FsError::Io(err.to_string()))?;
+    fs::write(&target, png).map_err(|err| fx_core::FsError::Io(err.to_string()))?;
+    Ok(Some(target.to_string_lossy().into_owned()))
+}
+
 /// Installed Wallpaper Engine wallpapers across all Steam libraries.
 #[tauri::command]
 pub fn fx_we_library() -> Vec<WeWallpaper> {
@@ -303,6 +601,37 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].video, None);
+    }
+
+    #[test]
+    fn reads_the_current_wallpaper_id_from_the_config() {
+        // Current Wallpaper Engine layout: general directly under User.
+        let direct = r#"{"User":{"general":{"wallpaperconfig":{"selectedwallpapers":{"Monitor0":{"file":"C:/Steam/steamapps/workshop/content/431960/2000680439/scene.pkg"}}}}}}"#;
+        assert_eq!(
+            current_we_item_id_from_config(direct),
+            Some("2000680439".to_owned())
+        );
+
+        // Older per-account layout.
+        let raw = r#"{"User":{"ilyag":{"general":{"wallpaperconfig":{"selectedwallpapers":{"Monitor0":{"file":"C:/Steam/steamapps/workshop/content/431960/3459506773/scene.pkg"}}}}}}}"#;
+        assert_eq!(
+            current_we_item_id_from_config(raw),
+            Some("3459506773".to_owned())
+        );
+
+        let multi = r#"{"User":{"a":{"general":{"wallpaperconfig":{"selectedwallpapers":{"Monitor1":{"file":"D:\\SteamLibrary\\steamapps\\workshop\\content\\431960\\1225833548\\pkg\\project.json"}}}}}}}"#;
+        assert_eq!(
+            current_we_item_id_from_config(multi),
+            Some("1225833548".to_owned())
+        );
+
+        assert_eq!(current_we_item_id_from_config("{}"), None);
+        assert_eq!(
+            current_we_item_id_from_config(
+                r#"{"User":{"a":{"general":{"wallpaperconfig":{"selectedwallpapers":{"Monitor0":{"file":"C:/other/1/x.png"}}}}}}}"#
+            ),
+            None
+        );
     }
 
     #[test]

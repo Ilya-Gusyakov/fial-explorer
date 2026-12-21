@@ -156,6 +156,7 @@ fn main() {
             drag_out::fx_start_drag,
             file_dialog::fx_pick_image,
             we_library::fx_we_library,
+            we_library::fx_we_scene_frame,
         ])
         .setup(|app| {
             // One hidden sandbox webview runs the accepted plugin code; the

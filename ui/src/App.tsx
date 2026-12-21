@@ -85,6 +85,7 @@ import {
   type SortKey,
   type WeWallpaper,
   weLibrary,
+  weSceneFrame,
   type StartupTarget,
 } from "./fs/api";
 import {
@@ -1305,6 +1306,36 @@ export default function App() {
 
   const wallpaper = wallpaperOf(personalize);
   const resolvedWallpaper = resolveWallpaper(wallpaper, weLib);
+  // Scene wallpapers ship only a tiny preview: when the chosen item is the
+  // live desktop wallpaper, use a captured full-resolution frame instead.
+  const selectedWeItem =
+    personalize.weId === ""
+      ? null
+      : (weLib.find((item) => item.id === personalize.weId) ?? null);
+  const [weFrame, setWeFrame] = useState<string | null>(null);
+  useEffect(() => {
+    setWeFrame(null);
+    if (selectedWeItem === null || selectedWeItem.kind === "video") {
+      return;
+    }
+    let cancelled = false;
+    weSceneFrame(selectedWeItem.id)
+      .then((frame) => {
+        if (!cancelled && frame !== null) {
+          setWeFrame(frame);
+        }
+      })
+      .catch((error: unknown) => {
+        console.error("fx_we_scene_frame failed", error);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedWeItem?.id, selectedWeItem?.kind]);
+  const shownWallpaper =
+    weFrame !== null
+      ? { path: weFrame, kind: "image" as const, poster: null }
+      : resolvedWallpaper;
   // A video wallpaper that failed to load falls back to its preview picture.
   const [videoBroken, setVideoBroken] = useState(false);
   // Natural picture size and window size drive the auto scaling: small
@@ -1317,7 +1348,7 @@ export default function App() {
   useEffect(() => {
     setVideoBroken(false);
     setNaturalSize(null);
-  }, [resolvedWallpaper?.path]);
+  }, [shownWallpaper?.path]);
   useEffect(() => {
     const onResize = (): void =>
       setViewport({ width: window.innerWidth, height: window.innerHeight });
@@ -1325,15 +1356,15 @@ export default function App() {
     return () => window.removeEventListener("resize", onResize);
   }, []);
   const fitMode =
-    resolvedWallpaper === null
+    shownWallpaper === null
       ? "cover"
       : wallpaperFitMode(
           wallpaper.fit,
           naturalSize,
           viewport,
-          resolvedWallpaper.kind,
+          shownWallpaper.kind,
         );
-  const hasWallpaper = resolvedWallpaper !== null;
+  const hasWallpaper = shownWallpaper !== null;
   // The picture itself always stays sharp: blur and acrylic are drawn by the
   // veil layer (lower half on home, the whole window on every other tab).
   const veil = veilFilter(wallpaper.blur, personalize.acrylic);
@@ -1344,25 +1375,25 @@ export default function App() {
   return (
     <>
       <div className="app-backdrop" aria-hidden="true" />
-      {resolvedWallpaper !== null && (
+      {shownWallpaper !== null && (
         <div className="app-wallpaper visible" aria-hidden="true">
-          {fitMode === "fit" && resolvedWallpaper.kind === "image" && (
+          {fitMode === "fit" && shownWallpaper.kind === "image" && (
             <img
               className="app-wallpaper__backdrop"
-              src={convertFileSrc(resolvedWallpaper.path)}
+              src={convertFileSrc(shownWallpaper.path)}
               alt=""
               aria-hidden="true"
               draggable={false}
             />
           )}
-          {resolvedWallpaper.kind === "video" && !videoBroken ? (
+          {shownWallpaper.kind === "video" && !videoBroken ? (
             <video
-              key={resolvedWallpaper.path}
+              key={shownWallpaper.path}
               className="app-wallpaper__video"
-              src={convertFileSrc(resolvedWallpaper.path)}
+              src={convertFileSrc(shownWallpaper.path)}
               poster={
-                resolvedWallpaper.poster !== null
-                  ? convertFileSrc(resolvedWallpaper.poster)
+                shownWallpaper.poster !== null
+                  ? convertFileSrc(shownWallpaper.poster)
                   : undefined
               }
               autoPlay
@@ -1386,9 +1417,9 @@ export default function App() {
                   : "app-wallpaper__img"
               }
               src={convertFileSrc(
-                videoBroken && resolvedWallpaper.poster !== null
-                  ? resolvedWallpaper.poster
-                  : resolvedWallpaper.path,
+                videoBroken && shownWallpaper.poster !== null
+                  ? shownWallpaper.poster
+                  : shownWallpaper.path,
               )}
               alt=""
               draggable={false}

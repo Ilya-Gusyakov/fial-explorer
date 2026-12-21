@@ -163,6 +163,15 @@ export function weLibrary(): Promise<WeWallpaper[]> {
   return invoke<WeWallpaper[]>("fx_we_library");
 }
 
+/**
+ * Full-resolution still of the active Wallpaper Engine scene (captured from
+ * the desktop render and cached); null when that item is not the live
+ * desktop wallpaper right now.
+ */
+export function weSceneFrame(id: string): Promise<string | null> {
+  return invoke<string | null>("fx_we_scene_frame", { id });
+}
+
 /** File paths on the system clipboard (`CF_HDROP`), e.g. copied in Explorer. */
 export function clipboardFiles(): Promise<string[]> {
   return invoke<string[]>("fx_clipboard_files");
