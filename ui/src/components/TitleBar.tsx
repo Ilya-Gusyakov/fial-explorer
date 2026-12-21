@@ -8,7 +8,7 @@ import { useEffect, useState } from "react";
  * excluded), window controls on the right. Styled with the same glass tokens
  * as the rest of the chrome.
  */
-export function TitleBar() {
+export function TitleBar({ onSearch }: { onSearch?: () => void }) {
   const [maximized, setMaximized] = useState(false);
 
   useEffect(() => {
@@ -56,6 +56,33 @@ export function TitleBar() {
           </span>
         </span>
       </div>
+      {onSearch !== undefined && (
+        <button
+          type="button"
+          className="titlebar__search"
+          aria-label="Поиск"
+          data-tip="Поиск (Ctrl+P)"
+          onClick={onSearch}
+        >
+          <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+            <circle
+              cx="7"
+              cy="7"
+              r="4.4"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+            />
+            <path
+              d="m10.4 10.4 3.4 3.4"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+            />
+          </svg>
+        </button>
+      )}
       <div className="titlebar__controls">
         <button
           type="button"

@@ -1304,8 +1304,14 @@ export default function App() {
           />
         </div>
       )}
-      <div className={isHome && hasWallpaper ? "app app--wallpaper" : "app"}>
-      <TitleBar />
+      <div
+        className={
+          "app" +
+          (isHome ? " app--home" : "") +
+          (isHome && hasWallpaper ? " app--wallpaper" : "")
+        }
+      >
+      <TitleBar onSearch={isHome ? () => setSearchOpen(true) : undefined} />
       <Tabs
         tabs={tabs}
         activeId={activeId}
@@ -1333,12 +1339,7 @@ export default function App() {
           revealKey={toolbarReveal}
         />
       )}
-      <div
-        className={
-          (isHome ? "workspace workspace--home" : "workspace") +
-          (!isHome && panes.length > 1 ? " split" : "")
-        }
-      >
+      <div className={!isHome && panes.length > 1 ? "workspace split" : "workspace"}>
         <Sidebar
           drives={drives}
           homePath={homePath}
@@ -1347,7 +1348,6 @@ export default function App() {
           isHomeView={isHome}
           collapsed={sidebarCollapsed}
           onToggleCollapse={toggleSidebar}
-          onSearch={isHome ? () => setSearchOpen(true) : undefined}
           onHome={() => void useStore.getState().loadDir("")}
           onOpen={(path) => void useStore.getState().loadDir(path)}
           onAddBookmark={() => addCurrentBookmark(activePath)}

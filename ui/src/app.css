@@ -2419,13 +2419,104 @@ body,
   }
 }
 
-/* Home has no toolbar: the dashboard and the sidebar sit at the top edge. */
-[data-theme="glass-clear"] .workspace--home .sidebar {
-  margin-top: 10px;
+/* Home tab uses the reference shell: the sidebar is a full-height rail on the
+ * left (from the very top edge), the title bar shows only search and window
+ * controls on the right, tabs hide, the content fills the rest. `.stage` and
+ * `.workspace` dissolve via `display: contents` so their children take grid
+ * cells directly. */
+.app.app--home {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  position: relative;
 }
 
-[data-theme="glass-clear"] .workspace--home .home__scroll {
-  padding: 24px 24px 24px;
+.app--home .stage,
+.app--home .workspace {
+  display: contents;
+}
+
+.app--home .tabs,
+.app--home .error,
+.app--home .loading,
+.app--home .preview-dock,
+.app--home .preview-drop {
+  display: none;
+}
+
+.app--home .titlebar {
+  grid-column: 2;
+  grid-row: 1;
+  border-bottom: none;
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.app--home .titlebar .brand {
+  display: none;
+}
+
+.titlebar__search {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 28px;
+  height: 26px;
+  margin-right: 6px;
+  padding: 0;
+  border: none;
+  border-radius: var(--fx-radius);
+  background: transparent;
+  color: var(--fx-muted);
+  cursor: pointer;
+  transition:
+    background-color 160ms var(--fx-ease-smooth),
+    color 160ms var(--fx-ease-smooth);
+}
+
+.titlebar__search:hover {
+  background: var(--fx-selection);
+  color: var(--fx-fg);
+}
+
+.app.app--home .sidebar {
+  grid-column: 1;
+  grid-row: 1 / span 3;
+  width: var(--fx-sidebar-w, 200px);
+  height: 100%;
+  margin: 0;
+  padding: 8px 6px 10px;
+  border: none;
+  border-right: 1px solid var(--fx-glass-border);
+  border-radius: 0;
+  clip-path: none;
+  box-shadow: none;
+  background: var(--fx-panel-bg, var(--fx-glass-bg));
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+}
+
+.app.app--home .sidebar--collapsed {
+  width: 46px;
+  padding-left: 5px;
+  padding-right: 5px;
+}
+
+.app--home .home {
+  grid-column: 2;
+  grid-row: 2;
+  min-width: 0;
+  min-height: 0;
+}
+
+.app--home .home__scroll {
+  padding: 6px 24px 24px;
+}
+
+.app--home .statusbar {
+  grid-column: 2;
+  grid-row: 3;
 }
 
 [data-theme="glass-clear"] .file-list {
@@ -5288,8 +5379,7 @@ html[data-drag-active] * {
   margin-bottom: 2px;
 }
 
-.sidebar__collapse,
-.sidebar__search {
+.sidebar__collapse {
   display: grid;
   place-items: center;
   width: 26px;
@@ -5305,8 +5395,7 @@ html[data-drag-active] * {
     color 160ms var(--fx-ease-smooth);
 }
 
-.sidebar__collapse:hover,
-.sidebar__search:hover {
+.sidebar__collapse:hover {
   background: var(--fx-selection);
   color: var(--fx-fg);
 }
