@@ -60,6 +60,7 @@ import {
   clipboardRead,
   clipboardWrite,
   createDir,
+  DRAG_OUT_DONE_EVENT,
   listDrives,
   loadHotkeys,
   openNewWindow,
@@ -695,6 +696,54 @@ export default function App() {
     setConvertHandler((paths, target) => convertDropped(paths, target));
   });
   useEffect(() => () => setConvertHandler(null), []);
+
+  // Native drag-out finished with a MOVE: Rust deleted the source rows, so
+  // refresh the visible panes, folder sizes and drive usage.
+  useEffect(() => {
+    const disposer = listen<{ moved: boolean; paths: string[] }>(
+      DRAG_OUT_DONE_EVENT,
+      (event) => {
+        if (!event.payload.moved) {
+          return;
+        }
+        const state = useStore.getState();
+        const activeTab = state.tabs.find((tab) => tab.id === state.activeId) ?? null;
+        const dirs = new Set<string>();
+        for (const path of event.payload.paths) {
+          const parent = parentOf(path);
+          if (parent !== null) {
+            dirs.add(parent);
+          }
+        }
+        const panes: Array<{ path: string; index: 0 | 1 }> = [];
+        if (activeTab !== null) {
+          for (let index = 0; index < activeTab.panes.length; index += 1) {
+            const pane = activeTab.panes[index];
+            if (
+              pane === undefined ||
+              pane.path === "" ||
+              pane.path === PERSONALIZE_PATH ||
+              pane.path === CLEANUP_PATH
+            ) {
+              continue;
+            }
+            dirs.add(pane.path);
+            panes.push({ path: pane.path, index: index === 0 ? 0 : 1 });
+          }
+        }
+        if (dirs.size > 0) {
+          state.invalidateDirSizes([...dirs]);
+        }
+        for (const pane of panes) {
+          void state.loadDir(pane.path, pane.index);
+        }
+        refreshDrives();
+      },
+    );
+    return () => {
+      void disposer.then((stop) => stop());
+    };
+  }, []);
 
   // Native drops from Explorer/desktop: Tauri's drag-drop events drive the same
   // data-drop-dir zones as the internal pointer drag controller.

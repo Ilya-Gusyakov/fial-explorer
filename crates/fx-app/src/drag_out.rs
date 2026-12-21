@@ -6,8 +6,23 @@
 
 use std::path::PathBuf;
 
+use tauri::Emitter;
+
+/// Emitted after an OLE drag-out finished with a MOVE: the source files were
+/// removed, so visible panes and drive usage have to refresh.
+pub const DRAG_OUT_DONE_EVENT: &str = "fx://drag-out-done";
+
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DragOutDone {
+    moved: bool,
+    paths: Vec<String>,
+}
+
 /// Starts a native file drag for `paths` (synchronous OS drag loop on the main
 /// thread; the command returns immediately so the webview is not blocked).
+/// The drag offers COPY and MOVE; when the drop target reports a MOVE, the
+/// source paths are deleted and `fx://drag-out-done` is emitted.
 #[tauri::command]
 pub fn fx_start_drag(app: tauri::AppHandle, paths: Vec<String>) {
     #[cfg(windows)]
@@ -20,9 +35,38 @@ pub fn fx_start_drag(app: tauri::AppHandle, paths: Vec<String>) {
         if existing.is_empty() {
             return;
         }
+        let display: Vec<String> = existing
+            .iter()
+            .map(|path| path.to_string_lossy().into_owned())
+            .collect();
+        let handle = app.clone();
         let _ = app.run_on_main_thread(move || {
-            if let Err(err) = platform::drag_files(&existing) {
-                eprintln!("fx_start_drag: {err}");
+            let effect = match platform::drag_files(&existing) {
+                Ok(effect) => effect,
+                Err(err) => {
+                    eprintln!("fx_start_drag: {err}");
+                    return;
+                }
+            };
+            let moved = effect.0 & platform::DROPEFFECT_MOVE_BIT != 0;
+            if !moved {
+                return;
+            }
+            let mut removed: Vec<String> = Vec::new();
+            for (path, text) in existing.iter().zip(&display) {
+                match fx_core::delete_path(path, true) {
+                    Ok(()) | Err(fx_core::FsError::NotFound(_)) => removed.push(text.clone()),
+                    Err(err) => eprintln!("fx_start_drag: cannot remove {text}: {err}"),
+                }
+            }
+            if !removed.is_empty() {
+                let _ = handle.emit(
+                    DRAG_OUT_DONE_EVENT,
+                    DragOutDone {
+                        moved: true,
+                        paths: removed,
+                    },
+                );
             }
         });
     }
@@ -51,15 +95,39 @@ mod platform {
         GMEM_MOVEABLE, GMEM_ZEROINIT, GlobalAlloc, GlobalLock, GlobalUnlock,
     };
     use windows::Win32::System::Ole::{
-        CF_HDROP, DROPEFFECT, DROPEFFECT_COPY, DROPEFFECT_NONE, DoDragDrop, IDropSource,
-        IDropSource_Impl,
+        CF_HDROP, DROPEFFECT, DROPEFFECT_COPY, DROPEFFECT_MOVE, DROPEFFECT_NONE, DoDragDrop,
+        IDropSource, IDropSource_Impl,
     };
     use windows::Win32::System::SystemServices::MODIFIERKEYS_FLAGS;
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL, VK_SHIFT};
     use windows::Win32::UI::Shell::{DROPFILES, SHCreateStdEnumFmtEtc};
     use windows::core::{BOOL, HRESULT, Ref, Result, implement, w};
 
     /// MK_LBUTTON from the `QueryContinueDrag` key state.
     const MK_LBUTTON: u32 = 0x0001;
+    /// Bit of `DROPEFFECT_MOVE` visible to the command wrapper.
+    pub(super) const DROPEFFECT_MOVE_BIT: u32 = DROPEFFECT_MOVE.0;
+
+    /// Preferred drop effect advertised to the drop target: MOVE by default
+    /// (so dropping on the desktop/Explorer moves the files), COPY while Ctrl
+    /// is held or Shift selects MOVE explicitly. Targets that can only copy
+    /// (many third-party apps) still report COPY and the source stays intact.
+    fn preferred_effect_for(ctrl: bool, shift: bool) -> DROPEFFECT {
+        if ctrl && !shift {
+            DROPEFFECT_COPY
+        } else {
+            DROPEFFECT_MOVE
+        }
+    }
+
+    fn current_preferred_effect() -> DROPEFFECT {
+        unsafe {
+            let pressed = |key: windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY| {
+                GetAsyncKeyState(key.0 as i32) as u16 & 0x8000 != 0
+            };
+            preferred_effect_for(pressed(VK_CONTROL), pressed(VK_SHIFT))
+        }
+    }
 
     fn format_etc(cf: u16) -> FORMATETC {
         FORMATETC {
@@ -121,7 +189,6 @@ mod platform {
         paths: Vec<PathBuf>,
         hdrop: FORMATETC,
         preferred: FORMATETC,
-        preferred_effect: u32,
     }
 
     impl FileDataObject {
@@ -132,7 +199,6 @@ mod platform {
                 paths,
                 hdrop: format_etc(CF_HDROP.0),
                 preferred: format_etc(preferred_format),
-                preferred_effect: DROPEFFECT_COPY.0,
             }
         }
 
@@ -156,7 +222,7 @@ mod platform {
             let handle = if format.cfFormat == self.hdrop.cfFormat {
                 global_from_bytes(&hdrop_bytes(&self.paths))?
             } else {
-                global_from_bytes(&self.preferred_effect.to_le_bytes())?
+                global_from_bytes(&current_preferred_effect().0.to_le_bytes())?
             };
             Ok(STGMEDIUM {
                 tymed: TYMED_HGLOBAL.0 as u32,
@@ -234,19 +300,25 @@ mod platform {
     }
 
     /// Runs the OLE drag loop on the current (STA) thread; blocks until the
-    /// user drops the files or cancels.
-    pub fn drag_files(paths: &[PathBuf]) -> Result<()> {
-        unsafe {
+    /// user drops the files or cancels, and returns the effect the target chose.
+    pub fn drag_files(paths: &[PathBuf]) -> Result<DROPEFFECT> {
+        Ok(unsafe {
             let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
-            {
+            let effect = {
                 let data_object: IDataObject = FileDataObject::new(paths.to_vec()).into();
                 let drop_source: IDropSource = FileDropSource.into();
                 let mut effect = DROPEFFECT_NONE;
-                let _ = DoDragDrop(&data_object, &drop_source, DROPEFFECT_COPY, &mut effect);
-            }
+                let _ = DoDragDrop(
+                    &data_object,
+                    &drop_source,
+                    DROPEFFECT_COPY | DROPEFFECT_MOVE,
+                    &mut effect,
+                );
+                effect
+            };
             CoUninitialize();
-        }
-        Ok(())
+            effect
+        })
     }
 
     #[cfg(test)]
@@ -286,9 +358,11 @@ mod platform {
         }
 
         #[test]
-        fn preferred_drop_effect_is_copy() {
-            let object = FileDataObject::new(vec![PathBuf::from(r"C:\one.txt")]);
-            assert_eq!(object.preferred_effect, DROPEFFECT_COPY.0);
+        fn preferred_effect_defaults_to_move_and_ctrl_copies() {
+            assert_eq!(preferred_effect_for(false, false), DROPEFFECT_MOVE);
+            assert_eq!(preferred_effect_for(false, true), DROPEFFECT_MOVE);
+            assert_eq!(preferred_effect_for(true, false), DROPEFFECT_COPY);
+            assert_eq!(preferred_effect_for(true, true), DROPEFFECT_MOVE);
         }
     }
 }

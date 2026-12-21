@@ -446,7 +446,10 @@ export function cleanupCancel(): Promise<void> {
   return invoke<void>("fx_cleanup_cancel");
 }
 
-/** Starts a native (OS) file drag for `paths` (copy-only CF_HDROP). */
+/** Event emitted after an OS drag-out moved rows: the sources were removed. */
+export const DRAG_OUT_DONE_EVENT = "fx://drag-out-done";
+
+/** Starts a native (OS) file drag for `paths`: MOVE by default, COPY with Ctrl. */
 export function startFileDrag(paths: string[]): Promise<void> {
   return invoke<void>("fx_start_drag", { paths });
 }
