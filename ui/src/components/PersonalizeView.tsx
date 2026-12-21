@@ -208,7 +208,9 @@ export function PersonalizeView({ settings, onChange, onReset }: PersonalizeView
             <label className="personalize__row">
               <span className="personalize__label">
                 Размытие
-                <span className="personalize__hint">Мягкость фоновой картинки</span>
+                <span className="personalize__hint">
+                  Мягкость картинки; на домашней — только нижняя половина
+                </span>
               </span>
               <span className="personalize__control">
                 <input

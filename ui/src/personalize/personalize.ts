@@ -88,6 +88,23 @@ export function acrylicFilter(strength: number): string | null {
   return `blur(${blur.toFixed(1)}px) saturate(${saturate.toFixed(0)}%)`;
 }
 
+/**
+ * `backdrop-filter` of the home veil on the lower half: the wallpaper blur
+ * setting plus the acrylic blur (when acrylic is on), saturate only for the
+ * acrylic part. `null` when nothing blurs the lower half at all.
+ */
+export function veilFilter(baseBlur: number, acrylic: number): string | null {
+  const a = clamp(acrylic, 0, 1);
+  const b = clamp(baseBlur, 0, 24);
+  const acrylicOn = a > 0.01;
+  const blur = b + (acrylicOn ? 6 + a * 26 : 0);
+  if (blur <= 0.01) {
+    return null;
+  }
+  const saturate = acrylicOn ? 120 + a * 80 : 100;
+  return `blur(${blur.toFixed(1)}px) saturate(${saturate.toFixed(0)}%)`;
+}
+
 /** Tint opacity (0..1) of the acrylic veil for a 0..1 strength. */
 export function acrylicTint(strength: number): number {
   const value = clamp(strength, 0, 1);

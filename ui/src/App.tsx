@@ -43,11 +43,11 @@ import { CLEANUP_PATH } from "./cleanup/cleanup";
 import {
   DEFAULT_PERSONALIZE,
   PERSONALIZE_PATH,
-  acrylicFilter,
   acrylicTint,
   applyPersonalize,
   normalizeSettings,
   settingsToRecord,
+  veilFilter,
   wallpaperOf,
   type PersonalizeSettings,
 } from "./personalize/personalize";
@@ -1284,6 +1284,9 @@ export default function App() {
 
   const wallpaper = wallpaperOf(personalize);
   const hasWallpaper = wallpaper.path !== "";
+  // On the home tab the top half of the picture stays crisp: the wallpaper
+  // blur and the acrylic veil both act only on the lower half (the veil).
+  const homeVeil = isHome ? veilFilter(wallpaper.blur, personalize.acrylic) : null;
 
   return (
     <>
@@ -1295,19 +1298,22 @@ export default function App() {
             src={convertFileSrc(wallpaper.path)}
             alt=""
             draggable={false}
-            style={{ filter: `blur(${wallpaper.blur}px)` }}
+            style={
+              isHome
+                ? undefined
+                : { filter: wallpaper.blur > 0 ? `blur(${wallpaper.blur}px)` : undefined }
+            }
           />
           <span
             className="app-wallpaper__dim"
             style={{ opacity: wallpaper.dim }}
           />
-          {isHome && acrylicFilter(personalize.acrylic) !== null && (
+          {isHome && homeVeil !== null && (
             <span
               className="app-wallpaper__acrylic"
               style={{
-                backdropFilter: acrylicFilter(personalize.acrylic) ?? undefined,
-                WebkitBackdropFilter:
-                  acrylicFilter(personalize.acrylic) ?? undefined,
+                backdropFilter: homeVeil,
+                WebkitBackdropFilter: homeVeil,
                 background: `color-mix(in srgb, var(--fx-window-tint, #0b1a1f) ${Math.round(
                   acrylicTint(personalize.acrylic) * 100,
                 )}%, transparent)`,

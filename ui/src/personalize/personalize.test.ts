@@ -9,6 +9,7 @@ import {
   motionMode,
   normalizeSettings,
   settingsTokens,
+  veilFilter,
   wallpaperOf,
 } from "./personalize";
 
@@ -107,6 +108,14 @@ describe("personalize settings", () => {
     expect(acrylicTint(0)).toBe(0);
     expect(acrylicTint(0.5)).toBeCloseTo(0.135, 5);
     expect(acrylicTint(2)).toBeCloseTo(0.22, 5);
+  });
+
+  it("combines the wallpaper blur and the acrylic strength for the lower-half veil", () => {
+    expect(veilFilter(0, 0)).toBeNull();
+    expect(veilFilter(0.5, 0)).toBe("blur(0.5px) saturate(100%)");
+    expect(veilFilter(0, 0.5)).toBe("blur(19.0px) saturate(160%)");
+    expect(veilFilter(13, 0.05)).toBe("blur(20.3px) saturate(124%)");
+    expect(veilFilter(30, 1)).toBe("blur(56.0px) saturate(200%)");
   });
 
   it("maps motion values to full, subtle and off modes", () => {

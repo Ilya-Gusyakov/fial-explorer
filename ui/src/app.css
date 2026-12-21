@@ -622,18 +622,18 @@ body,
   background: var(--fx-window-tint, #0b1a1f);
 }
 
-/* Acrylic veil over the wallpaper on the home tab: starts at the middle of
+/* Veil over the wallpaper on the home tab: starts exactly at the middle of
  * the window (where the dashboard content begins) and frosts the picture
- * below; the top edge melts in softly. */
+ * below; the top edge melts in softly. Above it the picture is untouched. */
 .app-wallpaper__acrylic {
   position: absolute;
-  top: 47%;
+  top: 50%;
   left: 0;
   right: 0;
   bottom: 0;
   pointer-events: none;
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 9%, #000 100%);
-  mask-image: linear-gradient(to bottom, transparent 0%, #000 9%, #000 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 6%, #000 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 6%, #000 100%);
 }
 
 /* Other themes paint an opaque `.app`; with the home wallpaper on, step
