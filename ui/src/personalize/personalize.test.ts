@@ -89,12 +89,16 @@ describe("personalize settings", () => {
 
     expect(
       wallpaperOf({ ...DEFAULT_PERSONALIZE, wallpaper: "D:\\bg.jpg", wallpaperBlur: 10, wallpaperDim: 0.2 }),
-    ).toEqual({ path: "D:\\bg.jpg", blur: 10, dim: 0.2, weId: "" });
+    ).toEqual({ path: "D:\\bg.jpg", blur: 10, dim: 0.2, weId: "", fit: "auto" });
     expect(normalizeSettings({ weId: "  12345 " }).weId).toBe("12345");
     expect(normalizeSettings({ weId: 7 }).weId).toBe("");
+    expect(normalizeSettings({}).wallpaperFit).toBe("auto");
+    expect(normalizeSettings({ wallpaperFit: "fit" }).wallpaperFit).toBe("fit");
+    expect(normalizeSettings({ wallpaperFit: "cover" }).wallpaperFit).toBe("cover");
+    expect(normalizeSettings({ wallpaperFit: "stretch" }).wallpaperFit).toBe("auto");
     expect(
       resolveWallpaper(
-        { path: "", blur: 0, dim: 0.3, weId: "12345" },
+        { path: "", blur: 0, dim: 0.3, weId: "12345", fit: "auto" },
         [
           {
             id: "12345",

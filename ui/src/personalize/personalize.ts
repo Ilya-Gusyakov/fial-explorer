@@ -4,6 +4,8 @@
 // into CSS custom properties on <html> so the stylesheet keeps owning the look
 // and only the tokens change.
 
+import type { WallpaperFit } from "./fit";
+
 /** Pseudo-path of the personalization tab (no directory listing behind it). */
 export const PERSONALIZE_PATH = "@personalize";
 
@@ -40,6 +42,8 @@ export interface PersonalizeSettings {
   acrylic: number;
   /** Selected Wallpaper Engine workshop id (empty = use `wallpaper` file). */
   weId: string;
+  /** How the picture is scaled to the window: auto / cover / fit. */
+  wallpaperFit: WallpaperFit;
 }
 
 /** Home-dashboard wallpaper slice of the personalization settings. */
@@ -48,6 +52,7 @@ export interface WallpaperSettings {
   blur: number;
   dim: number;
   weId: string;
+  fit: WallpaperFit;
 }
 
 /** Picks the wallpaper fields out of the full personalization settings. */
@@ -57,6 +62,7 @@ export function wallpaperOf(settings: PersonalizeSettings): WallpaperSettings {
     blur: settings.wallpaperBlur,
     dim: settings.wallpaperDim,
     weId: settings.weId,
+    fit: settings.wallpaperFit,
   };
 }
 
@@ -77,6 +83,7 @@ export const DEFAULT_PERSONALIZE: PersonalizeSettings = {
   wallpaperDim: 0.35,
   acrylic: 0,
   weId: "",
+  wallpaperFit: "auto",
 };
 
 /**
@@ -189,6 +196,13 @@ export function normalizeSettings(raw: unknown): PersonalizeSettings {
   }
   if (typeof source.weId === "string") {
     settings.weId = source.weId.trim();
+  }
+  if (
+    source.wallpaperFit === "auto" ||
+    source.wallpaperFit === "cover" ||
+    source.wallpaperFit === "fit"
+  ) {
+    settings.wallpaperFit = source.wallpaperFit;
   }
   for (const [key, min, max] of [
     ["wallpaperBlur", 0, 24],

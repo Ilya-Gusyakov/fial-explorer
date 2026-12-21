@@ -51,6 +51,7 @@ import {
   wallpaperOf,
   type PersonalizeSettings,
 } from "./personalize/personalize";
+import { wallpaperFitMode } from "./personalize/fit";
 import { resolveWallpaper } from "./personalize/wallpaper";
 import { Sidebar } from "./components/Sidebar";
 import { Toolbar } from "./components/Toolbar";
@@ -1306,9 +1307,32 @@ export default function App() {
   const resolvedWallpaper = resolveWallpaper(wallpaper, weLib);
   // A video wallpaper that failed to load falls back to its preview picture.
   const [videoBroken, setVideoBroken] = useState(false);
+  // Natural picture size and window size drive the auto scaling: small
+  // images are fitted at their own resolution over a blurred backdrop.
+  const [naturalSize, setNaturalSize] = useState<{ width: number; height: number } | null>(null);
+  const [viewport, setViewport] = useState(() => ({
+    width: window.innerWidth,
+    height: window.innerHeight,
+  }));
   useEffect(() => {
     setVideoBroken(false);
+    setNaturalSize(null);
   }, [resolvedWallpaper?.path]);
+  useEffect(() => {
+    const onResize = (): void =>
+      setViewport({ width: window.innerWidth, height: window.innerHeight });
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+  const fitMode =
+    resolvedWallpaper === null
+      ? "cover"
+      : wallpaperFitMode(
+          wallpaper.fit,
+          naturalSize,
+          viewport,
+          resolvedWallpaper.kind,
+        );
   const hasWallpaper = resolvedWallpaper !== null;
   // The picture itself always stays sharp: blur and acrylic are drawn by the
   // veil layer (lower half on home, the whole window on every other tab).
@@ -1322,6 +1346,15 @@ export default function App() {
       <div className="app-backdrop" aria-hidden="true" />
       {resolvedWallpaper !== null && (
         <div className="app-wallpaper visible" aria-hidden="true">
+          {fitMode === "fit" && resolvedWallpaper.kind === "image" && (
+            <img
+              className="app-wallpaper__backdrop"
+              src={convertFileSrc(resolvedWallpaper.path)}
+              alt=""
+              aria-hidden="true"
+              draggable={false}
+            />
+          )}
           {resolvedWallpaper.kind === "video" && !videoBroken ? (
             <video
               key={resolvedWallpaper.path}
@@ -1337,11 +1370,21 @@ export default function App() {
               muted
               playsInline
               draggable={false}
+              onLoadedMetadata={(event) =>
+                setNaturalSize({
+                  width: event.currentTarget.videoWidth,
+                  height: event.currentTarget.videoHeight,
+                })
+              }
               onError={() => setVideoBroken(true)}
             />
           ) : (
             <img
-              className="app-wallpaper__img"
+              className={
+                fitMode === "fit"
+                  ? "app-wallpaper__img app-wallpaper__img--fit"
+                  : "app-wallpaper__img"
+              }
               src={convertFileSrc(
                 videoBroken && resolvedWallpaper.poster !== null
                   ? resolvedWallpaper.poster
@@ -1349,6 +1392,12 @@ export default function App() {
               )}
               alt=""
               draggable={false}
+              onLoad={(event) =>
+                setNaturalSize({
+                  width: event.currentTarget.naturalWidth,
+                  height: event.currentTarget.naturalHeight,
+                })
+              }
             />
           )}
           <span

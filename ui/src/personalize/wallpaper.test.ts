@@ -21,7 +21,7 @@ const LIB: WeWallpaper[] = [
   { id: "333", title: "Broken", kind: "video", video: null, preview: null },
 ];
 
-const base = { path: "", blur: 0, dim: 0.3, weId: "" };
+const base = { path: "", blur: 0, dim: 0.3, weId: "", fit: "auto" as const };
 
 describe("resolveWallpaper", () => {
   it("plays video Wallpaper Engine items live with a poster", () => {

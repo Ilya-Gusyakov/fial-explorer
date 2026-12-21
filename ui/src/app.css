@@ -616,6 +616,37 @@ body,
   -webkit-user-drag: none;
 }
 
+/* Fit mode for small pictures: a blurred cover copy fills the window behind
+ * the picture, which is shown at its own resolution (never enlarged). */
+.app-wallpaper__backdrop {
+  position: absolute;
+  inset: -24px;
+  display: block;
+  width: calc(100% + 48px);
+  height: calc(100% + 48px);
+  max-width: none;
+  object-fit: cover;
+  object-position: center;
+  filter: blur(28px) brightness(0.72);
+  transform: scale(1.08);
+  user-select: none;
+  -webkit-user-drag: none;
+  pointer-events: none;
+}
+
+.app-wallpaper__img--fit {
+  inset: auto;
+  left: 50%;
+  top: 50%;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  transform: translate(-50%, -50%);
+  filter: drop-shadow(0 12px 40px rgba(0, 0, 0, 0.45));
+}
+
 .app-wallpaper__video {
   position: absolute;
   inset: -24px;
@@ -5471,6 +5502,20 @@ html[data-drag-active] * {
   display: flex;
   align-items: center;
   gap: 6px;
+}
+
+.personalize__select {
+  padding: 4px 8px;
+  border: 1px solid var(--fx-glass-border);
+  border-radius: var(--fx-radius);
+  background: var(--fx-glass-bg-strong);
+  color: var(--fx-fg);
+  font: inherit;
+  font-size: 12px;
+}
+
+.personalize__select:disabled {
+  opacity: 0.45;
 }
 
 .personalize__error {

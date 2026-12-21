@@ -244,6 +244,32 @@ export function PersonalizeView({
                 )}
               </span>
             </div>
+            <label className="personalize__row">
+              <span className="personalize__label">
+                Масштаб
+                <span className="personalize__hint">
+                  «Авто» не растягивает маленькие картинки сверх их размера —
+                  вокруг мягкий фон
+                </span>
+              </span>
+              <span className="personalize__control">
+                <select
+                  className="personalize__select"
+                  aria-label="Масштаб обоев"
+                  disabled={!hasWallpaperSource}
+                  value={settings.wallpaperFit}
+                  onChange={(event) =>
+                    onChange({
+                      wallpaperFit: event.target.value as PersonalizeSettings["wallpaperFit"],
+                    })
+                  }
+                >
+                  <option value="auto">Авто (без пикселей)</option>
+                  <option value="cover">Заполнить окно</option>
+                  <option value="fit">Вписать целиком</option>
+                </select>
+              </span>
+            </label>
             {showLibrary && (
               <div className="we-library">
                 <input
