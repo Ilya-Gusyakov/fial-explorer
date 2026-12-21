@@ -628,8 +628,9 @@ body,
 .app-wallpaper__acrylic {
   position: absolute;
   /* Home sets `--fx-home-scroll` on scroll: the veil edge travels up with the
-   * content, filling more of the window the further the list is scrolled. */
-  top: max(0px, calc(50% - var(--fx-home-scroll, 0px)));
+   * content at about half speed, filling more of the window the further the
+   * list is scrolled. */
+  top: max(0px, calc(50% - var(--fx-home-scroll, 0px) * 0.55));
   left: 0;
   right: 0;
   bottom: 0;
