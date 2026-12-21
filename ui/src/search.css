@@ -48,6 +48,35 @@
   border-bottom: 1px solid var(--fx-glass-border);
 }
 
+/* Query syntax cheat sheet under the filter row (ext:, size:, mode:, …). */
+.search-overlay__syntax {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--fx-glass-border);
+  color: var(--fx-muted);
+  font-size: 10.5px;
+  line-height: 1.3;
+}
+
+.search-overlay__syntax code {
+  padding: 1px 5px;
+  border: 1px solid var(--fx-glass-border);
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--fx-glass-bg) 70%, transparent);
+  color: var(--fx-fg);
+  font-family: inherit;
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.search-overlay__syntax-error {
+  flex-basis: 100%;
+  color: var(--fx-color-red, #e5484d);
+}
+
 .search-overlay__input,
 .search-overlay__select {
   min-width: 0;

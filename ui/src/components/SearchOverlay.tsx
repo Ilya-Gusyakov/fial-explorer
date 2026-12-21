@@ -15,6 +15,8 @@ import {
   type MetaHit,
 } from "../fs/api";
 import { previewKind, type PreviewKind } from "../preview/kind";
+import { compileMatcher } from "../search/match";
+import { effectiveFilters, hasEntryFilters, parseQuery } from "../search/query";
 import {
   matchesEntryFilters,
   parseExtensions,
@@ -40,6 +42,8 @@ const CONTENT_DEBOUNCE_MS = 250;
 const PRELIMINARY_DEBOUNCE_MS = 200;
 /** Upper bound of preliminary results shown while only filters are set. */
 const PRELIMINARY_MAX = 50;
+/** How many files the client-side regex/glob/substr scan may collect. */
+const FILTER_SCAN_MAX = 20000;
 /** One follow-up ask after a `ready: false` reply; each not-ready reply
  * schedules the next one, so the overlay polls until the build finishes. */
 const RETRY_MS = 400;
@@ -160,29 +164,52 @@ export function SearchOverlay({ open, root, onClose }: SearchOverlayProps) {
   /** True while a content search request is pending. */
   const [searching, setSearching] = useState(false);
   const [preview, setPreview] = useState<PreviewState>({ state: "idle" });
+  /** Parse problem of the typed regex/glob pattern, shown instead of results. */
+  const [queryError, setQueryError] = useState<string | null>(null);
 
   // Responses of superseded queries must not land after newer ones.
   const requestSeq = useRef(0);
   // The retry chain holds at most one pending timer at a time.
   const retryTimer = useRef<number | null>(null);
 
-  // `#tag` queries the metadata store; null means the ordinary fuzzy mode.
-  const needle = query.trim();
+  // Typed `key:value` tokens (ext:, size:, modified:, mode:, scope:, limit:)
+  // are parsed out of the query; what is left is the free-text needle.
+  const parsed = useMemo(() => parseQuery(query, Date.now()), [query]);
+  const needle = parsed.text;
+  const contentMode = mode === "content" || parsed.scope === "content";
+  // Non-fuzzy name modes and the path scope scan the tree with filterFiles
+  // and apply the matcher on the client.
+  const scanMode =
+    !contentMode && (parsed.mode !== "fuzzy" || parsed.scope === "path");
+  // `#tag` queries the metadata store; null means the ordinary search.
   const tagQuery =
-    mode === "name" && needle.startsWith("#") && needle.length > 1
+    !contentMode &&
+    parsed.mode === "fuzzy" &&
+    parsed.scope === "name" &&
+    needle.startsWith("#") &&
+    needle.length > 1
       ? needle.slice(1)
       : null;
 
-  const extensions = useMemo(() => parseExtensions(extText), [extText]);
-  const extKey = extensions.join(",");
+  const uiExtensions = useMemo(() => parseExtensions(extText), [extText]);
   const filters = useMemo<EntryFilters>(
-    () => ({ extensions, minSize: sizeFilter, maxAgeMs: dateFilter }),
-    [extensions, sizeFilter, dateFilter],
+    () =>
+      effectiveFilters(parsed, {
+        extensions: uiExtensions,
+        minSize: sizeFilter,
+        maxAgeMs: dateFilter,
+      }),
+    [parsed, uiExtensions, sizeFilter, dateFilter],
   );
-  const hasFilters =
-    extensions.length > 0 || sizeFilter > 0 || dateFilter !== null;
+  const extensions = filters.extensions;
+  const extKey = extensions.join(",");
+  const hasFilters = hasEntryFilters(filters);
   /** Filters are set but no query yet: show the matching files right away. */
   const preliminary = needle === "" && hasFilters;
+  const modeNote =
+    contentMode && (parsed.mode === "regex" || parsed.mode === "glob")
+      ? "regex/glob в содержимом не поддерживаются — ищу подстроку"
+      : null;
 
   // Opening the overlay starts fresh: name mode, no query, no filters.
   useEffect(() => {
@@ -200,6 +227,7 @@ export function SearchOverlay({ open, root, onClose }: SearchOverlayProps) {
     setFailed(false);
     setIndexing(false);
     setSearching(false);
+    setQueryError(null);
     setPreview({ state: "idle" });
   }, [open]);
 
@@ -271,7 +299,8 @@ export function SearchOverlay({ open, root, onClose }: SearchOverlayProps) {
     };
     const fresh = (): boolean => requestSeq.current === id;
 
-    if (mode === "content") {
+    if (contentMode) {
+      setQueryError(null);
       setSearching(true);
       setFailed(false);
       setIndexing(false);
@@ -304,7 +333,62 @@ export function SearchOverlay({ open, root, onClose }: SearchOverlayProps) {
       return stopTimer;
     }
 
+    if (scanMode) {
+      const compiled = compileMatcher(
+        needle,
+        parsed.mode,
+        parsed.scope === "path" ? "path" : "name",
+      );
+      if (compiled.error !== null) {
+        setQueryError(compiled.error);
+        setResults([]);
+        setActive(0);
+        setFailed(false);
+        setIndexing(false);
+        setSearching(false);
+        return stopTimer;
+      }
+      setQueryError(null);
+      setSearching(true);
+      setFailed(false);
+      setIndexing(false);
+      setResults([]);
+      setActive(0);
+      retryTimer.current = window.setTimeout(() => {
+        retryTimer.current = null;
+        if (!fresh()) {
+          return;
+        }
+        filterFiles(root, {
+          extensions,
+          maxResults: FILTER_SCAN_MAX,
+          includeHidden: showHidden,
+        })
+          .then((entries) => {
+            if (!fresh()) {
+              return;
+            }
+            setResults(
+              entries.filter((entry) => compiled.test(entry)).map(hitOf),
+            );
+            setActive(0);
+            setFailed(false);
+            setSearching(false);
+          })
+          .catch(() => {
+            if (!fresh()) {
+              return;
+            }
+            setResults([]);
+            setFailed(true);
+            setSearching(false);
+          });
+      }, DEBOUNCE_MS);
+      return stopTimer;
+    }
+
     if (tagQuery !== null) {
+      setQueryError(null);
       if (hasFilters) {
         // Meta hits carry no size/date: they are hidden while filters are on.
         setResults([]);
@@ -408,18 +492,32 @@ export function SearchOverlay({ open, root, onClose }: SearchOverlayProps) {
     return stopTimer;
     // `extKey` stands for `extensions`: the content search refetches only when
     // the parsed extension list changes, not on size/date filter tweaks.
-  }, [open, root, needle, tagQuery, mode, extKey, hasFilters, showHidden]);
+  }, [
+    open,
+    root,
+    needle,
+    tagQuery,
+    mode,
+    contentMode,
+    scanMode,
+    parsed.mode,
+    parsed.scope,
+    extKey,
+    hasFilters,
+    showHidden,
+  ]);
 
   // The rendered list is always filtered: size/date never need a backend ask.
   const visible = useMemo(() => {
     const now = Date.now();
-    return results.filter((hit) => {
+    const filtered = results.filter((hit) => {
       if (hit.kind === null) {
         return !hasFilters;
       }
       return matchesEntryFilters(entryOfHit(hit), filters, now);
     });
-  }, [results, filters, hasFilters]);
+    return parsed.limit !== null ? filtered.slice(0, parsed.limit) : filtered;
+  }, [results, filters, hasFilters, parsed.limit]);
 
   // Filter changes shrink the list: keep the active row inside it.
   useEffect(() => {
@@ -650,11 +748,11 @@ export function SearchOverlay({ open, root, onClose }: SearchOverlayProps) {
         <button
           type="button"
           className={
-            mode === "name"
+            !contentMode
               ? "search-overlay__mode-btn active"
               : "search-overlay__mode-btn"
           }
-          aria-pressed={mode === "name"}
+          aria-pressed={!contentMode}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => switchMode("name")}
         >
@@ -663,11 +761,11 @@ export function SearchOverlay({ open, root, onClose }: SearchOverlayProps) {
         <button
           type="button"
           className={
-            mode === "content"
+            contentMode
               ? "search-overlay__mode-btn active"
               : "search-overlay__mode-btn"
           }
-          aria-pressed={mode === "content"}
+          aria-pressed={contentMode}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => switchMode("content")}
         >
@@ -678,9 +776,9 @@ export function SearchOverlay({ open, root, onClose }: SearchOverlayProps) {
         className="palette__input"
         autoFocus
         placeholder={
-          mode === "content"
+          contentMode
             ? "Текст в файлах…"
-            : "Файл в этой папке… или #тег"
+            : "Файл в этой папке… ext:png size:>1MB mode:regex #тег"
         }
         value={query}
         onChange={(event) => {
@@ -730,6 +828,20 @@ export function SearchOverlay({ open, root, onClose }: SearchOverlayProps) {
           ))}
         </select>
       </div>
+      <div className="search-overlay__syntax" aria-label="Синтаксис запроса">
+        <code>ext:png,jpg</code>
+        <code>size:&gt;1MB</code>
+        <code>size:10KB..1MB</code>
+        <code>modified:today|7d|&gt;2024-01-01</code>
+        <code>mode:fuzzy|substr|exact|regex|glob</code>
+        <code>scope:name|path|content</code>
+        <code>limit:20</code>
+        {(parsed.errors.length > 0 || modeNote !== null) && (
+          <span className="search-overlay__syntax-error">
+            {[...parsed.errors, ...(modeNote !== null ? [modeNote] : [])].join(" · ")}
+          </span>
+        )}
+      </div>
       <div className="search-overlay__body">
         <ul className="palette__list search-overlay__list">
           {tagQuery !== null && (
@@ -746,14 +858,20 @@ export function SearchOverlay({ open, root, onClose }: SearchOverlayProps) {
           )}
           {searching && !failed && (
             <li className="palette__empty">
-              {mode === "content" && needle !== "" ? "Ищу в файлах…" : "Ищу файлы…"}
+              {contentMode && needle !== "" ? "Ищу в файлах…" : "Ищу файлы…"}
             </li>
+          )}
+          {queryError !== null && !searching && !failed && (
+            <li className="palette__empty">{queryError}</li>
           )}
           {(needle !== "" || preliminary) &&
             visible.length === 0 &&
             !indexing &&
             !searching &&
-            !failed && <li className="palette__empty">Ничего не найдено</li>}
+            !failed &&
+            queryError === null && (
+              <li className="palette__empty">Ничего не найдено</li>
+            )}
           {failed && <li className="palette__empty">Поиск не удался</li>}
         </ul>
         {previewPanel}

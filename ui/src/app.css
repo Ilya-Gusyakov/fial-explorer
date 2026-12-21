@@ -577,10 +577,137 @@ body,
 .home__inner {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 22px;
   width: 100%;
-  max-width: 880px;
+  max-width: 960px;
   margin: 0 auto;
+}
+
+/* Sigma-style dashboard header: quiet glass panel with an accent halo. */
+.home__hero {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 20px 22px;
+  border: 1px solid var(--fx-glass-border);
+  border-radius: var(--fx-radius-xl);
+  background:
+    radial-gradient(
+      120% 160% at 0% 0%,
+      color-mix(in srgb, var(--fx-accent) 16%, transparent),
+      transparent 58%
+    ),
+    var(--fx-glass-bg-strong);
+  box-shadow: var(--fx-glass-shadow), inset 0 1px 0 var(--fx-glass-highlight);
+}
+
+.home__hero::after {
+  content: "";
+  position: absolute;
+  right: -60px;
+  top: -90px;
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--fx-accent) 20%, transparent),
+    transparent 68%
+  );
+  pointer-events: none;
+}
+
+.home__eyebrow {
+  color: var(--fx-accent);
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.home__title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+
+.home__subtitle {
+  margin: 2px 0 0;
+  color: var(--fx-muted);
+  font-size: 12.5px;
+}
+
+.home-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.home-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--fx-glass-border);
+  border-radius: var(--fx-radius-lg);
+  background: color-mix(in srgb, var(--fx-glass-bg-strong) 70%, transparent);
+  color: var(--fx-fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 180ms var(--fx-ease-smooth),
+    border-color 180ms var(--fx-ease-smooth),
+    transform 220ms var(--fx-ease-spring);
+}
+
+.home-card:hover {
+  border-color: color-mix(in srgb, var(--fx-accent) 38%, var(--fx-glass-border));
+  background: color-mix(in srgb, var(--fx-glass-bg-strong) 90%, transparent);
+  transform: translateY(-2px);
+}
+
+.home-card:active {
+  transform: scale(0.98);
+}
+
+.home-card__icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--fx-accent) 14%, transparent);
+  color: var(--fx-accent);
+}
+
+.home-card__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.home-card__name {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-card__path {
+  overflow: hidden;
+  color: var(--fx-muted);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .home__section {
@@ -695,7 +822,7 @@ body,
   padding: 12px 14px;
   border: 1px solid var(--fx-glass-border);
   border-radius: var(--fx-radius-lg);
-  background: var(--fx-glass-bg);
+  background: color-mix(in srgb, var(--fx-glass-bg-strong) 70%, transparent);
   color: var(--fx-fg);
   font: inherit;
   text-align: left;
@@ -710,8 +837,10 @@ body,
   display: grid;
   place-items: center;
   flex-shrink: 0;
-  width: 32px;
-  height: 32px;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--fx-accent) 12%, transparent);
 }
 
 .disk__img {
@@ -749,9 +878,9 @@ body,
 
 .disk__bar {
   display: block;
-  height: 8px;
+  height: 5px;
   border-radius: 999px;
-  background: var(--fx-border);
+  background: color-mix(in srgb, var(--fx-fg) 9%, transparent);
   overflow: hidden;
 }
 
@@ -759,12 +888,23 @@ body,
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: var(--fx-accent);
+  background: var(--fx-color-green, #46a758);
   transition: width 300ms ease;
 }
 
+.disk[data-tone="warn"] .disk__fill {
+  background: var(--fx-color-yellow, #f5c518);
+}
+
+.disk[data-tone="full"] .disk__fill,
 .disk__fill--full {
-  background: #e5484d;
+  background: var(--fx-color-red, #e5484d);
+}
+
+.disk__percent {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--fx-fg) 7%, transparent);
 }
 
 .disk__info {
@@ -1233,6 +1373,37 @@ body,
 
 .row:hover {
   background: var(--fx-border);
+}
+
+/* Rows sitting in the copy/cut buffer: soft tint plus a side bar. Selection
+ * keeps its own stronger fill, so the bar and tint still show which buffer
+ * the selected rows belong to. */
+.row.clip--copy {
+  background: color-mix(in srgb, var(--fx-color-green) 12%, transparent);
+}
+
+.row.clip--cut {
+  background: color-mix(in srgb, var(--fx-color-red) 12%, transparent);
+}
+
+.row.clip--copy::before,
+.row.clip--cut::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 4px;
+  bottom: 4px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  pointer-events: none;
+}
+
+.row.clip--copy::before {
+  background: var(--fx-color-green);
+}
+
+.row.clip--cut::before {
+  background: var(--fx-color-red);
 }
 
 .row.selected {
@@ -4780,11 +4951,11 @@ a:focus-visible {
 .drag-overlay-box {
   position: fixed;
   z-index: 1;
+  border: 2px dashed color-mix(in srgb, var(--fx-accent) 78%, transparent);
   border-radius: 10px;
   background: color-mix(in srgb, var(--fx-accent) 11%, transparent);
   box-shadow:
-    0 0 0 1.5px color-mix(in srgb, var(--fx-accent) 75%, transparent),
-    0 0 0 4px color-mix(in srgb, var(--fx-accent) 20%, transparent),
+    0 0 0 3px color-mix(in srgb, var(--fx-accent) 18%, transparent),
     0 0 22px color-mix(in srgb, var(--fx-accent) 24%, transparent);
   transition:
     left 120ms var(--fx-ease-out),
@@ -4879,6 +5050,141 @@ html[data-drag-active] * {
 
 /* Row icons must never start a native image drag instead of our pointer drag. */
 .row img {
+  -webkit-user-drag: none;
+  user-select: none;
+  pointer-events: none;
+}
+
+/* Grid view: virtualized rows of thumbnail cards with image previews. */
+.card-row {
+  box-sizing: border-box;
+}
+
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  height: 124px;
+  padding: 7px 6px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--fx-radius-lg);
+  cursor: default;
+  user-select: none;
+  transition:
+    background-color 160ms var(--fx-ease-smooth),
+    box-shadow 240ms var(--fx-ease-out),
+    border-color 160ms var(--fx-ease-smooth);
+}
+
+.card:hover {
+  background: var(--fx-border);
+}
+
+.card.clip--copy {
+  background: color-mix(in srgb, var(--fx-color-green) 12%, transparent);
+}
+
+.card.clip--cut {
+  background: color-mix(in srgb, var(--fx-color-red) 12%, transparent);
+}
+
+.card.clip--copy::before,
+.card.clip--cut::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  pointer-events: none;
+}
+
+.card.clip--copy::before {
+  background: var(--fx-color-green);
+}
+
+.card.clip--cut::before {
+  background: var(--fx-color-red);
+}
+
+.card.selected {
+  border-color: color-mix(in srgb, var(--fx-accent) 55%, transparent);
+  background: var(--fx-selection);
+}
+
+.card.cursor {
+  box-shadow: inset 0 0 0 1px var(--fx-accent);
+}
+
+.card.drop-target {
+  outline: 2px dashed var(--fx-accent);
+  outline-offset: -2px;
+  background: var(--fx-selection);
+}
+
+.card__thumb {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--fx-fg) 5%, transparent);
+  overflow: hidden;
+}
+
+.card__thumb .file-icon {
+  width: 40px;
+  height: 40px;
+}
+
+.card__img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.card__name {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--fx-fg);
+  font-size: 11.5px;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card.row--hidden .card__name {
+  font-style: italic;
+  opacity: 0.72;
+}
+
+.card.row--hidden .card__thumb {
+  opacity: 0.65;
+}
+
+.card__dot {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  width: 8px;
+  height: 8px;
+}
+
+.card .row-rename {
+  width: 100%;
+  font-size: 11.5px;
+}
+
+.card img {
   -webkit-user-drag: none;
   user-select: none;
   pointer-events: none;

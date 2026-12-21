@@ -12,6 +12,9 @@ use serde::{Deserialize, Serialize};
 
 const DEFAULT_MAX_RESULTS: usize = 100;
 const MAX_RESULTS_CAP: usize = 500;
+/// `filter_files` backs the client-side regex/glob scan, so it may collect a
+/// whole tree's worth of regular files instead of a short preview list.
+const FILTER_MAX_RESULTS_CAP: usize = 20_000;
 const DEFAULT_MAX_FILE_BYTES: u64 = 512 * 1024;
 const DEFAULT_MAX_FILES: usize = 5000;
 const SNIPPET_CHARS: usize = 200;
@@ -87,7 +90,7 @@ pub fn filter_files(root: &Path, options: &FilterFilesOptions) -> Vec<Entry> {
     let max_results = if options.max_results == 0 {
         DEFAULT_MAX_RESULTS
     } else {
-        options.max_results.clamp(1, MAX_RESULTS_CAP)
+        options.max_results.clamp(1, FILTER_MAX_RESULTS_CAP)
     };
     let extensions: HashSet<String> = options
         .extensions

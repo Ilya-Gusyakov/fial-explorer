@@ -9,6 +9,8 @@ import { create } from "zustand";
 
 import {
   cancelOp,
+  clipboardFiles,
+  clipboardWriteFiles,
   convertFiles,
   dirSizes,
   listDir,
@@ -19,6 +21,7 @@ import {
   type StartupTarget,
 } from "../fs/api";
 import { deleteEntries, renameEntry, runOps, type OpsHooks } from "../fs/ops";
+import { folderViewKey, type ViewMode } from "../grid/grid";
 import { CLEANUP_PATH } from "../cleanup/cleanup";
 import { PERSONALIZE_PATH } from "../personalize/personalize";
 import { baseNameOf, type OpJob, type OpState } from "./opJob";
@@ -75,6 +78,12 @@ interface ExplorerState {
   setShowHidden(showHidden: boolean): void;
   /** Flips the hidden-files flag and relists the active tab's panes. */
   toggleHidden(): void;
+  /** File layout (list/grid) remembered per folder, keyed by folderViewKey. */
+  folderViews: Record<string, ViewMode>;
+  /** Applies saved layouts without persisting (config load). */
+  setFolderViews(views: Record<string, ViewMode>): void;
+  /** Remembers the layout chosen for one folder. */
+  setFolderView(path: string, mode: ViewMode): void;
   /** Asynchronously computed folder sizes (bytes), keyed by folder path. */
   folderSizes: Record<string, number>;
   /** Requests sizes for folders not fetched yet (one backend call per path);
@@ -554,11 +563,39 @@ export const useStore = create<ExplorerState>()((set, get) => {
     opJob: null,
     sort: { ...DEFAULT_SORT },
     showHidden: false,
+    folderViews: {},
     folderSizes: {},
     metaVersion: 0,
 
     setShowHidden: (showHidden) => {
       set({ showHidden });
+    },
+
+    setFolderViews: (views) => {
+      set({ folderViews: { ...views } });
+    },
+
+    setFolderView: (path, mode) => {
+      if (path === "") {
+        return;
+      }
+      const key = folderViewKey(path);
+      set((state) => {
+        const previous = state.folderViews[key];
+        // Default layout is list; drop the key instead of storing the default.
+        if (mode === "list") {
+          if (previous === undefined) {
+            return state;
+          }
+          const next = { ...state.folderViews };
+          delete next[key];
+          return { folderViews: next };
+        }
+        if (previous === mode) {
+          return state;
+        }
+        return { folderViews: { ...state.folderViews, [key]: mode } };
+      });
     },
 
     toggleHidden: () => {
@@ -959,7 +996,13 @@ export const useStore = create<ExplorerState>()((set, get) => {
       if (pane === null || pane.selection.length === 0) {
         return;
       }
-      set({ clipboard: { mode: "copy", paths: [...pane.selection] } });
+      const paths = [...pane.selection];
+      set({ clipboard: { mode: "copy", paths } });
+      // Mirror the selection into the system clipboard so Explorer/other apps
+      // can paste the files too.
+      void clipboardWriteFiles(paths, false).catch((error: unknown) => {
+        console.error("fx_clipboard_write_files failed", error);
+      });
     },
 
     cutSelection: () => {
@@ -967,20 +1010,38 @@ export const useStore = create<ExplorerState>()((set, get) => {
       if (pane === null || pane.selection.length === 0) {
         return;
       }
-      set({ clipboard: { mode: "cut", paths: [...pane.selection] } });
+      const paths = [...pane.selection];
+      set({ clipboard: { mode: "cut", paths } });
+      void clipboardWriteFiles(paths, true).catch((error: unknown) => {
+        console.error("fx_clipboard_write_files failed", error);
+      });
     },
 
     paste: async () => {
       const state = get();
       const clipboard = state.clipboard;
       const pane = selectActivePane(state);
-      if (clipboard === null || pane === null) {
+      if (pane === null) {
         return;
       }
 
       const dst = pane.path;
       if (dst === "") {
         // The home dashboard is not a directory: nowhere to paste into.
+        return;
+      }
+      if (clipboard === null) {
+        // No in-app clipboard: fall back to files copied in Explorer/desktop.
+        let external: string[] = [];
+        try {
+          external = await clipboardFiles();
+        } catch (error) {
+          console.error("fx_clipboard_files failed", error);
+          return;
+        }
+        if (external.length > 0) {
+          await get().dropEntries(external, dst, "copy");
+        }
         return;
       }
       // Dropping a folder into itself (or its own subtree) would loop forever;

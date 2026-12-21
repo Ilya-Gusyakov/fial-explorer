@@ -141,6 +141,16 @@ export function clipboardWrite(text: string): Promise<void> {
   return invoke<void>("fx_clipboard_write", { text });
 }
 
+/** File paths on the system clipboard (`CF_HDROP`), e.g. copied in Explorer. */
+export function clipboardFiles(): Promise<string[]> {
+  return invoke<string[]>("fx_clipboard_files");
+}
+
+/** Puts file paths on the system clipboard as `CF_HDROP` (copy or cut). */
+export function clipboardWriteFiles(paths: string[], cut: boolean): Promise<void> {
+  return invoke<void>("fx_clipboard_write_files", { paths, cut });
+}
+
 export interface ExplorerIntegrationStatus {
   installed: boolean;
   exe: string | null;
@@ -225,6 +235,16 @@ export function movePath(
 
 export function cancelOp(opId: number): Promise<void> {
   return invoke<void>("fx_cancel_op", { opId });
+}
+
+/** A Windows known folder shown on the home dashboard. */
+export interface UserDir {
+  id: string;
+  path: string;
+}
+
+export function userDirs(): Promise<UserDir[]> {
+  return invoke<UserDir[]>("fx_user_dirs");
 }
 
 /** Raw config JSON; `"{}"` when nothing has been saved yet. */

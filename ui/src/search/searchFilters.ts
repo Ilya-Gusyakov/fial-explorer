@@ -1,14 +1,20 @@
 // Client-side entry filters for the search overlay: extension list parsing and
 // the size / age / extension predicate shared by the name and content modes.
 
-/** Parsed filter row: lowercase extensions, minimum size in bytes, maximum age. */
+/** Parsed filter row: lowercase extensions, size bounds, age / date window. */
 export interface EntryFilters {
   /** Lowercase extensions without leading dots; empty means any extension. */
   extensions: string[];
   /** Minimum size in bytes; 0 means any size. */
   minSize: number;
+  /** Maximum size in bytes (inclusive); null/undefined means unbounded. */
+  maxSize?: number | null;
   /** Maximum age in milliseconds; null means any date. */
   maxAgeMs: number | null;
+  /** Earliest allowed modification time (epoch ms); null/undefined = open. */
+  minModifiedMs?: number | null;
+  /** Latest allowed modification time (epoch ms); null/undefined = open. */
+  maxModifiedMs?: number | null;
 }
 
 /** The fields `matchesEntryFilters` looks at; `Entry` satisfies it. */
@@ -68,6 +74,19 @@ export function matchesEntryFilters(
   }
   if (filters.minSize > 0 && entry.size < filters.minSize) {
     return false;
+  }
+  if (filters.maxSize != null && entry.size > filters.maxSize) {
+    return false;
+  }
+  if (filters.minModifiedMs != null) {
+    if (entry.modifiedMs === null || entry.modifiedMs < filters.minModifiedMs) {
+      return false;
+    }
+  }
+  if (filters.maxModifiedMs != null) {
+    if (entry.modifiedMs === null || entry.modifiedMs > filters.maxModifiedMs) {
+      return false;
+    }
   }
   if (filters.maxAgeMs !== null) {
     if (entry.modifiedMs === null) {

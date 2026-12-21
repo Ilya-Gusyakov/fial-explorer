@@ -26,12 +26,14 @@ import {
   rememberAcceptedPlugins,
   rememberBookmarks,
   rememberKeymap,
+  rememberFolderViews,
   rememberPersonalize,
   rememberShowHidden,
   rememberSort,
   snapshotConfig,
 } from "./config/config";
 import { addBookmark, removeBookmark } from "./bookmarks/bookmarks";
+import { viewModeFor } from "./grid/grid";
 import { attachGlassBend } from "./glass/bend";
 import { HomeView } from "./components/HomeView";
 import { CleanupView } from "./components/CleanupView";
@@ -57,6 +59,7 @@ import { Tabs } from "./components/Tabs";
 import { TitleBar } from "./components/TitleBar";
 import { TooltipLayer } from "./components/TooltipLayer";
 import {
+  clipboardFiles,
   clipboardRead,
   clipboardWrite,
   createDir,
@@ -172,8 +175,32 @@ export default function App() {
   const splitToggle = useStore((state) => state.splitToggle);
   const focusPane = useStore((state) => state.focusPane);
   const clipboard = useStore((state) => state.clipboard);
+  // Files copied in Explorer/other apps live only in the system clipboard;
+  // probe it on focus and slowly while open so "Вставить" enables itself.
+  const [systemClip, setSystemClip] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    const refresh = () => {
+      clipboardFiles()
+        .then((files) => {
+          if (!cancelled) {
+            setSystemClip(files.length > 0);
+          }
+        })
+        .catch(() => {});
+    };
+    refresh();
+    window.addEventListener("focus", refresh);
+    const timer = window.setInterval(refresh, 3000);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("focus", refresh);
+      window.clearInterval(timer);
+    };
+  }, []);
   const sort = useStore((state) => state.sort);
   const showHidden = useStore((state) => state.showHidden);
+  const folderViews = useStore((state) => state.folderViews);
   const folderSizes = useStore((state) => state.folderSizes);
 
   const [configKeymap, setConfigKeymap] = useState<Record<string, string>>({});
@@ -200,6 +227,7 @@ export default function App() {
 
   // The path bar and search work on the pane navigation acts on.
   const activePath = activePane?.path ?? "";
+  const activeViewMode = viewModeFor(folderViews, activePath);
   // Several rows can be selected; the preview and single-target dialogs work
   // off the first one (in listing order). `selectionKey` lets effects depend
   // on the selected set instead of an array identity.
@@ -417,6 +445,8 @@ export default function App() {
       useStore.getState().setSort(config.sort);
       rememberShowHidden(config.showHidden);
       useStore.getState().setShowHidden(config.showHidden);
+      rememberFolderViews(config.folderViews);
+      useStore.getState().setFolderViews(config.folderViews);
       setBookmarks(config.bookmarks);
       if (!applyThemeByName(config.theme)) {
         // Unknown name in the config: silently stay on the default theme.
@@ -1054,7 +1084,7 @@ export default function App() {
   /** Context menu of the empty area of the file list. */
   function backgroundMenuItems(): MenuItem[] {
     return buildBackgroundMenu({
-      canPaste: clipboard !== null,
+      canPaste: clipboard !== null || systemClip,
       onNewFolder: () => setDialog({ kind: "mkdir" }),
       onPaste: () => void paste(),
       onRefresh: () => void useStore.getState().loadDir(activePath),
@@ -1197,6 +1227,18 @@ export default function App() {
     persistConfig(() => snapshotConfig(currentThemeName()));
   }
 
+  /** Toolbar layout toggle: flips the active folder between list and grid. */
+  function toggleViewMode(): void {
+    if (activePath === "") {
+      return;
+    }
+    const store = useStore.getState();
+    const next = viewModeFor(store.folderViews, activePath) === "grid" ? "list" : "grid";
+    store.setFolderView(activePath, next);
+    rememberFolderViews(store.folderViews);
+    persistConfig(() => snapshotConfig(currentThemeName()));
+  }
+
   /** Alt-drag donut: converts the dropped files and confirms in the status bar. */
   function convertDropped(paths: string[], target: string): void {
     void convertEntries(paths, target).then((reply) => {
@@ -1242,6 +1284,8 @@ export default function App() {
         canUp={activePath !== "" && parentOf(activePath) !== null}
         onRefresh={() => void useStore.getState().loadDir(activePath)}
         onSearch={() => setSearchOpen(true)}
+        viewMode={activeViewMode}
+        onToggleView={toggleViewMode}
       />
       <div className={!isHome && panes.length > 1 ? "workspace split" : "workspace"}>
         <Sidebar
@@ -1292,6 +1336,7 @@ export default function App() {
                 selection={pane.selection}
                 cursor={pane.cursor}
                 active={activeTab?.activePaneIndex === index}
+                viewMode={viewModeFor(folderViews, pane.path)}
                 filter={pane.filter ?? ""}
                 onFilterChange={(next) => {
                   const paneIndex = index === 0 ? 0 : 1;

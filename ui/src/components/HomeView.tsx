@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 
-import { fileIcons, sysMetrics, type Drive, type SysMetrics } from "../fs/api";
+import { fileIcons, sysMetrics, userDirs, type Drive, type UserDir, type SysMetrics } from "../fs/api";
 import { formatSize } from "../format";
+import { driveUsage, userDirLabel } from "../home/home";
 import { splitPath } from "../path/breadcrumbs";
 import { smoothPath } from "../sparkline/smoothPath";
 
@@ -26,13 +27,6 @@ interface History {
 
 const EMPTY_HISTORY: History = { cpu: [], mem: [], gpu: [] };
 
-function percentOf(used: number, total: number | null): number {
-  if (total === null || total <= 0) {
-    return 0;
-  }
-  return Math.min(100, Math.max(0, (used / total) * 100));
-}
-
 function pushSample(list: (number | null)[], value: number | null): (number | null)[] {
   const next = [...list, value];
   return next.length > HISTORY_LEN ? next.slice(next.length - HISTORY_LEN) : next;
@@ -47,6 +41,23 @@ export function HomeView({ drives, homePath, bookmarks, onOpen }: HomeViewProps)
   const [metrics, setMetrics] = useState<SysMetrics | null>(null);
   const [history, setHistory] = useState<History>(EMPTY_HISTORY);
   const [diskIcons, setDiskIcons] = useState<Record<string, string | null>>({});
+  const [folders, setFolders] = useState<UserDir[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    userDirs()
+      .then((list) => {
+        if (!cancelled) {
+          setFolders(list);
+        }
+      })
+      .catch((err) => {
+        console.error("fx_user_dirs failed", err);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -105,6 +116,39 @@ export function HomeView({ drives, homePath, bookmarks, onOpen }: HomeViewProps)
   return (
     <div className="home">
       <div className="home__inner">
+        <section className="home__hero">
+          <span className="home__eyebrow">Fial Explorer</span>
+          <h1 className="home__title">Домашняя страница</h1>
+          <p className="home__subtitle">
+            Папки пользователя, диски и нагрузка системы — всё в одном месте.
+          </p>
+        </section>
+
+        {folders.length > 0 && (
+          <section className="home__section">
+            <h2 className="home__heading">Папки пользователя</h2>
+            <div className="home-cards">
+              {folders.map((dir) => (
+                <button
+                  key={dir.id}
+                  type="button"
+                  className="home-card"
+                  data-tip={dir.path}
+                  onClick={() => onOpen(dir.path)}
+                >
+                  <span className="home-card__icon" aria-hidden="true">
+                    <UserDirGlyph id={dir.id} />
+                  </span>
+                  <span className="home-card__text">
+                    <span className="home-card__name">{userDirLabel(dir.id)}</span>
+                    <span className="home-card__path">{dir.path}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+
         <section className="home__section">
           <h2 className="home__heading">Диски</h2>
           {drives.length === 0 ? (
@@ -112,18 +156,14 @@ export function HomeView({ drives, homePath, bookmarks, onOpen }: HomeViewProps)
           ) : (
             <div className="disk-grid">
               {drives.map((drive) => {
-                const ready =
-                  drive.freeBytes !== null && drive.totalBytes !== null;
-                const usedBytes = ready
-                  ? drive.totalBytes! - drive.freeBytes!
-                  : 0;
-                const used = percentOf(usedBytes, drive.totalBytes);
+                const usage = driveUsage(drive);
                 const icon = diskIcons[drive.path];
                 return (
                   <button
                     key={drive.path}
                     type="button"
                     className="disk"
+                    data-tone={usage.tone}
                     data-tip={`Открыть ${drive.path}`}
                     onClick={() => onOpen(drive.path)}
                   >
@@ -143,20 +183,18 @@ export function HomeView({ drives, homePath, bookmarks, onOpen }: HomeViewProps)
                       <span className="disk__top">
                         <span className="disk__name">{drive.label}</span>
                         <span className="disk__percent">
-                          {ready ? `${Math.round(used)}%` : "—"}
+                          {usage.ready ? `${Math.round(usage.percent)}%` : "—"}
                         </span>
                       </span>
                       <span className="disk__bar" aria-hidden="true">
                         <span
-                          className={
-                            used >= 90 ? "disk__fill disk__fill--full" : "disk__fill"
-                          }
-                          style={{ width: `${used}%` }}
+                          className="disk__fill"
+                          style={{ width: `${usage.percent}%` }}
                         />
                       </span>
                       <span className="disk__info">
-                        {ready
-                          ? `Свободно ${formatSize(drive.freeBytes!, "file")} из ${formatSize(drive.totalBytes!, "file")}`
+                        {usage.ready
+                          ? `Свободно ${formatSize(usage.freeBytes!, "file")} из ${formatSize(usage.totalBytes!, "file")}`
                           : drive.kind === "wsl"
                             ? "Дистрибутив WSL"
                             : "Носитель не готов"}
@@ -226,6 +264,69 @@ export function HomeView({ drives, homePath, bookmarks, onOpen }: HomeViewProps)
       </div>
     </div>
   );
+}
+
+/** Vector glyph for a home-dashboard user folder card. */
+function UserDirGlyph({ id }: { id: string }) {
+  const common = {
+    width: 20,
+    height: 20,
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.6,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+  };
+  switch (id) {
+    case "home":
+      return (
+        <svg {...common}>
+          <path d="M3.5 10.5 12 3.5l8.5 7M5.5 9.5V20h4.6v-5.5h3.8V20h4.6V9.5" />
+        </svg>
+      );
+    case "desktop":
+      return (
+        <svg {...common}>
+          <rect x="3" y="4.5" width="18" height="12" rx="2" />
+          <path d="M8 20h8M12 16.5V20" />
+        </svg>
+      );
+    case "downloads":
+      return (
+        <svg {...common}>
+          <path d="M12 3.5v11M8 10.5l4 4 4-4M4 19.5h16" />
+        </svg>
+      );
+    case "documents":
+      return (
+        <svg {...common}>
+          <path d="M6 3.5h8l4 4v13H6z" />
+          <path d="M14 3.5v4h4M9 12h6M9 15.5h6" />
+        </svg>
+      );
+    case "pictures":
+      return (
+        <svg {...common}>
+          <rect x="3" y="4.5" width="18" height="15" rx="2" />
+          <circle cx="8.5" cy="9.5" r="1.5" />
+          <path d="m4 17 4.5-4.5 3.5 3.5 3-3L20 17" />
+        </svg>
+      );
+    case "videos":
+      return (
+        <svg {...common}>
+          <rect x="3" y="5.5" width="13" height="13" rx="2" />
+          <path d="m16 10 5-3v10l-5-3" />
+        </svg>
+      );
+    default:
+      return (
+        <svg {...common}>
+          <path d="M3 7.5c0-1.1.9-2 2-2h4l2 2h8c1.1 0 2 .9 2 2V18c0 1.1-.9 2-2 2H5c-1.1 0-2-.9-2-2V7.5Z" />
+        </svg>
+      );
+  }
 }
 
 /** Fallback vector drive glyph while the shell icon is loading or absent. */

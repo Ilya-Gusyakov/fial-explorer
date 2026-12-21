@@ -12,6 +12,7 @@ import {
   persistConfig,
   rememberAcceptedPlugins,
   rememberBookmarks,
+  rememberFolderViews,
   rememberPersonalize,
   rememberShowHidden,
   rememberSort,
@@ -47,6 +48,7 @@ describe("loadAppConfig", () => {
       personalize: {},
       sort: { key: "name", descending: false },
       showHidden: false,
+      folderViews: {},
     });
   });
 
@@ -64,6 +66,7 @@ describe("loadAppConfig", () => {
       personalize: {},
       sort: { key: "name", descending: false },
       showHidden: false,
+      folderViews: {},
     });
   });
 
@@ -83,6 +86,7 @@ describe("loadAppConfig", () => {
       personalize: {},
       sort: { key: "name", descending: false },
       showHidden: false,
+      folderViews: {},
     });
   });
 
@@ -102,6 +106,7 @@ describe("loadAppConfig", () => {
       personalize: {},
       sort: { key: "name", descending: false },
       showHidden: false,
+      folderViews: {},
     });
   });
 
@@ -149,6 +154,26 @@ describe("showHidden", () => {
 
     rememberShowHidden(false);
     expect(snapshotConfig("glass-clear").showHidden).toBe(false);
+  });
+});
+
+describe("folderViews", () => {
+  it("keeps valid layouts, normalizes keys and drops junk", async () => {
+    loadConfigMock.mockResolvedValue(
+      '{"version":1,"folderViews":{"C:\\\\Pictures\\\\":"grid","D:\\\\Docs":"list","E:\\\\x":"tiles","bad":7}}',
+    );
+    await expect(loadAppConfig()).resolves.toMatchObject({
+      folderViews: { "c:\\pictures": "grid", "d:\\docs": "list" },
+    });
+
+    loadConfigMock.mockResolvedValue('{"version":1,"folderViews":[]}');
+    await expect(loadAppConfig()).resolves.toMatchObject({ folderViews: {} });
+  });
+
+  it("carries saved layouts into every snapshot", () => {
+    rememberFolderViews({ "c:\\pictures": "grid" });
+    expect(snapshotConfig("glass-clear").folderViews).toEqual({ "c:\\pictures": "grid" });
+    rememberFolderViews({});
   });
 });
 

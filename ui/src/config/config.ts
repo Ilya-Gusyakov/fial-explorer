@@ -5,6 +5,7 @@
 // overrides (edited in the settings dialog); every save carries it through.
 
 import { loadConfig, saveConfig } from "../fs/api";
+import { folderViewKey, type ViewMode } from "../grid/grid";
 import { DEFAULT_SORT, isSortKey, type SortState } from "../state/sort";
 import { tabPath, useStore } from "../state/store";
 
@@ -28,6 +29,8 @@ export interface AppConfig {
   sort: SortState;
   /** Show dot-files and entries with the Windows hidden attribute (Ctrl+H). */
   showHidden: boolean;
+  /** File layout remembered per folder (list or grid), keyed by folderViewKey. */
+  folderViews: Record<string, ViewMode>;
 }
 
 export const DEFAULT_CONFIG: AppConfig = {
@@ -41,10 +44,24 @@ export const DEFAULT_CONFIG: AppConfig = {
   personalize: {},
   sort: DEFAULT_SORT,
   showHidden: false,
+  folderViews: {},
 };
 
 function defaults(): AppConfig {
   return { ...DEFAULT_CONFIG, keymap: {}, tabs: [], bookmarks: [] };
+}
+
+function parseFolderViews(value: unknown): Record<string, ViewMode> {
+  if (!isRecordObject(value)) {
+    return {};
+  }
+  const out: Record<string, ViewMode> = {};
+  for (const [key, mode] of Object.entries(value)) {
+    if (mode === "grid" || mode === "list") {
+      out[folderViewKey(key)] = mode;
+    }
+  }
+  return out;
 }
 
 function isRecord(value: unknown): value is Record<string, string> {
@@ -137,6 +154,7 @@ export async function loadAppConfig(): Promise<AppConfig> {
     personalize: parsePersonalize(config.personalize),
     sort: parseSort(config.sort),
     showHidden: config.showHidden === true,
+    folderViews: parseFolderViews(config.folderViews),
   };
 }
 
@@ -184,6 +202,13 @@ export function rememberShowHidden(showHidden: boolean): void {
   storedShowHidden = showHidden;
 }
 
+/** Per-folder layouts loaded at startup, carried into every save. */
+let storedFolderViews: Record<string, ViewMode> = {};
+
+export function rememberFolderViews(views: Record<string, ViewMode>): void {
+  storedFolderViews = { ...views };
+}
+
 /** Full config snapshot for the current app state under the given theme. */
 export function snapshotConfig(theme: string): AppConfig {
   const { tabs, activeId } = useStore.getState();
@@ -199,6 +224,7 @@ export function snapshotConfig(theme: string): AppConfig {
     personalize: { ...storedPersonalize },
     sort: { ...storedSort },
     showHidden: storedShowHidden,
+    folderViews: { ...storedFolderViews },
   };
 }
 

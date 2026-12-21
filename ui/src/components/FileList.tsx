@@ -1,3 +1,4 @@
+import { convertFileSrc } from "@tauri-apps/api/core";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   useCallback,
@@ -18,8 +19,18 @@ import {
   type SortKey,
 } from "../fs/api";
 import { fileIconKind } from "../icons/fileIcon";
+import {
+  gridBandIndexes,
+  gridMetrics,
+  gridRowCount,
+  gridRowIndexes,
+  type GridMetrics,
+  type ViewMode,
+} from "../grid/grid";
 import { colorToken, isFolderColor } from "../meta/meta";
+import { previewKind } from "../preview/kind";
 import type { SortState } from "../state/sort";
+import { clipboardPathSet, normalizeClipPath } from "../state/clipMark";
 import { useStore } from "../state/store";
 import { bandIndexes, edgeScrollDir } from "../state/band";
 import { FileIcon } from "./FileIcon";
@@ -35,6 +46,8 @@ interface FileListProps {
   cursor: string | null;
   /** This pane is the active one; typing starts the quick filter only here. */
   active?: boolean;
+  /** Layout of the listing: virtualized rows or a thumbnail card grid. */
+  viewMode?: ViewMode;
   /** Quick name filter (the `entries` prop is already narrowed by it). */
   filter?: string;
   onFilterChange?: (filter: string) => void;
@@ -80,6 +93,47 @@ interface BandDrag {
   lastKey: string;
 }
 
+/** Inline filename editor shared by the list row and the grid card. */
+function RenameField({
+  name,
+  onCommit,
+  onCancel,
+}: {
+  name: string;
+  onCommit: (value: string) => void;
+  onCancel: () => void;
+}) {
+  return (
+    <input
+      className="row-rename"
+      defaultValue={name}
+      autoFocus
+      spellCheck={false}
+      aria-label="Новое имя"
+      onClick={(event) => event.stopPropagation()}
+      onDoubleClick={(event) => event.stopPropagation()}
+      onMouseDown={(event) => event.stopPropagation()}
+      onFocus={(event) => {
+        const input = event.currentTarget;
+        const dot = name.lastIndexOf(".");
+        const end = dot > 0 ? dot : name.length;
+        input.setSelectionRange(0, end);
+      }}
+      onKeyDown={(event) => {
+        event.stopPropagation();
+        if (event.key === "Enter") {
+          event.preventDefault();
+          onCommit(event.currentTarget.value);
+        } else if (event.key === "Escape") {
+          event.preventDefault();
+          onCancel();
+        }
+      }}
+      onBlur={(event) => onCommit(event.currentTarget.value)}
+    />
+  );
+}
+
 /** Row height comes from the theme token so themes stay in charge of density. */
 function useRowHeight(): number {
   return useMemo(() => {
@@ -101,6 +155,7 @@ export function FileList({
   selection,
   cursor,
   active = true,
+  viewMode = "list",
   filter = "",
   onFilterChange,
   renamingPath = null,
@@ -121,13 +176,36 @@ export function FileList({
   const scrollRef = useRef<HTMLDivElement>(null);
   const innerRef = useRef<HTMLDivElement>(null);
   const selectedSet = useMemo(() => new Set(selection), [selection]);
+  const isGrid = viewMode === "grid";
+
+  // Grid columns follow the scroll body width (a split pane resizes it).
+  const [bodyWidth, setBodyWidth] = useState(0);
+  useEffect(() => {
+    const body = scrollRef.current;
+    if (body === null) {
+      return;
+    }
+    const update = (): void => setBodyWidth(body.clientWidth);
+    update();
+    if (typeof ResizeObserver === "undefined") {
+      return;
+    }
+    const observer = new ResizeObserver(update);
+    observer.observe(body);
+    return () => observer.disconnect();
+  }, []);
+  const metrics = useMemo(() => gridMetrics(bodyWidth), [bodyWidth]);
 
   const virtualizer = useVirtualizer({
-    count: entries.length,
+    count: isGrid ? gridRowCount(entries.length, metrics.cols) : entries.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => rowHeight,
-    overscan: 20,
+    estimateSize: () => (isGrid ? metrics.cardH + metrics.gap : rowHeight),
+    overscan: isGrid ? 3 : 20,
   });
+  // A new layout or column count remaps virtual rows; drop cached sizes.
+  useEffect(() => {
+    virtualizer.measure();
+  }, [isGrid, metrics.cols, virtualizer]);
   // The band hit-test reads the latest entries/selection without re-binding
   // window listeners on every store update.
   const entriesRef = useRef(entries);
@@ -136,6 +214,10 @@ export function FileList({
   selectionRef.current = selection;
   const rowHeightRef = useRef(rowHeight);
   rowHeightRef.current = rowHeight;
+  const isGridRef = useRef(isGrid);
+  isGridRef.current = isGrid;
+  const gridRef = useRef<GridMetrics>(metrics);
+  gridRef.current = metrics;
   // Auto-scroll loop while the band pointer sits near the list edge.
   const autoScrollRef = useRef<{ dir: -1 | 0 | 1; frame: number }>({ dir: 0, frame: 0 });
 
@@ -158,6 +240,8 @@ export function FileList({
   // uses them to order folders when the list is sorted by size.
   const folderSizes = useStore((state) => state.folderSizes);
   const requestDirSizes = useStore((state) => state.requestDirSizes);
+  const clipboard = useStore((state) => state.clipboard);
+  const clipSet = useMemo(() => clipboardPathSet(clipboard), [clipboard]);
   // Rows that appeared with the current listing fade in one after another.
   const [cascade, setCascade] = useState<Record<string, number>>({});
   const previousPathsRef = useRef<Set<string>>(new Set());
@@ -166,12 +250,24 @@ export function FileList({
   const filterInputRef = useRef<HTMLInputElement>(null);
   const wantFilterFocusRef = useRef(false);
 
+  const virtualItems = virtualizer.getVirtualItems();
+  // In grid mode each virtual item is a row of `cols` cards.
+  const visibleIndexes: number[] = [];
+  for (const item of virtualItems) {
+    if (isGrid) {
+      for (const index of gridRowIndexes(item.index, metrics.cols, entries.length)) {
+        visibleIndexes.push(index);
+      }
+    } else {
+      visibleIndexes.push(item.index);
+    }
+  }
   const visiblePaths: string[] = [];
   const visibleShellPaths: string[] = [];
   const visibleDirPaths: string[] = [];
   const seen = new Set<string>();
-  for (const item of virtualizer.getVirtualItems()) {
-    const entry = entries[item.index];
+  for (const index of visibleIndexes) {
+    const entry = entries[index];
     if (entry === undefined || seen.has(entry.path)) {
       continue;
     }
@@ -219,8 +315,9 @@ export function FileList({
     if (index === -1) {
       return;
     }
-    virtualizer.scrollToIndex(index, { align: "auto", behavior: "smooth" });
-  }, [cursor, entries, virtualizer]);
+    const target = isGrid ? Math.floor(index / metrics.cols) : index;
+    virtualizer.scrollToIndex(target, { align: "auto", behavior: "smooth" });
+  }, [cursor, entries, isGrid, metrics.cols, virtualizer]);
 
   // Folder sizes for the folder rows that matter right now.
   useEffect(() => {
@@ -341,7 +438,17 @@ export function FileList({
       const top = Math.min(drag.y0, drag.y1) - rect.top;
       const bottom = Math.max(drag.y0, drag.y1) - rect.top;
       const list = entriesRef.current;
-      const hit = bandIndexes(top, bottom, rowHeightRef.current, list.length)
+      const hitIndexes = isGridRef.current
+        ? gridBandIndexes(
+            top,
+            bottom,
+            Math.min(drag.x0, drag.x1) - rect.left,
+            Math.max(drag.x0, drag.x1) - rect.left,
+            gridRef.current,
+            list.length,
+          )
+        : bandIndexes(top, bottom, rowHeightRef.current, list.length);
+      const hit = hitIndexes
         .map((index) => list[index]?.path)
         .filter((path): path is string => path !== undefined);
       const present = new Set(drag.base);
@@ -476,7 +583,7 @@ export function FileList({
       return;
     }
     const target = event.target instanceof Element ? event.target : null;
-    if (target?.closest(".row") != null) {
+    if (target?.closest(".row, .card") != null) {
       return;
     }
     // Do not start on the scrollbar itself.
@@ -607,139 +714,255 @@ export function FileList({
       <div className="file-list__body" ref={scrollRef} onPointerDown={startBand}>
         <div
           ref={innerRef}
-          style={{ height: `${virtualizer.getTotalSize()}px`, position: "relative" }}
+          style={{
+            height: `${virtualizer.getTotalSize() + (isGrid ? metrics.pad * 2 : 0)}px`,
+            position: "relative",
+          }}
         >
-          {virtualizer.getVirtualItems().map((item) => {
-            const entry = entries[item.index];
-            if (entry === undefined) {
-              return null;
-            }
-            const selected = selectedSet.has(entry.path);
-            const color = colors[entry.path];
-            const showCursor = !selected && cursor === entry.path;
-            const isRenaming = renamingPath === entry.path;
-            const cascadeDelay = cascade[entry.path];
-            return (
-              <div
-                key={entry.path}
-                role="option"
-                aria-selected={selected}
-                className={
-                  (selected ? "row selected" : "row") +
-                  (showCursor ? " cursor" : "") +
-                  (isRenaming ? " renaming" : "") +
-                  (entry.hidden ? " row--hidden" : "") +
-                  (cascadeDelay !== undefined ? " row--enter" : "")
-                }
-                data-drop-dir={entry.kind === "dir" ? entry.path : undefined}
-                data-drop-pane={entry.kind === "dir" ? String(paneIndex) : undefined}
-                data-drop-open={entry.kind === "dir" ? "1" : undefined}
-                onDragStart={(event) => event.preventDefault()}
-                onPointerDown={(event) => {
-                  if (isRenaming) {
-                    return;
-                  }
-                  beginRowPointerDrag(event, {
-                    path: entry.path,
-                    name: entry.name,
-                    paths: selected ? [...selection] : [entry.path],
-                    selected,
-                  });
-                }}
-                onAnimationEnd={() => {
-                  if (cascade[entry.path] === undefined) {
-                    return;
-                  }
-                  setCascade((previous) => {
-                    if (!(entry.path in previous)) {
-                      return previous;
+          {isGrid
+            ? virtualItems.map((item) => (
+                <div
+                  key={item.key}
+                  className="card-row"
+                  style={{
+                    position: "absolute",
+                    top: 0,
+                    left: 0,
+                    width: "100%",
+                    height: `${metrics.cardH}px`,
+                    padding: `0 ${metrics.pad}px`,
+                    display: "flex",
+                    gap: `${metrics.gap}px`,
+                    transform: `translateY(${item.start + metrics.pad}px)`,
+                  }}
+                >
+                  {gridRowIndexes(item.index, metrics.cols, entries.length).map((index) => {
+                    const entry = entries[index];
+                    if (entry === undefined) {
+                      return null;
                     }
-                    const next = { ...previous };
-                    delete next[entry.path];
-                    return next;
-                  });
-                }}
-                style={{
-                  position: "absolute",
-                  top: 0,
-                  left: 0,
-                  width: "100%",
-                  height: `${item.size}px`,
-                  transform: `translateY(${item.start}px)`,
-                  animationDelay:
-                    cascadeDelay !== undefined ? `${cascadeDelay}ms` : undefined,
-                }}
-                onClick={(event) => {
-                  if (!isRenaming) {
-                    rowClick(event, entry);
-                  }
-                }}
-                onDoubleClick={() => {
-                  if (!isRenaming) {
-                    onActivate(entry);
-                  }
-                }}
-                onContextMenu={(event) => {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  if (!selectedSet.has(entry.path)) {
-                    onSelect(entry.path);
-                  }
-                  onContextMenuEntry?.(entry, event.clientX, event.clientY);
-                }}
-              >
-                <span className="col-name" data-tip={entry.path}>
-                  {color != null && isFolderColor(color) ? (
-                    <span
-                      className="row-dot"
-                      style={{ background: colorToken(color) }}
-                      aria-hidden="true"
-                    />
-                  ) : null}
-                  <FileIcon entry={entry} iconUrl={icons[entry.path]} />
-                  {isRenaming ? (
-                    <input
-                      className="row-rename"
-                      defaultValue={entry.name}
-                      autoFocus
-                      spellCheck={false}
-                      aria-label="Новое имя"
-                      onClick={(event) => event.stopPropagation()}
-                      onDoubleClick={(event) => event.stopPropagation()}
-                      onMouseDown={(event) => event.stopPropagation()}
-                      onFocus={(event) => {
-                        const input = event.currentTarget;
-                        const dot = entry.name.lastIndexOf(".");
-                        const end = dot > 0 ? dot : entry.name.length;
-                        input.setSelectionRange(0, end);
-                      }}
-                      onKeyDown={(event) => {
-                        event.stopPropagation();
-                        if (event.key === "Enter") {
-                          event.preventDefault();
-                          onRenameSubmit?.(entry.path, event.currentTarget.value);
-                        } else if (event.key === "Escape") {
-                          event.preventDefault();
-                          onRenameCancel?.();
+                    const selected = selectedSet.has(entry.path);
+                    const clipped =
+                      clipboard !== null && clipSet.has(normalizeClipPath(entry.path))
+                        ? clipboard.mode
+                        : null;
+                    const color = colors[entry.path];
+                    const showCursor = !selected && cursor === entry.path;
+                    const isRenaming = renamingPath === entry.path;
+                    const cascadeDelay = cascade[entry.path];
+                    const isImage = previewKind(entry) === "image";
+                    return (
+                      <div
+                        key={entry.path}
+                        role="option"
+                        aria-selected={selected}
+                        data-tip={entry.path}
+                        className={
+                          (selected ? "card selected" : "card") +
+                          (showCursor ? " cursor" : "") +
+                          (isRenaming ? " renaming" : "") +
+                          (entry.hidden ? " row--hidden" : "") +
+                          (clipped !== null ? ` clip--${clipped}` : "") +
+                          (cascadeDelay !== undefined ? " row--enter" : "")
                         }
-                      }}
-                      onBlur={(event) =>
-                        onRenameSubmit?.(entry.path, event.currentTarget.value)
+                        data-drop-dir={entry.kind === "dir" ? entry.path : undefined}
+                        data-drop-pane={entry.kind === "dir" ? String(paneIndex) : undefined}
+                        data-drop-open={entry.kind === "dir" ? "1" : undefined}
+                        onDragStart={(event) => event.preventDefault()}
+                        onPointerDown={(event) => {
+                          if (isRenaming) {
+                            return;
+                          }
+                          beginRowPointerDrag(event, {
+                            path: entry.path,
+                            name: entry.name,
+                            paths: selected ? [...selection] : [entry.path],
+                            selected,
+                          });
+                        }}
+                        onAnimationEnd={() => {
+                          if (cascade[entry.path] === undefined) {
+                            return;
+                          }
+                          setCascade((previous) => {
+                            if (!(entry.path in previous)) {
+                              return previous;
+                            }
+                            const next = { ...previous };
+                            delete next[entry.path];
+                            return next;
+                          });
+                        }}
+                        style={{
+                          width: `${metrics.cellW}px`,
+                          animationDelay:
+                            cascadeDelay !== undefined ? `${cascadeDelay}ms` : undefined,
+                        }}
+                        onClick={(event) => {
+                          if (!isRenaming) {
+                            rowClick(event, entry);
+                          }
+                        }}
+                        onDoubleClick={() => {
+                          if (!isRenaming) {
+                            onActivate(entry);
+                          }
+                        }}
+                        onContextMenu={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          if (!selectedSet.has(entry.path)) {
+                            onSelect(entry.path);
+                          }
+                          onContextMenuEntry?.(entry, event.clientX, event.clientY);
+                        }}
+                      >
+                        <span className="card__thumb">
+                          {isImage ? (
+                            <img
+                              className="card__img"
+                              src={convertFileSrc(entry.path)}
+                              alt=""
+                              loading="lazy"
+                              draggable={false}
+                            />
+                          ) : (
+                            <FileIcon entry={entry} iconUrl={icons[entry.path]} />
+                          )}
+                        </span>
+                        {isRenaming ? (
+                          <RenameField
+                            name={entry.name}
+                            onCommit={(value) => onRenameSubmit?.(entry.path, value)}
+                            onCancel={() => onRenameCancel?.()}
+                          />
+                        ) : (
+                          <span className="card__name">{entry.name}</span>
+                        )}
+                        {color != null && isFolderColor(color) ? (
+                          <span
+                            className="row-dot card__dot"
+                            style={{ background: colorToken(color) }}
+                            aria-hidden="true"
+                          />
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
+              ))
+            : virtualItems.map((item) => {
+                const entry = entries[item.index];
+                if (entry === undefined) {
+                  return null;
+                }
+                const selected = selectedSet.has(entry.path);
+                const clipped =
+                  clipboard !== null && clipSet.has(normalizeClipPath(entry.path))
+                    ? clipboard.mode
+                    : null;
+                const color = colors[entry.path];
+                const showCursor = !selected && cursor === entry.path;
+                const isRenaming = renamingPath === entry.path;
+                const cascadeDelay = cascade[entry.path];
+                return (
+                  <div
+                    key={entry.path}
+                    role="option"
+                    aria-selected={selected}
+                    className={
+                      (selected ? "row selected" : "row") +
+                      (showCursor ? " cursor" : "") +
+                      (isRenaming ? " renaming" : "") +
+                      (entry.hidden ? " row--hidden" : "") +
+                      (clipped !== null ? ` clip--${clipped}` : "") +
+                      (cascadeDelay !== undefined ? " row--enter" : "")
+                    }
+                    data-drop-dir={entry.kind === "dir" ? entry.path : undefined}
+                    data-drop-pane={entry.kind === "dir" ? String(paneIndex) : undefined}
+                    data-drop-open={entry.kind === "dir" ? "1" : undefined}
+                    onDragStart={(event) => event.preventDefault()}
+                    onPointerDown={(event) => {
+                      if (isRenaming) {
+                        return;
                       }
-                    />
-                  ) : (
-                    <span className="col-name-text">{entry.name}</span>
-                  )}
-                </span>
-                <span className="col-size">
-                  {entry.kind === "dir" && folderSizes[entry.path] !== undefined
-                    ? formatSize(folderSizes[entry.path] ?? 0, "file")
-                    : formatSize(entry.size, entry.kind)}
-                </span>
-                <span className="col-date">{formatDate(entry.modifiedMs)}</span>
-              </div>
-            );
-          })}
+                      beginRowPointerDrag(event, {
+                        path: entry.path,
+                        name: entry.name,
+                        paths: selected ? [...selection] : [entry.path],
+                        selected,
+                      });
+                    }}
+                    onAnimationEnd={() => {
+                      if (cascade[entry.path] === undefined) {
+                        return;
+                      }
+                      setCascade((previous) => {
+                        if (!(entry.path in previous)) {
+                          return previous;
+                        }
+                        const next = { ...previous };
+                        delete next[entry.path];
+                        return next;
+                      });
+                    }}
+                    style={{
+                      position: "absolute",
+                      top: 0,
+                      left: 0,
+                      width: "100%",
+                      height: `${item.size}px`,
+                      transform: `translateY(${item.start}px)`,
+                      animationDelay:
+                        cascadeDelay !== undefined ? `${cascadeDelay}ms` : undefined,
+                    }}
+                    onClick={(event) => {
+                      if (!isRenaming) {
+                        rowClick(event, entry);
+                      }
+                    }}
+                    onDoubleClick={() => {
+                      if (!isRenaming) {
+                        onActivate(entry);
+                      }
+                    }}
+                    onContextMenu={(event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      if (!selectedSet.has(entry.path)) {
+                        onSelect(entry.path);
+                      }
+                      onContextMenuEntry?.(entry, event.clientX, event.clientY);
+                    }}
+                  >
+                    <span className="col-name" data-tip={entry.path}>
+                      {color != null && isFolderColor(color) ? (
+                        <span
+                          className="row-dot"
+                          style={{ background: colorToken(color) }}
+                          aria-hidden="true"
+                        />
+                      ) : null}
+                      <FileIcon entry={entry} iconUrl={icons[entry.path]} />
+                      {isRenaming ? (
+                        <RenameField
+                          name={entry.name}
+                          onCommit={(value) => onRenameSubmit?.(entry.path, value)}
+                          onCancel={() => onRenameCancel?.()}
+                        />
+                      ) : (
+                        <span className="col-name-text">{entry.name}</span>
+                      )}
+                    </span>
+                    <span className="col-size">
+                      {entry.kind === "dir" && folderSizes[entry.path] !== undefined
+                        ? formatSize(folderSizes[entry.path] ?? 0, "file")
+                        : formatSize(entry.size, entry.kind)}
+                    </span>
+                    <span className="col-date">{formatDate(entry.modifiedMs)}</span>
+                  </div>
+                );
+              })}
         </div>
       </div>
       {band !== null && (

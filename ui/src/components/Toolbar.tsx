@@ -21,6 +21,9 @@ interface ToolbarProps {
   canUp: boolean;
   onRefresh: () => void;
   onSearch: () => void;
+  /** Layout of the active pane's file list; the button flips list ↔ grid. */
+  viewMode?: "list" | "grid";
+  onToggleView?: () => void;
 }
 
 /**
@@ -39,6 +42,8 @@ export function Toolbar({
   canUp,
   onRefresh,
   onSearch,
+  viewMode = "list",
+  onToggleView,
 }: ToolbarProps) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
@@ -236,6 +241,39 @@ export function Toolbar({
             )}
           </svg>
         </button>
+        {onToggleView !== undefined && (
+          <button
+            type="button"
+            className={viewMode === "grid" ? "tool-btn tool-btn--on" : "tool-btn"}
+            data-tip={
+              viewMode === "grid"
+                ? "Список (плитка/список)"
+                : "Плитка с превью"
+            }
+            aria-label="Вид списка"
+            aria-pressed={viewMode === "grid"}
+            onClick={onToggleView}
+          >
+            {viewMode === "grid" ? (
+              <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
+                <path
+                  d="M2.5 4h11M2.5 8h11M2.5 12h11"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                />
+              </svg>
+            ) : (
+              <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
+                <rect x="2" y="2" width="5" height="5" rx="1.2" fill="none" stroke="currentColor" strokeWidth="1.4" />
+                <rect x="9" y="2" width="5" height="5" rx="1.2" fill="none" stroke="currentColor" strokeWidth="1.4" />
+                <rect x="2" y="9" width="5" height="5" rx="1.2" fill="none" stroke="currentColor" strokeWidth="1.4" />
+                <rect x="9" y="9" width="5" height="5" rx="1.2" fill="none" stroke="currentColor" strokeWidth="1.4" />
+              </svg>
+            )}
+          </button>
+        )}
         <button
           type="button"
           className="tool-btn"

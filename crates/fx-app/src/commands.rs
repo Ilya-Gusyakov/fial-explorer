@@ -126,6 +126,74 @@ pub fn fx_home_dir(app: AppHandle) -> Result<String, FsError> {
         .map_err(|err| FsError::Io(err.to_string()))
 }
 
+/// User shell folder shown as a card on the home dashboard.
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UserDir {
+    pub id: String,
+    pub path: String,
+}
+
+#[cfg(windows)]
+fn known_folder_path(guid: &windows_sys::core::GUID) -> Option<String> {
+    use windows_sys::Win32::System::Com::CoTaskMemFree;
+    use windows_sys::Win32::UI::Shell::SHGetKnownFolderPath;
+
+    unsafe {
+        let mut raw: *mut u16 = std::ptr::null_mut();
+        let hr = SHGetKnownFolderPath(guid, 0, std::ptr::null_mut(), &mut raw);
+        if hr < 0 || raw.is_null() {
+            return None;
+        }
+        let mut len = 0usize;
+        while *raw.add(len) != 0 {
+            len += 1;
+        }
+        let path = String::from_utf16_lossy(std::slice::from_raw_parts(raw, len));
+        CoTaskMemFree(raw as *const core::ffi::c_void);
+        Some(path)
+    }
+}
+
+/// Known Windows shell folders (Downloads, Desktop, Documents, …) with stable
+/// ids for the home page cards. Missing folders are omitted.
+#[tauri::command]
+pub fn fx_user_dirs() -> Vec<UserDir> {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::Shell::{
+            FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Pictures,
+            FOLDERID_Profile, FOLDERID_Videos,
+        };
+        let entries: [(&str, &windows_sys::core::GUID); 6] = [
+            ("home", &FOLDERID_Profile),
+            ("desktop", &FOLDERID_Desktop),
+            ("downloads", &FOLDERID_Downloads),
+            ("documents", &FOLDERID_Documents),
+            ("pictures", &FOLDERID_Pictures),
+            ("videos", &FOLDERID_Videos),
+        ];
+        entries
+            .iter()
+            .filter_map(|(id, guid)| {
+                let path = known_folder_path(guid)?;
+                if Path::new(&path).is_dir() {
+                    Some(UserDir {
+                        id: (*id).to_owned(),
+                        path,
+                    })
+                } else {
+                    None
+                }
+            })
+            .collect()
+    }
+    #[cfg(not(windows))]
+    {
+        Vec::new()
+    }
+}
+
 #[tauri::command(rename_all = "camelCase")]
 pub fn fx_rename(src: String, new_name: String) -> Result<String, FsError> {
     rename_path(Path::new(&src), &new_name).map(path_to_string)

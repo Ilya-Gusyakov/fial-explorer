@@ -20,6 +20,8 @@ vi.mock("../fs/api", () => ({
   convertFiles: vi.fn(),
   dirSizes: vi.fn(),
   cancelOp: vi.fn(),
+  clipboardFiles: vi.fn(),
+  clipboardWriteFiles: vi.fn(),
 }));
 
 vi.mock("../fs/ops", () => ({
@@ -28,9 +30,15 @@ vi.mock("../fs/ops", () => ({
   renameEntry: vi.fn(),
 }));
 
-const { listDir, openEntry, convertFiles, dirSizes, cancelOp } = vi.mocked(
-  await import("../fs/api"),
-);
+const {
+  listDir,
+  openEntry,
+  convertFiles,
+  dirSizes,
+  cancelOp,
+  clipboardFiles,
+  clipboardWriteFiles,
+} = vi.mocked(await import("../fs/api"));
 const { runOps, deleteEntries, renameEntry } = vi.mocked(await import("../fs/ops"));
 
 function entry(path: string, kind: Entry["kind"] = "file"): Entry {
@@ -107,6 +115,10 @@ beforeEach(() => {
   deleteEntries.mockResolvedValue(undefined);
   cancelOp.mockReset();
   cancelOp.mockResolvedValue(undefined);
+  clipboardFiles.mockReset();
+  clipboardFiles.mockResolvedValue([]);
+  clipboardWriteFiles.mockReset();
+  clipboardWriteFiles.mockResolvedValue(undefined);
   convertFiles.mockReset();
   convertFiles.mockResolvedValue({ converted: [], failed: [] });
   dirSizes.mockReset();
@@ -120,6 +132,7 @@ beforeEach(() => {
     opJob: null,
     sort: { key: "name", descending: false },
     showHidden: false,
+    folderViews: {},
     folderSizes: {},
     metaVersion: 0,
   });
@@ -442,6 +455,29 @@ describe("clipboard", () => {
     expect(listDir.mock.calls.length).toBe(calls);
   });
 
+  it("paste copies files from the system clipboard when the app clipboard is empty", async () => {
+    await useStore.getState().openTab("C:\\dst");
+    clipboardFiles.mockResolvedValue(["C:\\outside\\photo.png"]);
+    runOps.mockResolvedValue(["done"]);
+
+    await useStore.getState().paste();
+
+    expect(runOps).toHaveBeenCalledExactlyOnceWith(
+      "copy",
+      ["C:\\outside\\photo.png"],
+      "C:\\dst",
+      expect.any(Object),
+    );
+  });
+
+  it("copySelection also writes the paths into the system clipboard", () => {
+    seedTab({ selection: ["C:\\a\\x.txt"] });
+
+    useStore.getState().copySelection();
+
+    expect(clipboardWriteFiles).toHaveBeenCalledExactlyOnceWith(["C:\\a\\x.txt"], false);
+  });
+
   it("paste is a no-op without an active tab", async () => {
     useStore.setState({ clipboard: { mode: "copy", paths: ["C:\\a"] } });
 
@@ -757,6 +793,21 @@ describe("hidden files toggle", () => {
     useStore.getState().setShowHidden(true);
 
     expect(useStore.getState().showHidden).toBe(true);
+    expect(listDir).not.toHaveBeenCalled();
+  });
+
+  it("setFolderView remembers grid per folder and drops list defaults", () => {
+    useStore.getState().setFolderView("C:\\Pictures\\", "grid");
+    expect(useStore.getState().folderViews).toEqual({ "c:\\pictures": "grid" });
+
+    useStore.getState().setFolderView("c:\\pictures", "grid");
+    expect(useStore.getState().folderViews).toEqual({ "c:\\pictures": "grid" });
+
+    useStore.getState().setFolderView("C:\\Pictures", "list");
+    expect(useStore.getState().folderViews).toEqual({});
+
+    useStore.getState().setFolderView("", "grid");
+    expect(useStore.getState().folderViews).toEqual({});
     expect(listDir).not.toHaveBeenCalled();
   });
 
