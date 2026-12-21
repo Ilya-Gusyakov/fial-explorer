@@ -627,7 +627,9 @@ body,
  * below; the top edge melts in softly. Above it the picture is untouched. */
 .app-wallpaper__acrylic {
   position: absolute;
-  top: 50%;
+  /* Home sets `--fx-home-scroll` on scroll: the veil edge travels up with the
+   * content, filling more of the window the further the list is scrolled. */
+  top: max(0px, calc(50% - var(--fx-home-scroll, 0px)));
   left: 0;
   right: 0;
   bottom: 0;

@@ -45,6 +45,16 @@ export function HomeView({ drives, homePath, bookmarks, wallpaper = false, onOpe
   const [diskIcons, setDiskIcons] = useState<Record<string, string | null>>({});
   const [folders, setFolders] = useState<UserDir[]>([]);
 
+  // The acrylic veil on the wallpaper follows the dashboard scroll: the more
+  // the content moves up, the higher the frosted layer starts, so cards keep
+  // the same frost as they cross the middle of the window.
+  useEffect(() => {
+    const root = document.documentElement;
+    return () => {
+      root.style.setProperty("--fx-home-scroll", "0px");
+    };
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     userDirs()
@@ -117,7 +127,15 @@ export function HomeView({ drives, homePath, bookmarks, wallpaper = false, onOpe
 
   return (
     <div className={wallpaper ? "home home--wallpaper" : "home"}>
-      <div className="home__scroll">
+      <div
+        className="home__scroll"
+        onScroll={(event) => {
+          document.documentElement.style.setProperty(
+            "--fx-home-scroll",
+            `${event.currentTarget.scrollTop}px`,
+          );
+        }}
+      >
       <div className="home__inner">
         <div className="home__titleblock">
           <span className="home__eyebrow">Fial Explorer</span>
