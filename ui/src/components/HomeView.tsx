@@ -10,6 +10,8 @@ interface HomeViewProps {
   drives: Drive[];
   homePath: string | null;
   bookmarks: string[];
+  /** A home wallpaper banner is shown above the dashboard content. */
+  banner?: boolean;
   /** Navigate the active pane to a path (drive root, home folder, bookmark). */
   onOpen: (path: string) => void;
 }
@@ -37,7 +39,7 @@ function pushSample(list: (number | null)[], value: number | null): (number | nu
  * next, and the CPU/RAM/GPU load demoted to a quiet sparkline strip at the
  * bottom. Shown when the active pane has the empty home path.
  */
-export function HomeView({ drives, homePath, bookmarks, onOpen }: HomeViewProps) {
+export function HomeView({ drives, homePath, bookmarks, banner = false, onOpen }: HomeViewProps) {
   const [metrics, setMetrics] = useState<SysMetrics | null>(null);
   const [history, setHistory] = useState<History>(EMPTY_HISTORY);
   const [diskIcons, setDiskIcons] = useState<Record<string, string | null>>({});
@@ -114,17 +116,14 @@ export function HomeView({ drives, homePath, bookmarks, onOpen }: HomeViewProps)
   }, [driveKey]);
 
   return (
-    <div className="home">
+    <div className={banner ? "home home--banner" : "home"}>
       <div className="home__scroll">
       <div className="home__inner">
-        <section className="home__hero">
+        <div className="home__titleblock">
           <span className="home__eyebrow">Fial Explorer</span>
           <h1 className="home__title">Домашняя страница</h1>
-          <p className="home__subtitle">
-            Папки пользователя, диски и нагрузка системы — всё в одном месте.
-          </p>
-        </section>
-
+        </div>
+        <div className="home__sections">
         {folders.length > 0 && (
           <section className="home__section">
             <h2 className="home__heading">Папки пользователя</h2>
@@ -263,6 +262,7 @@ export function HomeView({ drives, homePath, bookmarks, onOpen }: HomeViewProps)
             />
           </div>
         </section>
+        </div>
       </div>
       </div>
     </div>

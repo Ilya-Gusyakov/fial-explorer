@@ -585,25 +585,36 @@ body,
   padding: 20px 24px;
 }
 
-/* Home wallpaper: a full-window sheet behind the app chrome, so the picture
- * stays even under the sidebar, tabs and toolbar instead of stopping at the
- * dashboard's rectangle. Visible only while the home tab is active. */
-.app-wallpaper {
-  position: fixed;
-  inset: 0;
+/* Home wallpaper banner: fills the top half of the window behind the title
+ * bar and the rail, then darkens and melts into the app backdrop for a soft
+ * transition into the dashboard sections. */
+.app-banner {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
   z-index: 0;
+  height: var(--fx-banner-h, clamp(260px, 46vh, 520px));
   overflow: hidden;
-  border-radius: 18px;
-  opacity: 0;
+  border-radius: 18px 18px 0 0;
   pointer-events: none;
-  transition: opacity 240ms var(--fx-ease-smooth);
+  animation: fx-banner-in 280ms var(--fx-ease-out) both;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 60%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 60%, transparent 100%);
 }
 
-.app-wallpaper.visible {
-  opacity: 1;
+@keyframes fx-banner-in {
+  from {
+    opacity: 0;
+    transform: scale(1.03);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 
-.app-wallpaper__img {
+.app-banner__img {
   position: absolute;
   inset: -24px;
   display: block;
@@ -616,10 +627,23 @@ body,
   -webkit-user-drag: none;
 }
 
-.app-wallpaper__dim {
+.app-banner__dim {
   position: absolute;
   inset: 0;
   background: var(--fx-window-tint, #0b1a1f);
+}
+
+/* Darkening gradient towards the lower edge of the picture. */
+.app-banner__fade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to bottom,
+    transparent 38%,
+    color-mix(in srgb, var(--fx-window-tint, #0b1a1f) 78%, transparent) 74%,
+    var(--fx-window-tint, #0b1a1f) 100%
+  );
+  opacity: 0.9;
 }
 
 /* Other themes paint an opaque `.app`; with the home wallpaper on, step
@@ -639,40 +663,30 @@ body,
   margin: 0 auto;
 }
 
-/* Sigma-style dashboard header: quiet glass panel with an accent halo. */
-.home__hero {
-  position: relative;
-  overflow: hidden;
+.home__titleblock {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 20px 22px;
-  border: 1px solid var(--fx-glass-border);
-  border-radius: var(--fx-radius-xl);
-  background:
-    radial-gradient(
-      120% 160% at 0% 0%,
-      color-mix(in srgb, var(--fx-accent) 16%, transparent),
-      transparent 58%
-    ),
-    var(--fx-glass-bg-strong);
-  box-shadow: var(--fx-glass-shadow), inset 0 1px 0 var(--fx-glass-highlight);
+  gap: 2px;
 }
 
-.home__hero::after {
-  content: "";
-  position: absolute;
-  right: -60px;
-  top: -90px;
-  width: 220px;
-  height: 220px;
-  border-radius: 50%;
-  background: radial-gradient(
-    circle,
-    color-mix(in srgb, var(--fx-accent) 20%, transparent),
-    transparent 68%
-  );
-  pointer-events: none;
+/* Over the wallpaper banner the title sits straight on the picture. */
+.home--banner .home__title,
+.home--banner .home__eyebrow {
+  text-shadow:
+    0 2px 16px rgba(0, 0, 0, 0.7),
+    0 1px 3px rgba(0, 0, 0, 0.75);
+}
+
+.home__sections {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  min-width: 0;
+}
+
+/* With a banner the sections start at its lower edge (half of the window). */
+.home--banner .home__sections {
+  margin-top: calc(var(--fx-banner-h, clamp(260px, 46vh, 520px)) - 117px);
 }
 
 .home__eyebrow {
@@ -2425,10 +2439,20 @@ body,
  * `.workspace` dissolve via `display: contents` so their children take grid
  * cells directly. */
 .app.app--home {
+  --fx-banner-h: clamp(260px, 46vh, 520px);
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
   position: relative;
+}
+
+/* Chrome sits above the wallpaper banner. */
+.app--home .titlebar,
+.app--home .sidebar,
+.app--home .home,
+.app--home .statusbar {
+  position: relative;
+  z-index: 1;
 }
 
 .app--home .stage,
@@ -2511,7 +2535,7 @@ body,
 }
 
 .app--home .home__scroll {
-  padding: 6px 24px 24px;
+  padding: 16px 24px 24px;
 }
 
 .app--home .statusbar {

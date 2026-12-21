@@ -1286,24 +1286,6 @@ export default function App() {
   return (
     <>
       <div className="app-backdrop" aria-hidden="true" />
-      {hasWallpaper && (
-        <div
-          className={isHome ? "app-wallpaper visible" : "app-wallpaper"}
-          aria-hidden="true"
-        >
-          <img
-            className="app-wallpaper__img"
-            src={convertFileSrc(wallpaper.path)}
-            alt=""
-            draggable={false}
-            style={{ filter: `blur(${wallpaper.blur}px)` }}
-          />
-          <span
-            className="app-wallpaper__dim"
-            style={{ opacity: wallpaper.dim }}
-          />
-        </div>
-      )}
       <div
         className={
           "app" +
@@ -1311,6 +1293,22 @@ export default function App() {
           (isHome && hasWallpaper ? " app--wallpaper" : "")
         }
       >
+      {isHome && hasWallpaper && (
+        <div className="app-banner" aria-hidden="true">
+          <img
+            className="app-banner__img"
+            src={convertFileSrc(wallpaper.path)}
+            alt=""
+            draggable={false}
+            style={{ filter: `blur(${wallpaper.blur}px)` }}
+          />
+          <span
+            className="app-banner__dim"
+            style={{ opacity: wallpaper.dim }}
+          />
+          <span className="app-banner__fade" />
+        </div>
+      )}
       <TitleBar onSearch={isHome ? () => setSearchOpen(true) : undefined} />
       <Tabs
         tabs={tabs}
@@ -1366,6 +1364,7 @@ export default function App() {
             drives={drives}
             homePath={homePath}
             bookmarks={bookmarks}
+            banner={hasWallpaper}
             onOpen={(path) => void useStore.getState().loadDir(path)}
           />
         ) : (
