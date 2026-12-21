@@ -36,9 +36,25 @@ export function TitleBar() {
 
   return (
     <div className="titlebar" data-tauri-drag-region="deep">
-      <div className="titlebar__drag">
-        <span className="titlebar__logo" aria-hidden="true" />
-        <span className="titlebar__title">Fial Explorer</span>
+      <div className="titlebar__drag" data-tauri-drag-region="deep">
+        <span className="brand" data-tauri-drag-region="deep">
+          <span className="brand__mark" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24">
+              <g fill="currentColor">
+                <ellipse cx="12" cy="6.4" rx="2.4" ry="3.5" />
+                <ellipse cx="12" cy="6.4" rx="2.4" ry="3.5" transform="rotate(72 12 12)" />
+                <ellipse cx="12" cy="6.4" rx="2.4" ry="3.5" transform="rotate(144 12 12)" />
+                <ellipse cx="12" cy="6.4" rx="2.4" ry="3.5" transform="rotate(216 12 12)" />
+                <ellipse cx="12" cy="6.4" rx="2.4" ry="3.5" transform="rotate(288 12 12)" />
+              </g>
+              <circle cx="12" cy="12" r="1.9" fill="var(--fx-accent-fg, #0b1a1f)" opacity="0.9" />
+            </svg>
+          </span>
+          <span className="brand__text">
+            <span className="brand__name">Fial</span>
+            <span className="brand__sub">explorer</span>
+          </span>
+        </span>
       </div>
       <div className="titlebar__controls">
         <button

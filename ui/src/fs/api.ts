@@ -445,3 +445,8 @@ export function cleanupRun(ids: string[]): Promise<CleanupResult> {
 export function cleanupCancel(): Promise<void> {
   return invoke<void>("fx_cleanup_cancel");
 }
+
+/** Starts a native (OS) file drag for `paths` (copy-only CF_HDROP). */
+export function startFileDrag(paths: string[]): Promise<void> {
+  return invoke<void>("fx_start_drag", { paths });
+}

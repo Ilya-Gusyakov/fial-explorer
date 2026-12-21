@@ -5,6 +5,7 @@ mod clipboard;
 mod commands;
 mod content_search;
 mod convert;
+mod drag_out;
 mod icons;
 mod plugins;
 mod shell;
@@ -147,6 +148,7 @@ fn main() {
             cleanup::fx_cleanup_scan,
             cleanup::fx_cleanup_run,
             cleanup::fx_cleanup_cancel,
+            drag_out::fx_start_drag,
         ])
         .setup(|app| {
             // One hidden sandbox webview runs the accepted plugin code; the

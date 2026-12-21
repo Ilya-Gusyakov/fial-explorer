@@ -1,7 +1,3 @@
-import { useState, type DragEvent } from "react";
-
-import { clearDragPayload, getDragPayload } from "../dnd/drag";
-import { canDropInto, transferMode, type TransferMode } from "../dnd/transfer";
 import type { Drive } from "../fs/api";
 import { formatSize } from "../format";
 import { CLEANUP_PATH } from "../cleanup/cleanup";
@@ -19,8 +15,6 @@ interface SidebarProps {
   onOpen: (path: string) => void;
   onAddBookmark: () => void;
   onRemoveBookmark: (path: string) => void;
-  /** Dropped on a drive/bookmark/folder: transfer paths into it. */
-  onDropEntries?: (paths: string[], dst: string, mode: TransferMode) => void;
 }
 
 /** Tooltip for a drive row; `null` sizes mean the volume is not ready. */
@@ -65,51 +59,7 @@ export function Sidebar({
   onOpen,
   onAddBookmark,
   onRemoveBookmark,
-  onDropEntries,
 }: SidebarProps) {
-  const [dropKey, setDropKey] = useState<string | null>(null);
-
-  function dropHandlers(key: string, dst: string) {
-    return {
-      onDragOver: (event: DragEvent<HTMLElement>) => {
-        const payload = getDragPayload();
-        if (payload === null || !canDropInto(payload.paths, dst)) {
-          return;
-        }
-        event.preventDefault();
-        event.dataTransfer.dropEffect = transferMode(
-          payload.paths,
-          dst,
-          event.ctrlKey,
-          event.shiftKey,
-        );
-        if (dropKey !== key) {
-          setDropKey(key);
-        }
-      },
-      onDragLeave: (event: DragEvent<HTMLElement>) => {
-        if (event.currentTarget.contains(event.relatedTarget as Node | null)) {
-          return;
-        }
-        if (dropKey === key) {
-          setDropKey(null);
-        }
-      },
-      onDrop: (event: DragEvent<HTMLElement>) => {
-        event.preventDefault();
-        event.stopPropagation();
-        const payload = getDragPayload();
-        setDropKey(null);
-        clearDragPayload();
-        if (payload === null || !canDropInto(payload.paths, dst)) {
-          return;
-        }
-        const mode = transferMode(payload.paths, dst, event.ctrlKey, event.shiftKey);
-        onDropEntries?.(payload.paths, dst, mode);
-      },
-    };
-  }
-
   return (
     <aside className="sidebar" aria-label="Навигация">
       <section className="sidebar__section">
@@ -135,13 +85,10 @@ export function Sidebar({
         {homePath !== null && (
           <button
             type="button"
-            className={
-              (activePath === homePath ? "sidebar__item active" : "sidebar__item") +
-              (dropKey === "home" ? " drop-target" : "")
-            }
+            className={activePath === homePath ? "sidebar__item active" : "sidebar__item"}
             data-tip={homePath}
+            data-drop-dir={homePath}
             onClick={() => onOpen(homePath)}
-            {...dropHandlers("home", homePath)}
           >
             <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
               <path
@@ -165,14 +112,13 @@ export function Sidebar({
             key={drive.path}
             type="button"
             className={
-              (isActiveDriveRoot(activePath, drive)
+              isActiveDriveRoot(activePath, drive)
                 ? "sidebar__item active"
-                : "sidebar__item") +
-              (dropKey === `drive:${drive.path}` ? " drop-target" : "")
+                : "sidebar__item"
             }
             data-tip={driveTooltip(drive) ?? undefined}
+            data-drop-dir={drive.path}
             onClick={() => onOpen(drive.path)}
-            {...dropHandlers(`drive:${drive.path}`, drive.path)}
           >
             <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
               <rect
@@ -219,10 +165,9 @@ export function Sidebar({
           <div
             key={path}
             className={
-              (path === activePath ? "sidebar__bookmark active" : "sidebar__bookmark") +
-              (dropKey === `bookmark:${path}` ? " drop-target" : "")
+              path === activePath ? "sidebar__bookmark active" : "sidebar__bookmark"
             }
-            {...dropHandlers(`bookmark:${path}`, path)}
+            data-drop-dir={path}
           >
             <button
               type="button"

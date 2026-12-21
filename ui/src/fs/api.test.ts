@@ -37,6 +37,7 @@ import {
   saveConfig,
   saveHotkeys,
   searchContent,
+  startFileDrag,
   searchDir,
   setColor,
   convertFiles,
@@ -617,5 +618,15 @@ describe("cleanup commands", () => {
     await cleanupCancel();
 
     expect(invokeMock).toHaveBeenCalledExactlyOnceWith("fx_cleanup_cancel");
+  });
+});
+
+describe("startFileDrag", () => {
+  it("sends the dragged paths to the native drag source", async () => {
+    await startFileDrag(["C:\\a.txt", "C:\\b"]);
+
+    expect(invokeMock).toHaveBeenCalledExactlyOnceWith("fx_start_drag", {
+      paths: ["C:\\a.txt", "C:\\b"],
+    });
   });
 });

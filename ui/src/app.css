@@ -155,22 +155,67 @@ body,
   height: 100%;
 }
 
-.titlebar__logo {
-  width: 14px;
-  height: 14px;
-  flex-shrink: 0;
-  border-radius: 4px;
-  background: var(--fx-accent);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 35%);
+/* Brand badge in the top-left corner: a violet mark + two-line wordmark. */
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 10px 3px 4px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  user-select: none;
+  transition:
+    border-color 200ms var(--fx-ease-smooth),
+    background-color 200ms var(--fx-ease-smooth);
 }
 
-.titlebar__title {
+.brand:hover {
+  border-color: color-mix(in srgb, var(--fx-accent) 28%, transparent);
+  background: color-mix(in srgb, var(--fx-accent) 7%, transparent);
+}
+
+.brand__mark {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  border: 1px solid color-mix(in srgb, var(--fx-accent) 40%, transparent);
+  border-radius: 8px;
+  background:
+    radial-gradient(
+      circle at 30% 22%,
+      color-mix(in srgb, var(--fx-accent) 36%, transparent),
+      color-mix(in srgb, var(--fx-accent) 10%, transparent) 68%
+    );
+  color: var(--fx-accent);
+  box-shadow:
+    0 0 12px color-mix(in srgb, var(--fx-accent) 22%, transparent),
+    inset 0 1px 0 color-mix(in srgb, #fff 18%, transparent);
+}
+
+.brand__text {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  line-height: 1;
+}
+
+.brand__name {
   color: var(--fx-fg);
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-size: 12.5px;
+  font-weight: 750;
+  letter-spacing: 0.035em;
+}
+
+.brand__sub {
+  margin-top: 2px;
+  color: var(--fx-muted);
+  font-size: 8px;
+  font-weight: 650;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  opacity: 0.85;
 }
 
 .titlebar__controls {
@@ -1909,6 +1954,12 @@ body,
  * 6px in from the edge, so their radius is 18 - 6 = 12px. */
 [data-theme="glass-clear"] .titlebar__btn {
   border-radius: 12px;
+}
+
+[data-theme="glass-clear"] .brand {
+  border-color: rgb(255 255 255 / 7%);
+  background: rgb(20 30 36 / 38%);
+  backdrop-filter: blur(10px);
 }
 
 [data-theme="glass-clear"] .titlebar,
@@ -4726,6 +4777,125 @@ a:focus-visible {
   .cleanup__actions {
     justify-content: flex-end;
   }
+}
+
+/* ==========================================================================
+ * Drag & drop layer (DragLayer.tsx): accent frame around the hovered drop
+ * zone, a cursor badge for internal drags and the action hint pill.
+ * ======================================================================== */
+
+.drag-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 125;
+  pointer-events: none;
+}
+
+.drag-overlay-box {
+  position: fixed;
+  z-index: 1;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--fx-accent) 11%, transparent);
+  box-shadow:
+    0 0 0 1.5px color-mix(in srgb, var(--fx-accent) 75%, transparent),
+    0 0 0 4px color-mix(in srgb, var(--fx-accent) 20%, transparent),
+    0 0 22px color-mix(in srgb, var(--fx-accent) 24%, transparent);
+  transition:
+    left 120ms var(--fx-ease-out),
+    top 120ms var(--fx-ease-out),
+    width 120ms var(--fx-ease-out),
+    height 120ms var(--fx-ease-out);
+}
+
+.drag-ghost {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 240px;
+  padding: 5px 10px 5px 7px;
+  border: 1px solid color-mix(in srgb, var(--fx-accent) 45%, var(--fx-glass-border));
+  border-radius: 999px;
+  background: var(--fx-glass-bg-strong);
+  backdrop-filter: var(--fx-glass-filter);
+  box-shadow:
+    var(--fx-glass-shadow),
+    0 4px 14px rgb(0 0 0 / 28%),
+    inset 0 1px 0 var(--fx-glass-highlight);
+  color: var(--fx-fg);
+  font-size: 12px;
+  font-weight: 600;
+  animation: fx-drag-ghost-in 180ms var(--fx-ease-out) both;
+}
+
+@keyframes fx-drag-ghost-in {
+  from {
+    opacity: 0;
+    scale: 0.85;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+.drag-ghost__icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  color: var(--fx-accent);
+}
+
+.drag-ghost__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.drag-ghost__count {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--fx-accent) 22%, transparent);
+  color: var(--fx-accent);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.drag-hint {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 3;
+  max-width: 260px;
+  padding: 4px 9px;
+  overflow: hidden;
+  border: 1px solid var(--fx-glass-border);
+  border-radius: 999px;
+  background: var(--fx-glass-bg-strong);
+  backdrop-filter: var(--fx-glass-filter);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 24%);
+  color: var(--fx-muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* While a row is being dragged the browser must not select text. */
+html[data-drag-active] body,
+html[data-drag-active] * {
+  user-select: none !important;
+  cursor: grabbing !important;
+}
+
+/* Row icons must never start a native image drag instead of our pointer drag. */
+.row img {
+  -webkit-user-drag: none;
+  user-select: none;
+  pointer-events: none;
 }
 
 /* The system "reduce motion" switch wins over every intensity mode. */

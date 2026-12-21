@@ -3,8 +3,9 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { ContextMenu } from "./components/ContextMenu";
-import { ConvertDonut } from "./components/ConvertDonut";
+import { DragLayer } from "./components/DragLayer";
 import { PromptDialog } from "./components/PromptDialog";
 import { PluginReviewDialog } from "./components/PluginReviewDialog";
 import { SettingsDialog } from "./components/SettingsDialog";
@@ -87,6 +88,13 @@ import type { PluginRescanInfo } from "./plugins/bridge";
 import { ACTION_DEFAULTS, resolveChords } from "./settings/actions";
 import { sortFoldersBySize } from "./state/sort";
 import {
+  externalDragDrop,
+  externalDragEnter,
+  externalDragLeave,
+  externalDragOver,
+  setConvertHandler,
+} from "./dnd/dragController";
+import {
   parentOf,
   selectActivePane,
   selectEntries,
@@ -159,7 +167,6 @@ export default function App() {
   const copySelection = useStore((state) => state.copySelection);
   const cutSelection = useStore((state) => state.cutSelection);
   const paste = useStore((state) => state.paste);
-  const dropEntries = useStore((state) => state.dropEntries);
   const convertEntries = useStore((state) => state.convertEntries);
   const splitToggle = useStore((state) => state.splitToggle);
   const focusPane = useStore((state) => state.focusPane);
@@ -683,6 +690,56 @@ export default function App() {
     };
   }, []);
 
+  // Drag controller calls the toast-aware converter registered here.
+  useEffect(() => {
+    setConvertHandler((paths, target) => convertDropped(paths, target));
+  });
+  useEffect(() => () => setConvertHandler(null), []);
+
+  // Native drops from Explorer/desktop: Tauri's drag-drop events drive the same
+  // data-drop-dir zones as the internal pointer drag controller.
+  useEffect(() => {
+    let disposed = false;
+    let stop: (() => void) | null = null;
+    void getCurrentWebview()
+      .onDragDropEvent((event) => {
+        const payload = event.payload;
+        const dpr = window.devicePixelRatio || 1;
+        if (payload.type === "enter") {
+          externalDragEnter(
+            payload.paths,
+            payload.position.x / dpr,
+            payload.position.y / dpr,
+          );
+        } else if (payload.type === "over") {
+          externalDragOver(payload.position.x / dpr, payload.position.y / dpr);
+        } else if (payload.type === "drop") {
+          externalDragDrop(
+            payload.paths,
+            payload.position.x / dpr,
+            payload.position.y / dpr,
+          );
+        } else {
+          externalDragLeave();
+        }
+      })
+      .then((unlisten) => {
+        if (disposed) {
+          unlisten();
+        } else {
+          stop = unlisten;
+        }
+      })
+      .catch((error: unknown) => {
+        console.error("onDragDropEvent failed", error);
+      });
+    return () => {
+      disposed = true;
+      stop?.();
+      externalDragLeave();
+    };
+  }, []);
+
   /** Applies a new bookmark list to state and the persisted config. */
   function applyBookmarks(next: string[]): void {
     setBookmarks(next);
@@ -1121,7 +1178,6 @@ export default function App() {
         onActivate={activateTab}
         onClose={closeTab}
         onNew={() => void openTab("")}
-        onDropEntries={(paths, dst, mode) => void dropEntries(paths, dst, mode)}
       />
       {error !== null && <div className="error" role="alert">{error}</div>}
       {loading && <div className="loading">Читаю папку…</div>}
@@ -1149,7 +1205,6 @@ export default function App() {
           onOpen={(path) => void useStore.getState().loadDir(path)}
           onAddBookmark={() => addCurrentBookmark(activePath)}
           onRemoveBookmark={removeCurrentBookmark}
-          onDropEntries={(paths, dst, mode) => void dropEntries(paths, dst, mode)}
         />
         {isPersonalize ? (
           <PersonalizeView
@@ -1184,6 +1239,7 @@ export default function App() {
               <FileList
                 entries={paneEntries}
                 dirPath={pane.path}
+                paneIndex={index === 0 ? 0 : 1}
                 selection={pane.selection}
                 cursor={pane.cursor}
                 active={activeTab?.activePaneIndex === index}
@@ -1198,16 +1254,12 @@ export default function App() {
                 onRenameCancel={() => setRenamingPath(null)}
                 sort={sort}
                 onSort={changeSort}
-                onOpenFolder={(path) =>
-                  void useStore.getState().loadDir(path, index === 0 ? 0 : 1)
-                }
                 onActivate={(entry) => void activateEntry(entry)}
                 onSelect={select}
                 onToggleSelect={toggleSelect}
                 onSelectRange={selectRange}
                 onSelectPaths={selectPaths}
                 onClearSelection={clearSelection}
-                onDropEntries={(paths, dst, mode) => void dropEntries(paths, dst, mode)}
                 onContextMenuEntry={(entry, x, y) => {
                   setMenu({ x, y, target: { kind: "entry", entry } });
                 }}
@@ -1308,7 +1360,7 @@ export default function App() {
       </div>
       <OpPanel />
       <TooltipLayer />
-      <ConvertDonut onConvert={convertDropped} />
+      <DragLayer />
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
       {settingsOpen && (
         <SettingsDialog
