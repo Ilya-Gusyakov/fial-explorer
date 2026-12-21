@@ -251,6 +251,33 @@ export function PersonalizeView({ settings, onChange, onReset }: PersonalizeView
                 </code>
               </span>
             </label>
+            <label className="personalize__row">
+              <span className="personalize__label">
+                Акрил поверх обоев
+                <span className="personalize__hint">
+                  Матовое размытие с подкраской поверх картинки
+                </span>
+              </span>
+              <span className="personalize__control">
+                <input
+                  type="range"
+                  className="personalize__range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  disabled={settings.wallpaper === ""}
+                  value={settings.acrylic}
+                  onChange={(event) =>
+                    onChange({ acrylic: Number(event.target.value) })
+                  }
+                />
+                <code className="personalize__value">
+                  {settings.acrylic <= 0.01
+                    ? "Выкл"
+                    : `${Math.round(settings.acrylic * 100)}%`}
+                </code>
+              </span>
+            </label>
           </div>
         </section>
 

@@ -36,6 +36,8 @@ export interface PersonalizeSettings {
   wallpaperBlur: number;
   /** Wallpaper darkening overlay opacity (0..0.9). */
   wallpaperDim: number;
+  /** Frosted acrylic veil over the wallpaper (0 = off, 1 = strongest). */
+  acrylic: number;
 }
 
 /** Home-dashboard wallpaper slice of the personalization settings. */
@@ -69,7 +71,31 @@ export const DEFAULT_PERSONALIZE: PersonalizeSettings = {
   wallpaper: "",
   wallpaperBlur: 0,
   wallpaperDim: 0.35,
+  acrylic: 0,
 };
+
+/**
+ * `backdrop-filter` of the acrylic veil for a 0..1 strength: the blur and
+ * saturation grow with the slider; null when the veil is off.
+ */
+export function acrylicFilter(strength: number): string | null {
+  const value = clamp(strength, 0, 1);
+  if (value <= 0.01) {
+    return null;
+  }
+  const blur = 6 + value * 26;
+  const saturate = 120 + value * 80;
+  return `blur(${blur.toFixed(1)}px) saturate(${saturate.toFixed(0)}%)`;
+}
+
+/** Tint opacity (0..1) of the acrylic veil for a 0..1 strength. */
+export function acrylicTint(strength: number): number {
+  const value = clamp(strength, 0, 1);
+  if (value <= 0.01) {
+    return 0;
+  }
+  return 0.05 + value * 0.17;
+}
 
 const COLOR_KEYS = [
   "accent",
@@ -142,6 +168,7 @@ export function normalizeSettings(raw: unknown): PersonalizeSettings {
   for (const [key, min, max] of [
     ["wallpaperBlur", 0, 24],
     ["wallpaperDim", 0, 0.9],
+    ["acrylic", 0, 1],
   ] as const) {
     const value = source[key];
     const parsed = typeof value === "number" ? value : Number.parseFloat(String(value ?? ""));

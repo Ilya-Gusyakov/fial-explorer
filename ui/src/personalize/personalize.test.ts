@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_PERSONALIZE,
   PERSONALIZE_PATH,
+  acrylicFilter,
+  acrylicTint,
   hexToRgb,
   motionMode,
   normalizeSettings,
@@ -86,6 +88,25 @@ describe("personalize settings", () => {
     expect(
       wallpaperOf({ ...DEFAULT_PERSONALIZE, wallpaper: "D:\\bg.jpg", wallpaperBlur: 10, wallpaperDim: 0.2 }),
     ).toEqual({ path: "D:\\bg.jpg", blur: 10, dim: 0.2 });
+  });
+
+  it("parses and clamps the acrylic veil strength", () => {
+    expect(normalizeSettings({}).acrylic).toBe(0);
+    expect(normalizeSettings({ acrylic: "0.5" }).acrylic).toBe(0.5);
+    expect(normalizeSettings({ acrylic: 7 }).acrylic).toBe(1);
+    expect(normalizeSettings({ acrylic: -3 }).acrylic).toBe(0);
+    expect(normalizeSettings({ acrylic: "nope" }).acrylic).toBe(0);
+  });
+
+  it("builds the acrylic filter and tint from the strength", () => {
+    expect(acrylicFilter(0)).toBeNull();
+    expect(acrylicFilter(0.01)).toBeNull();
+    expect(acrylicFilter(0.5)).toBe("blur(19.0px) saturate(160%)");
+    expect(acrylicFilter(1)).toBe("blur(32.0px) saturate(200%)");
+    expect(acrylicFilter(5)).toBe("blur(32.0px) saturate(200%)");
+    expect(acrylicTint(0)).toBe(0);
+    expect(acrylicTint(0.5)).toBeCloseTo(0.135, 5);
+    expect(acrylicTint(2)).toBeCloseTo(0.22, 5);
   });
 
   it("maps motion values to full, subtle and off modes", () => {

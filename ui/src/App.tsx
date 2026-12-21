@@ -43,6 +43,8 @@ import { CLEANUP_PATH } from "./cleanup/cleanup";
 import {
   DEFAULT_PERSONALIZE,
   PERSONALIZE_PATH,
+  acrylicFilter,
+  acrylicTint,
   applyPersonalize,
   normalizeSettings,
   settingsToRecord,
@@ -1286,6 +1288,37 @@ export default function App() {
   return (
     <>
       <div className="app-backdrop" aria-hidden="true" />
+      {hasWallpaper && (
+        <div
+          className={isHome ? "app-wallpaper visible" : "app-wallpaper"}
+          aria-hidden="true"
+        >
+          <img
+            className="app-wallpaper__img"
+            src={convertFileSrc(wallpaper.path)}
+            alt=""
+            draggable={false}
+            style={{ filter: `blur(${wallpaper.blur}px)` }}
+          />
+          <span
+            className="app-wallpaper__dim"
+            style={{ opacity: wallpaper.dim }}
+          />
+          {acrylicFilter(personalize.acrylic) !== null && (
+            <span
+              className="app-wallpaper__acrylic"
+              style={{
+                backdropFilter: acrylicFilter(personalize.acrylic) ?? undefined,
+                WebkitBackdropFilter:
+                  acrylicFilter(personalize.acrylic) ?? undefined,
+                background: `color-mix(in srgb, var(--fx-window-tint, #0b1a1f) ${Math.round(
+                  acrylicTint(personalize.acrylic) * 100,
+                )}%, transparent)`,
+              }}
+            />
+          )}
+        </div>
+      )}
       <div
         className={
           "app" +
@@ -1293,22 +1326,6 @@ export default function App() {
           (isHome && hasWallpaper ? " app--wallpaper" : "")
         }
       >
-      {isHome && hasWallpaper && (
-        <div className="app-banner" aria-hidden="true">
-          <img
-            className="app-banner__img"
-            src={convertFileSrc(wallpaper.path)}
-            alt=""
-            draggable={false}
-            style={{ filter: `blur(${wallpaper.blur}px)` }}
-          />
-          <span
-            className="app-banner__dim"
-            style={{ opacity: wallpaper.dim }}
-          />
-          <span className="app-banner__fade" />
-        </div>
-      )}
       <TitleBar onSearch={isHome ? () => setSearchOpen(true) : undefined} />
       <Tabs
         tabs={tabs}
@@ -1364,7 +1381,7 @@ export default function App() {
             drives={drives}
             homePath={homePath}
             bookmarks={bookmarks}
-            banner={hasWallpaper}
+            wallpaper={hasWallpaper}
             onOpen={(path) => void useStore.getState().loadDir(path)}
           />
         ) : (

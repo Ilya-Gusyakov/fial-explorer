@@ -10,8 +10,8 @@ interface HomeViewProps {
   drives: Drive[];
   homePath: string | null;
   bookmarks: string[];
-  /** A home wallpaper banner is shown above the dashboard content. */
-  banner?: boolean;
+  /** A full-window home wallpaper is shown behind the dashboard. */
+  wallpaper?: boolean;
   /** Navigate the active pane to a path (drive root, home folder, bookmark). */
   onOpen: (path: string) => void;
 }
@@ -39,7 +39,7 @@ function pushSample(list: (number | null)[], value: number | null): (number | nu
  * next, and the CPU/RAM/GPU load demoted to a quiet sparkline strip at the
  * bottom. Shown when the active pane has the empty home path.
  */
-export function HomeView({ drives, homePath, bookmarks, banner = false, onOpen }: HomeViewProps) {
+export function HomeView({ drives, homePath, bookmarks, wallpaper = false, onOpen }: HomeViewProps) {
   const [metrics, setMetrics] = useState<SysMetrics | null>(null);
   const [history, setHistory] = useState<History>(EMPTY_HISTORY);
   const [diskIcons, setDiskIcons] = useState<Record<string, string | null>>({});
@@ -116,7 +116,7 @@ export function HomeView({ drives, homePath, bookmarks, banner = false, onOpen }
   }, [driveKey]);
 
   return (
-    <div className={banner ? "home home--banner" : "home"}>
+    <div className={wallpaper ? "home home--wallpaper" : "home"}>
       <div className="home__scroll">
       <div className="home__inner">
         <div className="home__titleblock">
