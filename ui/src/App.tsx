@@ -1289,10 +1289,7 @@ export default function App() {
     <>
       <div className="app-backdrop" aria-hidden="true" />
       {hasWallpaper && (
-        <div
-          className={isHome ? "app-wallpaper visible" : "app-wallpaper"}
-          aria-hidden="true"
-        >
+        <div className="app-wallpaper visible" aria-hidden="true">
           <img
             className="app-wallpaper__img"
             src={convertFileSrc(wallpaper.path)}
@@ -1304,7 +1301,7 @@ export default function App() {
             className="app-wallpaper__dim"
             style={{ opacity: wallpaper.dim }}
           />
-          {acrylicFilter(personalize.acrylic) !== null && (
+          {isHome && acrylicFilter(personalize.acrylic) !== null && (
             <span
               className="app-wallpaper__acrylic"
               style={{
@@ -1323,7 +1320,7 @@ export default function App() {
         className={
           "app" +
           (isHome ? " app--home" : "") +
-          (isHome && hasWallpaper ? " app--wallpaper" : "")
+          (hasWallpaper ? " app--wallpaper" : "")
         }
       >
       <TitleBar onSearch={isHome ? () => setSearchOpen(true) : undefined} />

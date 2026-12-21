@@ -622,11 +622,18 @@ body,
   background: var(--fx-window-tint, #0b1a1f);
 }
 
-/* Acrylic veil over the wallpaper: backdrop-filter frosts the picture below. */
+/* Acrylic veil over the wallpaper on the home tab: starts at the middle of
+ * the window (where the dashboard content begins) and frosts the picture
+ * below; the top edge melts in softly. */
 .app-wallpaper__acrylic {
   position: absolute;
-  inset: 0;
+  top: 47%;
+  left: 0;
+  right: 0;
+  bottom: 0;
   pointer-events: none;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 9%, #000 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 9%, #000 100%);
 }
 
 /* Other themes paint an opaque `.app`; with the home wallpaper on, step
@@ -2513,6 +2520,12 @@ body,
 
 .app--home .home__scroll {
   padding: 16px 24px 24px;
+}
+
+/* With a full-window wallpaper the top half stays pure picture: every
+ * button, card and caption starts at the middle of the window. */
+.app--home .home--wallpaper .home__scroll {
+  padding-top: calc(50vh - 28px);
 }
 
 .app--home .statusbar {
