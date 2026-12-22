@@ -434,6 +434,12 @@ function onPointerLeave(event: PointerEvent): void {
   if (current === null || current.kind !== "internal" || event.pointerId !== current.pointerId) {
     return;
   }
+  // The capture listener also sees pointerleave of inner elements (a span
+  // inside the dragged row); only a leave with no related target means the
+  // pointer actually exited the window.
+  if (event.relatedTarget !== null) {
+    return;
+  }
   startNativeDrag(current);
 }
 

@@ -232,6 +232,22 @@ describe("internal pointer drag", () => {
     expect(getDragView().ghost).toBeNull();
   });
 
+  it("ignores pointerleave of inner elements while a drag is active", () => {
+    const folder = zone("C:\\dst");
+    pointAt(folder);
+    armDrag({ path: "C:\\src\\a.png", name: "a.png", paths: [], selected: false });
+
+    const innerLeave = pointerEvent("pointerleave", { x: 110, y: 100, altKey: true });
+    Object.defineProperty(innerLeave, "relatedTarget", { value: document.body });
+    document.body.dispatchEvent(innerLeave);
+
+    expect(getDragView().ghost).not.toBeNull();
+    expect(document.documentElement.dataset.dragActive).toBe("1");
+    // A real window leave (no related target) still hands over to the native drag.
+    document.body.dispatchEvent(pointerEvent("pointerleave", { x: 110, y: 100 }));
+    expect(getDragView().ghost).toBeNull();
+  });
+
   it("opens the conversion donut on Alt-drag and converts on drop", async () => {
     const folder = zone("C:\\dst");
     pointAt(folder);
